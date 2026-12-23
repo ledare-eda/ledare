@@ -1776,21 +1776,29 @@ costs, so that a run's size is seen from its start (decided by the user,
 took about 4 hours at 3 jobs, and was first estimated at 25 from its first four
 sessions, which were its slow ones: nothing said how many sessions there were,
 or of what. The runner's `gather` of stage 0 (main.rs, `planned_words`) writes
-one line to its action's stderr: how many simulations the stage plans, how many
-of them are transients, DC sweeps and noise analyses, each a session of its own,
-a simulation of several analyses counted by its costliest, how many are of
-operating points and AC analyses alone, which share sessions, and how many are
-Monte Carlo samples. Bazel shows an action's output where the action runs, so
-the line comes after a change of what a pool plans, before any of its sessions
-solves, and a cached round says nothing. It is the runner's, which knows each
+one line to its action's stderr: how many distinct simulations the stage plans,
+each once however many calls plan it, as two that are one request are one
+session; how many are transients, DC sweeps and noise analyses, a simulation of
+several analyses counted by its costliest, and how many of operating points and
+AC analyses alone; and how many are Monte Carlo samples. It claims no sessions,
+which the PDK's simulator makes: a Monte Carlo chunk's samples share one,
+whatever their analyses, and operating points and AC analyses share one where
+only their sources' DC values differ (ledare/toolbox/ngspice/docs/decisions.md,
+"Requests that differ only in their testbenches' own sources' DC values ...").
+Bazel shows an action's output where it runs the action or fetches it from a
+cache, so the line comes before any of the pool's sessions solves, and a round
+that is up to date says nothing. It is the runner's, which knows each
 simulation's analyses whatever the PDK's simulator, in its binary alone, so that
 no sign-off program that links its library reruns. *Rejected:* a running mean of
 the sessions' times (Bazel times them; a tool that reads its build events would
 give it, left until it costs again); the compile program's count of sessions (a
-PDK simulator's program, which each simulator would repeat); a line of each
-stage (a search's later stages are small, and the first gives the run's size);
-the sign-off checks' pools (spec checks are what a reading runs again and
-again).
+PDK simulator's program, which each simulator would repeat); "each a session of
+its own" of the transients and DC sweeps that the stage plans, as the first
+version said (calls of one request, and a chunk's samples, share one: the
+inverter's 10 transients were 5 sessions, the double tail's 314 after layout
+160); a line of each stage (a search's later stages are small, and the first
+gives the run's size); the sign-off checks' pools (spec checks are what a
+reading runs again and again).
 
 **A planning round whose previous plan has every invocation complete is copied
 by a Rust program, which writes the bytes that the planner would write, and runs

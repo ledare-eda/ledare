@@ -680,11 +680,16 @@ its block's. A sweep states the swept block's count for each variant that it
 makes ([sweeps.md](sweeps.md)).
 
 A spec check's pool says what its first stage plans, as its first planning round
-runs, before any session solves: "The pool's first stage plans 1148 simulations:
-568 transients and 40 DC sweeps, each a session of its own, and 540 of operating
-points and AC analyses alone, which share sessions; 20 are Monte Carlo samples".
-Bazel prints it where the round runs, so after a change of what the pool plans;
-a cached round prints nothing. The transients usually take most of the time.
+runs, before any session solves: "The pool's first stage plans 314 distinct
+simulations: 314 transients; 176 of them are Monte Carlo samples". Each
+simulation is counted once, however many calls plan it, by its costliest
+analysis. It counts what the stage plans, not what is left to solve, nor
+sessions: a transient, a DC sweep or a noise analysis is a session of its own
+but where it is a Monte Carlo sample, whose chunk of seeds shares one, and
+operating points and AC analyses share sessions where only their sources' DC
+values differ. Transients usually take most of the time. Bazel prints the line
+where it runs the round or fetches it from a cache; a round that is up to date
+prints nothing.
 
 Planning emits binary protobuf requests. Each distinct complete session gets one
 canonical request file and one Bazel action. Identical requests in later stages
