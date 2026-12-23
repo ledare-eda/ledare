@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Parallel dual-output inverter stage exposing two required sites on `y`."""
+"""Parallel dual-output inverter stage exposing two required pins on `y`."""
 
 ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
 

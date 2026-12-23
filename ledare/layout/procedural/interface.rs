@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Explicit physical interface authoring, single-use declaration tracking,
-//! placed child site handles, unions, and line operations for procedural
+//! placed child pin handles, unions, and line operations for procedural
 //! layout scripts.
 //!
 //! Populates the exact same `Expanded.authored_interface` and
@@ -59,7 +59,7 @@ pub(crate) use placed::{
     subcell_landmarks_hint, subcell_site_keys_hint,
 };
 
-/// The words of physical interfaces, access expressions, site references and
+/// The words of physical interfaces, access expressions, pin references and
 /// lines, each registered in the file of its subject.
 pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
     access_words::access_words(builder);

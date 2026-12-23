@@ -671,66 +671,69 @@ align, carried no real device or block symbols, and could not render clean
 vector schematics;
 [../proposals/done/schematic_geometry.md](../../proposals/done/schematic_geometry.md)).
 
-**A diode's pins are `a`, its anode, and `c`, its cathode.** The built-in diode
-symbol states the polarity visually (`a` at the anode, `c` at the cathode,
+**A diode's terminals are `a`, its anode, and `c`, its cathode.** The built-in
+diode symbol states the polarity visually (`a` at the anode, `c` at the cathode,
 conducting downward in canonical orientation), and LVS checks polarity against
-the substrate or well. *Rejected:* pins named for the symbols of one PDK (GF's
-`p` and `m`, SKY130's `d0` and `d1`).
+the substrate or well. *Rejected:* terminals named for the symbols of one PDK
+(GF's `p` and `m`, SKY130's `d0` and `d1`).
 
 **Source locations are excluded from the content hash.** Editing whitespace or
 geometry coordinates in a drawing shouldn't invalidate cached simulations.
 
-**Code for wiring that only connects pins to named nets.** If every pin in a
-schematic would sit under a label rather than connecting through wires that show
-the topology, write the connections in code: a block's schematic as a script ("A
-schematic in code is a script, ...", below), and a testbench of Ledare's Python
-tests and fixtures with `Netlist.add` or `Netlist.place`. Such a drawing is
-already a connection list, spread across coordinates and labels; code keeps each
-part, its value and its connections together. Keep drawings whose arrangement
-and wires help a reader follow the topology, as in the inverter's schematic; a
-block's bench draws its fixture in its `.bench`
+**Code for wiring that only connects parts to named nets.** If every connection
+in a schematic would sit under a label rather than connecting through wires that
+show the topology, write the connections in code: a block's schematic as a
+script ("A schematic in code is a script, ...", below), and a testbench of
+Ledare's Python tests and fixtures with `Netlist.add` or `Netlist.place`. Such a
+drawing is already a connection list, spread across coordinates and labels; code
+keeps each part, its value and its connections together. Keep drawings whose
+arrangement and wires help a reader follow the topology, as in the inverter's
+schematic; a block's bench draws its fixture in its `.bench`
 ([bench_format.md, A bench](../../bench_format.md#a-bench)). A testbench built
 with `Netlist` uses `Module.TESTBENCH` and builds with `ground(GROUND)`,
 preserving the names that analyses and probes use. *Rejected:* drawn schematics
 for every hand-written circuit (placement work without the readability benefit
-when every pin ends at a label); code for every testbench (a bench may have
-topology worth drawing); a new wiring API for Python testbenches (the existing
-`Netlist` already expresses these connections).
+when every connection ends at a label); code for every testbench (a bench may
+have topology worth drawing); a new wiring API for Python testbenches (the
+existing `Netlist` already expresses these connections).
 
-**A manufacturable module's net that is no port is on two pins at least, and a
-port on one; a pin left open on purpose is `no_connect()` in its net's place,
-and a port that no pin is on states `no_connect=True`.** A mistyped net's name
-is a second net, which nothing else would find: validation counts no net's pins,
-and LVS compares the layout with the same circuit. So `Netlist.build` and
-`schematic_geometry` refuse it, in code and drawings alike, naming the part, its
-pin and, as a hint at the name meant, the module's nearest net by name. A drawn
-schematic holds every present pin connected and every non-port net on at least
-two pins when its connectivity is resolved.
+**A manufacturable module's net that is no port joins two connections at least,
+and a port one; a connection left open on purpose is `no_connect()` in its net's
+place, and a port that joins none states `no_connect=True`.** A mistyped net's
+name is a second net, which nothing else would find: validation counts no net's
+connections, and LVS compares the layout with the same circuit. So
+`Netlist.build` and `schematic_geometry` refuse it, in code and drawings alike,
+naming the part, its connection and, as a hint at the name meant, the module's
+nearest net by name. A drawn schematic holds every present terminal and port
+connected and every non-port net to at least two of them when its connectivity
+is resolved.
 
-- **`no_connect()`** puts the pin on a net of its own, named by its pin as a
-  drawing names an unlabelled net (`XC.outn`), or by its argument
-  (`no_connect("spare")`). A second pin on that net, or a port of its name, is
-  refused. A drawing has no spelling of it: no drawn block leaves a pin open,
-  and one that must can be code.
+- **`no_connect()`** puts the connection on a net of its own, named by the
+  connection as a drawing names an unlabelled net (`XC.outn`), or by its
+  argument (`no_connect("spare")`). A second connection on that net, or a port
+  of its name, is refused. A drawing has no spelling of it: no drawn block
+  leaves a connection open, and one that must can be code.
 - **A port's `no_connect=True`**, as the capacitor array's and the power
-  switch's `vss`, the substrate that the layout taps and no device has a pin on
-  (`ground("vss", no_connect=True)`), is refused where a pin is on the port.
+  switch's `vss`, the substrate that the layout taps and no device has a
+  connection on (`ground("vss", no_connect=True)`), is refused where a
+  connection is on the port.
 - **Neither leaves a mark in the circuit**, whose bytes name its module: an open
-  pin is its net, and a port so stated the port, as before.
+  connection is its net, and a port so stated the port, as before.
 - **Testbench modules aren't held:** a programmatically built testbench may
-  leave a node on one pin to read it, or declare one that it doesn't use; a
-  `.bench` fixture likewise allows a single-pin labeled net for probing, while
-  its geometry checker requires at least one element pin on every net (refusing
-  pinless nets).
+  leave a node on one connection to read it, or declare one that it doesn't use;
+  a `.bench` fixture likewise allows a single-connection labeled net for
+  probing, while its geometry checker requires at least one element connection
+  on every net (refusing pinless nets).
 - **A gate left open still fails** the floating gates' check ("A gate needs a
   path to a port ...").
 
-*Rejected:* `netlist.net(name)` as the statement of an open pin (it is how a
-drawing states each of its labels, and a bench a node); a mark in the circuit
-(every module's name would change); the check in validation (it reads a circuit,
-which holds no statement of what is open on purpose); ports left out of the rule
-(a port that nothing connects would pass unstated, where the Starlark scripts of
-proposals/done/procedural_schematics.md, "Nets", state it as Python does).
+*Rejected:* `netlist.net(name)` as the statement of an open connection (it is
+how a drawing states each of its labels, and a bench a node); a mark in the
+circuit (every module's name would change); the check in validation (it reads a
+circuit, which holds no statement of what is open on purpose); ports left out of
+the rule (a port that nothing connects would pass unstated, where the Starlark
+scripts of proposals/done/procedural_schematics.md, "Nets", state it as Python
+does).
 
 **No two of a module's nets, and no two of its parts, differ only in case.**
 ngspice lowercases the deck that it reads, and netgen reads SPICE alike, so `en`
@@ -738,18 +741,18 @@ and `eN` would be one node, and `M1` and `m1` one card; the netlister refused
 them (netlists_and_simulation.md, "Netlists"), but only when a spec simulated
 the block, once a run, naming the module's hash. Names are ASCII (`names.rs`),
 so the fold is ASCII's and exact. A script's host refuses the later spelling in
-the order of the text, at a port's word or the first pin on the net, naming the
-earlier one ("A script's errors stand at its places", below); a drawing refuses
-it at its port, label or wire, the nets in their names' order, and a part at its
-own; validation refuses it in every module, a testbench's too, which SPICE reads
-alike, naming the module, for a module made otherwise and a parent that places
-it. A bench's fixture refuses its own (ledare/spec/format/geometry.rs).
-*Rejected:* names whose case is significant, written to SPICE under an escape
-(every reader of a deck, of a simulation's vectors, of an extracted netlist and
-of LVS would undo it, for nets that a reader would take for one); net names in
-lower case alone (a net of a pin left open is named by its part, `XC.outn`,
-whose name is capitalised); the netlister's check alone (it finds the mistake
-late and nowhere in the script).
+the order of the text, at a port's word or the first connection on the net,
+naming the earlier one ("A script's errors stand at its places", below); a
+drawing refuses it at its port, label or wire, the nets in their names' order,
+and a part at its own; validation refuses it in every module, a testbench's too,
+which SPICE reads alike, naming the module, for a module made otherwise and a
+parent that places it. A bench's fixture refuses its own
+(ledare/spec/format/geometry.rs). *Rejected:* names whose case is significant,
+written to SPICE under an escape (every reader of a deck, of a simulation's
+vectors, of an extracted netlist and of LVS would undo it, for nets that a
+reader would take for one); net names in lower case alone (a net of a connection
+left open is named by its part, `XC.outn`, whose name is capitalised); the
+netlister's check alone (it finds the mistake late and nowhere in the script).
 
 **A manufacturable module's net doesn't begin with a name that the extraction
 gives a device.** Magic's extraction names a block's devices `X0`, `X1`, ...,
@@ -763,12 +766,12 @@ a downstream flip-flop's series node `x2` found. So a net whose first name,
 before its first `.`, is `x` or `X` and a number as Magic's `%d` prints it,
 without a leading zero (`x0`, `X12`; `x01` passes, as ngspice keeps `x01.t0`
 apart from `x1.t0`), is refused where it is written: a script's host at a port's
-word or the net's first pin, a drawing at its port, label or wire, and
+word or the net's first connection, a drawing at its port, label or wire, and
 validation in every manufacturable module, naming the module
 (`schematic_words::extracted_device_name`, validate.rs's and validate.py's
 `extracted_device_name`). A testbench's nets aren't extracted, and are its own.
-A part may still be named `X1`; a net named after its pin, `X1.outn`, may not.
-The name alone, `x2` beside `X2`, is a node of its own in ngspice
+A part may still be named `X1`; a net named after its connection, `X1.outn`, may
+not. The name alone, `x2` beside `X2`, is a node of its own in ngspice
 (ledare/sim/cards_ngspice_test.py), which the extracted netlist's grammar and
 the deck compiler take; it is refused here because the extraction splits the
 nets between devices into networks of dotted nodes. *Rejected:* renaming the
@@ -780,48 +783,50 @@ netlist's check alone (it finds the mistake after layout and in no schematic);
 refusing only what joins a node inside the device's subcircuit (it needs each
 PDK cell's inner nodes, which the grammar doesn't read).
 
-**A net's name is an identifier or the pin that names it, and a net has that one
-name wherever an author asks for it.** A net's name, as a drawing's wire or
-label or a script's net argument states it, is a letter or `_`, then letters,
-digits, `_`, `[` and `]`, or a pin's form, a part, `.` and a pin of it that is
-on the net and is the first of the net's pins in alphabetical order, by bytes
-(`wire(net("M1.d"), [term("M3.s"), term("M1.d")])`, the StrongARM's); a script's
-`no_connect()` meets it as it names its net, `XC.outn`. A name of no pin's form
-(`a.b.c`, `bus[0].tap`) is refused at its reference. A dotted name of another
-pin on the net or of no pin on it (`a.b`) is refused
-(`schematic_words::dotted_net_problem`, which reads a pin's form by
-`circuit_references`), once the module's pins are on their nets, as a name
-connects the pins that state it and is then held to them: a drawing at the
-wire's or the label's statement, a script at the first pin on the net in the
-order of the text. Where a net is asked for, another pin on it, a device's
-terminal or an instance's port by a pin's form, is refused with the name to
-write: a script's and a drawing's intents, "`sensitive` names `M3.s`, which is
-on the net `M1.d`; write `M1.d`" (`schematic_words::pin_on_net`, `on_the_net`),
-and every step of a layout that refuses a net through `statements::net_problem`,
-"'M3.s' is on the net 'M1.d'; write 'M1.d'" (routing.md, "A net that the
-schematic hasn't is refused in one wording, ..."). An exceptions file's item
-that names a net by another of its pins, or a placed block's net by another of
-its names, is refused as stale, as an item that no check finds, without the name
-to write: a check's findings print the one name, and an item is copied from a
-finding, so the hint adds little. A dot means "terminal of"
+**A net's name is an identifier or the connection that names it, and a net has
+that one name wherever an author asks for it.** A net's name, as a drawing's
+wire or label or a script's net argument states it, is a letter or `_`, then
+letters, digits, `_`, `[` and `]`, or a connection's form, a part, `.` and a
+connection of it that is on the net and is the first of the net's connections in
+alphabetical order, by bytes (`wire(net("M1.d"), [term("M3.s"), term("M1.d")])`,
+the StrongARM's); a script's `no_connect()` meets it as it names its net,
+`XC.outn`. A name of no connection's form (`a.b.c`, `bus[0].tap`) is refused at
+its reference. A dotted name of another connection on the net or of no
+connection on it (`a.b`) is refused (`schematic_words::dotted_net_problem`,
+which reads a connection's form by `circuit_references`), once the module's
+connections are on their nets, as a name connects the connections that state it
+and is then held to them: a drawing at the wire's or the label's statement, a
+script at the first connection on the net in the order of the text. Where a net
+is asked for, another connection on it, a device's terminal or an instance's
+port by a connection's form, is refused with the name to write: a script's and a
+drawing's intents, "`sensitive` names `M3.s`, which is on the net `M1.d`; write
+`M1.d`" (`schematic_words::pin_on_net`, `on_the_net`), and every step of a
+layout that refuses a net through `statements::net_problem`, "'M3.s' is on the
+net 'M1.d'; write 'M1.d'" (routing.md, "A net that the schematic hasn't is
+refused in one wording, ..."). An exceptions file's item that names a net by
+another of its connections, or a placed block's net by another of its names, is
+refused as stale, as an item that no check finds, without the name to write: a
+check's findings print the one name, and an item is copied from a finding, so
+the hint adds little. A dot means "terminal of"
 (proposals/done/names_and_terminals.md, "References"), and one net named two
 ways would be two texts where a search, a sign-off item's comparison of strings
-or a reader of a pin's form as a terminal meets one of them. It is a rule of
-what an author writes, not of the circuit: validation, the circuit's messages
+or a reader of a connection's form as a terminal meets one of them. It is a rule
+of what an author writes, not of the circuit: validation, the circuit's messages
 and Ledare's own modules, whose dotted nets no author writes (an extracted
 block's flat `XX1.mid`, the metered testbench's), are as they were, as is
-Python's `Netlist`, which builds testbenches and fixtures. A net named by a pin
-is renamed when an edit gives it an earlier pin, as before; a name of its own is
-the remedy. *Rejected:* the exceptions' extraction given each reader's circuit,
-or each check's refusal of a stale item given the circuit, to tell such an item
-the name to write (a circuit wired into the extraction's action or every check's
-reading, which read no schematic, for a hint at a name that the reports print);
-one name per file (a file could say `M3.s` where the reports say `M1.d`, and a
-search for the net would miss half of it); the rule in validation (it would
-refuse Ledare's own modules' dotted nets, and a circuit holds no place to stand
-an error at); a check of a name at its call (its pins aren't known until the
-module's are on their nets); any dotted name taken (a probe of `M1.d` is to read
-the terminal, which a net of that name of another pin would contradict).
+Python's `Netlist`, which builds testbenches and fixtures. A net named by a
+connection is renamed when an edit gives it an earlier connection, as before; a
+name of its own is the remedy. *Rejected:* the exceptions' extraction given each
+reader's circuit, or each check's refusal of a stale item given the circuit, to
+tell such an item the name to write (a circuit wired into the extraction's
+action or every check's reading, which read no schematic, for a hint at a name
+that the reports print); one name per file (a file could say `M3.s` where the
+reports say `M1.d`, and a search for the net would miss half of it); the rule in
+validation (it would refuse Ledare's own modules' dotted nets, and a circuit
+holds no place to stand an error at); a check of a name at its call (its
+connections aren't known until the module's are on their nets); any dotted name
+taken (a probe of `M1.d` is to read the terminal, which a net of that name of
+another connection would contradict).
 
 **A block's parameters contain the parameters of the blocks inside it, which the
 build fills in from their targets.** A parameter message has fields of the inner
@@ -1234,26 +1239,26 @@ that builds it); entries in a block's lists (an invariant takes none).
 **Ordered port groups live on `Port.group` as one contiguous run per group in
 their own namespace, included in canonical circuit identity and tracked by value
 identity in schematic scripts (`proposals/done/port_groups.md`).** A module's
-flat `ports` list remains its SPICE pin order; each member stores its optional
-group name in `Port.group` (empty when ungrouped, so ungrouped circuits keep
-byte-identical serialization and content hashes). Because a parent script can
-change its elaborated circuit when a child's group membership or order changes
-without changing flat pins, `Port.group` is hashed into the module's canonical
-identity and preserved through post-layout extraction. Validation in both Rust
-and Python enforces the existing `is_name` identifier rule and requires every
-group to occupy one contiguous run; both `.schi` and `.schi.star` reject empty
-groups, nested groups, and duplicate group declarations (including adjacent
-duplicates, which would otherwise silently merge into one run). Group names
-occupy their own namespace separate from nets: a group never claims a net
-position, so adding a group never breaks private routing or reserves a net name
-in a parent. In `.schi.star`, port and port-group reuse and unused-declaration
-tracking key on value identity rather than spelling, so reusing the same value
-twice or discarding a `port_group(...)` and declaring another with the same name
-is refused cleanly. *Rejected:* a separate table of group member names (must be
-kept in sync with `ports`); reserving group names against net names (breaks
-existing private nets and leaks grouping into parent net naming); tracking
-discarded groups by name alone (masks a discarded declaration when a second
-same-named group is passed to `ports`).
+flat `ports` list remains the module's port order; each member stores its
+optional group name in `Port.group` (empty when ungrouped, so ungrouped circuits
+keep byte-identical serialization and content hashes). Because a parent script
+can change its elaborated circuit when a child's group membership or order
+changes without changing the ports' order, `Port.group` is hashed into the
+module's canonical identity and preserved through post-layout extraction.
+Validation in both Rust and Python enforces the existing `is_name` identifier
+rule and requires every group to occupy one contiguous run; both `.schi` and
+`.schi.star` reject empty groups, nested groups, and duplicate group
+declarations (including adjacent duplicates, which would otherwise silently
+merge into one run). Group names occupy their own namespace separate from nets:
+a group never claims a net position, so adding a group never breaks private
+routing or reserves a net name in a parent. In `.schi.star`, port and port-group
+reuse and unused-declaration tracking key on value identity rather than
+spelling, so reusing the same value twice or discarding a `port_group(...)` and
+declaring another with the same name is refused cleanly. *Rejected:* a separate
+table of group member names (must be kept in sync with `ports`); reserving group
+names against net names (breaks existing private nets and leaks grouping into
+parent net naming); tracking discarded groups by name alone (masks a discarded
+declaration when a second same-named group is passed to `ports`).
 
 ## Scripts
 
@@ -1286,7 +1291,7 @@ and its intents, but as a netlist that the script states, with no drawing.
 the form of a schematic that a person designs ("Drawn schematics with explicit
 geometry for hand-designed cells, code for generated structure", above); a
 script is for parts that follow from the parameters, and for wiring that only
-connects pins to named nets. A script states one module, the block's, by
+connects parts to named nets. A script states one module, the block's, by
 declarations at its top level, as a BUILD file declares its package's targets:
 `ports([...])` once, each `inp`, `out`, `inout`, `supply`, `ground`, `bias` or
 `clock`; each device by its kind's word, `nmos("M1", "core", d = ..., ...)`,
@@ -1358,11 +1363,11 @@ reserves).
 makes the circuit from them.** The host knows no PDK: it writes a `Declarations`
 (ledare/schematic/procedural/declarations.proto), the ports as stated, the parts
 in the script's order, each with its class and size as given or its child and
-its pins' nets, the intents with a preset unexpanded, and the nets left open,
-each with its place. The finish makes each device from the PDK's class, with the
-class's checks of its size and the grid, expands each preset, names the module
-by its content's hash, and writes the package canonical and validated, with the
-nets' images. It is Rust, the crate `procedural_finish` and its program
+its connections' nets, the intents with a preset unexpanded, and the nets left
+open, each with its place. The finish makes each device from the PDK's class,
+with the class's checks of its size and the grid, expands each preset, names the
+module by its content's hash, and writes the package canonical and validated,
+with the nets' images. It is Rust, the crate `procedural_finish` and its program
 `script_circuit` (ledare/schematic/procedural/), on the circuit's library and
 the PDK's classes, the crates `circuit` and `pdk_classes`, which copy Python's
 and which the circuit parity test holds to it ("The circuit's library is
@@ -1417,14 +1422,14 @@ matches every kind, ..."). The `starlark` crate's macro needs each of the host's
 functions' names when it compiles, so the host can't look its words up: its test
 holds the words that it gives a script to the tables', every one and no other
 but its own (`p`, `value_in`, `child`, `ports`, `intents`, `instance` and
-`no_connect`), and each to its entry's direction and role, kind and pins, or
-intent. The finish reads the group properties' words too, to expand a group and
-a preset's `without` and `electrical`, each with its class's name, the source
-that it gives a group, as a drawing's `CommonCentroid(...)` gives one; the
-circuit parity test's copy of the Python finish reads intents.py's classes, and
-the parity holds it to the Rust. *Rejected:* the vocabulary in the host's crate
-(a drawn schematic's front end would link Starlark); a table in each front end
-(what a word takes stated twice, held together by review alone); the host's
+`no_connect`), and each to its entry's direction and role, kind and connections,
+or intent. The finish reads the group properties' words too, to expand a group
+and a preset's `without` and `electrical`, each with its class's name, the
+source that it gives a group, as a drawing's `CommonCentroid(...)` gives one;
+the circuit parity test's copy of the Python finish reads intents.py's classes,
+and the parity holds it to the Rust. *Rejected:* the vocabulary in the host's
+crate (a drawn schematic's front end would link Starlark); a table in each front
+end (what a word takes stated twice, held together by review alone); the host's
 functions written from the tables by a build script or a procedural macro (code
 that writes code, for words that a test holds as well); the finish's own table
 of the group properties held to the vocabulary's by a test (a third copy of
@@ -1477,7 +1482,7 @@ dict's `.get` still misses silently, as a string and a reference are different
 keys, and two dicts whose values differ so are unequal. *Rejected:* a patch of
 the `starlark` crate (its label in the crates' lockfile breaks a project that
 uses Ledare as a module, and a dict's lookup panics on an error of equality); a
-reference that equals its spelling (a net and a pin of one name would be one
+reference that equals its spelling (a net and a part of one name would be one
 key, or equality would not be transitive).
 
 **A script reads its parameters as a stick diagram does, a quantity through
@@ -1523,13 +1528,13 @@ failing action names its target, so its block and process, and prints the
 errors. So an author fixes a script where its error is, as a stick diagram's, in
 one form of diagnostic for both, which `file_format::render` writes; a Python
 generator's error is a traceback through Ledare's code. *Rejected:* the crate's
-checks of a word's keywords, with its words (they would word a pin left out as
-any call's missing parameter, where the host's say that `no_connect()` leaves
-one open); the finish's errors at no place, as validation's (a part's class or
-size would be found by its name alone); the first error alone after a run (an
-author would fix the nets' rule's failures one build at a time); a port or an
-intent that nothing took dropped without an error (a forgotten `intents` call
-would drop the module's intents unseen).
+checks of a word's keywords, with its words (they would word a connection left
+out as any call's missing parameter, where the host's say that `no_connect()`
+leaves one open); the finish's errors at no place, as validation's (a part's
+class or size would be found by its name alone); the first error alone after a
+run (an author would fix the nets' rule's failures one build at a time); a port
+or an intent that nothing took dropped without an error (a forgotten `intents`
+call would drop the module's intents unseen).
 
 **The host bounds a script's calls' depth and its steps, and not its memory.**
 The crate allows recursion, which Starlark doesn't, and the host gives no
@@ -1546,8 +1551,8 @@ outcome would depend on the machine).
 **What a schematic names of its circuit is a reference that says its kind,
 `net("tail")`, `term("M1.d")`, `part("M1")` or `port("inp")`, in drawings and
 scripts alike.** A reviewer reads a file without each word's signature in their
-head, and one spelling can be of several kinds: `M1.d` is a net and a pin in
-`wire(net("M1.d"), [term("M3.s"), term("M1.d")])`. So every such name is
+head, and one spelling can be of several kinds: `M1.d` is a net and a terminal
+in `wire(net("M1.d"), [term("M3.s"), term("M1.d")])`. So every such name is
 wrapped, not only where a word could take two kinds, as the reader can't tell
 which words could. A name that a call declares, a class, a direction and a word
 of the format's own stay strings. The kinds, their names' forms and their
@@ -1572,26 +1577,31 @@ defines. A device is everything else, a bench's sources and passives among them.
 A front end that knows the part holds the word to it and says which to write,
 and `pin("M1.g")`, which designers will write from habit, is refused with both.
 `term` is short in the reference alone, as a wire holds two or three: the type,
-the guides and the messages say "terminal". *Rejected:* `pin` for both (no more
-than the timing constraints' `get_pins`, a digital flow's word, it leaves a
-block's port two words by the side that it is seen from); `port` for both
-(nearly every connection in a schematic is a device's, and `port("M1.g")` hides
-the block's own ports among them); `terminal("M1.d")` in full (too long at each
-end of each wire).
+the guides and the messages say "terminal". Where either may be meant they say
+"connection", as in "the net `x` joins one connection", and a module's ports
+stand in its port order. "Pin" is left to a port's metal in a layout
+(routing.md, "A piece of a port's metal is a pin, ..."), to the place on a
+symbol where a port or a terminal is drawn, and to a SPICE card's. *Rejected:*
+`pin` for both (no more than the timing constraints' `get_pins`, a digital
+flow's word, it leaves a block's port two words by the side that it is seen
+from); `port` for both (nearly every connection in a schematic is a device's,
+and `port("M1.g")` hides the block's own ports among them); `terminal("M1.d")`
+in full (too long at each end of each wire).
 
-**A net exists by being named; a net that is no port is on two pins at least,
-and a pin left open is `no_connect()`.** A net's name is what a bench, a spec, a
-stick diagram and an intent call it, `net("top")` at each use. A mistyped name
-would be a second net, so the host holds a script's declarations to the rule
-that `Netlist.build` holds every manufacturable module to ("A manufacturable
-module's net that is no port is on two pins at least, ...", above), with each
-failure at its place and the nearest net named: a pin left open is
-`no_connect()` or `no_connect("spare")` in its net's place, and a port that
-nothing connects `no_connect = True` on its word. *Rejected:* nets declared
-before use, `top = net("top")` (the name written twice, and each file read with
-its bindings at hand); None for a pin left open (what a missed `dict.get`
-gives); the rule in validation (a pin left open would need a mark in the
-circuit, which would change the hashes of the modules that hold one).
+**A net exists by being named; a net that is no port joins two connections at
+least, and a connection left open is `no_connect()`.** A net's name is what a
+bench, a spec, a stick diagram and an intent call it, `net("top")` at each use.
+A mistyped name would be a second net, so the host holds a script's declarations
+to the rule that `Netlist.build` holds every manufacturable module to ("A
+manufacturable module's net that is no port joins two connections at least,
+...", above), with each failure at its place and the nearest net named: a
+connection left open is `no_connect()` or `no_connect("spare")` in its net's
+place, and a port that nothing connects `no_connect = True` on its word.
+*Rejected:* nets declared before use, `top = net("top")` (the name written
+twice, and each file read with its bindings at hand); None for a connection left
+open (what a missed `dict.get` gives); the rule in validation (a connection left
+open would need a mark in the circuit, which would change the hashes of the
+modules that hold one).
 
 **A script states its block's symbol and nothing else of a picture.** A block
 whose schematic is a script has no internal drawing, as its topology follows
@@ -1821,14 +1831,14 @@ schematic are one crate's, `schematic_words`, ...", above), so that one
 vocabulary reads in both, and a test holds the words that the reader reads to
 the tables'. Geometry and data make two things other: a part is an entry of a
 dict, its key its name, with `at = (x, y)` (and optional `flip`, `turn`) and no
-pins' nets, which `wires`, `labels`, and port `at` connect, and no
-`no_connect()`, as a drawing leaves no pin open; and the format has words of its
-own, `schematic`, `wire`, `label`, `x`, `y`, `box`, `triangle`, `trapezoid`,
-`drawn`, `symbol_pin`, `instance(child("field"))`, `p()`, `preset_match` and
-`require`. A formula is the crate `formulas`' (routing.md, "A diagram's formulas
-are typed once, ..."), without `pdk()`: a schematic that must differ between
-PDKs reads a parameter, as a script does. A position that takes a message, a
-part's `size` a `ledare.MosfetSize` and a dummy switch's `ratio` a
+connections' nets, which `wires`, `labels`, and port `at` connect, and no
+`no_connect()`, as a drawing leaves no connection open; and the format has words
+of its own, `schematic`, `wire`, `label`, `x`, `y`, `box`, `triangle`,
+`trapezoid`, `drawn`, `symbol_pin`, `instance(child("field"))`, `p()`,
+`preset_match` and `require`. A formula is the crate `formulas`' (routing.md, "A
+diagram's formulas are typed once, ..."), without `pdk()`: a schematic that must
+differ between PDKs reads a parameter, as a script does. A position that takes a
+message, a part's `size` a `ledare.MosfetSize` and a dummy switch's `ratio` a
 `ledare.Ratio`, takes a path to it, `p().input`, as no formula yields a message.
 `require(test, why = ...)` states what parameters the schematic is for, where
 Python raised `ValueError`: a variant that fails one is refused with its `why`
@@ -1875,44 +1885,44 @@ as a stick diagram's entry does (routing.md, "Stick diagrams"): switches,
 formulas of type `Bool` bound at the top, each maybe under `not`, joined by
 `and`, read and evaluated by the crate `formulas`, which both front ends share
 (`When`, `Switches`). A wire, label, or intent that names a part absent in a
-variant is refused naming the part's `when`, and a present part whose pins are
-left unconnected because its wires or labels carry another `when` is refused as
-unconnected. A formula or a path of an entry that doesn't exist in a variant
-isn't evaluated there. The front end reads each switch of an entry's `when` for
-the tests of `None` that hold where it does, or fail under `not`, and types the
-entry's formulas and paths where they hold (`formulas::Holds`), so the double
-tail's dummy switches, an optional message, read `p().dummy_switches.precharge`
-under `when = dummies`, `dummies = p().dummy_switches != None`; elsewhere a
-field of a message that may be unset is refused when the file is read. A port
-takes no `when`: no drawn block's ports follow from its parameters, and a block
-whose ports do is a script. *Rejected:* separate sheets for conditional parts
-(unneeded once individual wires and labels carry `when`); a drawing as a formula
-of the parameters; the schematic as a script (its connection lists are what
-drawings are for); two schematics, one with the parts and one without; the parts
-in every variant's schematic, with the layout drawing them only for some; the
-double tail's path read as Python reads an unset message, its fields their
-defaults; narrowing through any switch's name in a formula, as
-`x if dummies else y`.
+variant is refused naming the part's `when`, and a present part whose
+connections are left unconnected because its wires or labels carry another
+`when` is refused as unconnected. A formula or a path of an entry that doesn't
+exist in a variant isn't evaluated there. The front end reads each switch of an
+entry's `when` for the tests of `None` that hold where it does, or fail under
+`not`, and types the entry's formulas and paths where they hold
+(`formulas::Holds`), so the double tail's dummy switches, an optional message,
+read `p().dummy_switches.precharge` under `when = dummies`,
+`dummies = p().dummy_switches != None`; elsewhere a field of a message that may
+be unset is refused when the file is read. A port takes no `when`: no drawn
+block's ports follow from its parameters, and a block whose ports do is a
+script. *Rejected:* separate sheets for conditional parts (unneeded once
+individual wires and labels carry `when`); a drawing as a formula of the
+parameters; the schematic as a script (its connection lists are what drawings
+are for); two schematics, one with the parts and one without; the parts in every
+variant's schematic, with the layout drawing them only for some; the double
+tail's path read as Python reads an unset message, its fields their defaults;
+narrowing through any switch's name in a formula, as `x if dummies else y`.
 
-**A wire's end names its pin, and the picture is checked against the netlist
-that the statements give.** Connectivity comes from the explicit net names on
-`wire(net, ...)`, `label(net, at = ...)`, and port attachments
+**A wire's end names its connection, and the picture is checked against the
+netlist that the statements give.** Connectivity comes from the explicit net
+names on `wire(net, ...)`, `label(net, at = ...)`, and port attachments
 (`at = term("M1.d")` / `port("name")`), and picture checks then verify that the
 drawn geometry matches that connectivity (no cross-net touches, no loose ends,
-every pin connected, and every disconnected piece of a net labelled).
+nothing left unconnected, and every disconnected piece of a net labelled).
 *Rejected:* deriving connectivity from touching coordinates alone, as GUI
 schematic editors do (an off-by-one coordinate silently disconnects or shorts a
 net instead of producing a targeted diagnostic).
 
 **A wire states the lines that it runs along, its tracks, and its bends follow
-from them and from its ends' pins.** A wire starts at an anchor (`term("M1.d")`,
-`port("name")`, or `(x, y)`), uses only alternating `x(n)` / `y(n)` routing
-tracks in the middle, and ends at an anchor or a final track landing on another
-wire or label of the same net; a 2-step wire auto-routes straight or along the
-single L-bend matching its outward pin directions (and a 2-step MOSFET
-`b`↔`s`/`d` wire draws a tight outer-perimeter hook). *Rejected:* listing every
-bend as an explicit `(x, y)` coordinate (moving a part breaks every incident
-corner and duplicates coordinates across both axes).
+from them and from its ends' connections.** A wire starts at an anchor
+(`term("M1.d")`, `port("name")`, or `(x, y)`), uses only alternating `x(n)` /
+`y(n)` routing tracks in the middle, and ends at an anchor or a final track
+landing on another wire or label of the same net; a 2-step wire auto-routes
+straight or along the single L-bend matching its outward pin directions (and a
+2-step MOSFET `b`↔`s`/`d` wire draws a tight outer-perimeter hook). *Rejected:*
+listing every bend as an explicit `(x, y)` coordinate (moving a part breaks
+every incident corner and duplicates coordinates across both axes).
 
 **A schematic's geometry is no part of its circuit.** Moving a part, rerouting a
 wire, or editing a block symbol changes `Scene` and `Symbol` without changing

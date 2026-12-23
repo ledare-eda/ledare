@@ -7,7 +7,7 @@ layout(
             expose(port("outn"), edge_part(outn_col, "top")),
             expose(
                 port("outp"),
-                sites = {"col": outp_col, "step": between_joins(w_outp, outp_col, step)},
+                pins = {"col": outp_col, "step": between_joins(w_outp, outp_col, step)},
             ),
         ],
         requires_from_parent = [

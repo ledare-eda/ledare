@@ -219,7 +219,7 @@ impl Expander<'_> {
             return None;
         }
         // Resolve the complete contact set named by `centred_on` (including
-        // unfiltered default-site sets when bracketed joins use site
+        // unfiltered default-pin sets when bracketed joins use pin
         // filters) so expansion checks exact membership and places the
         // spine over the requested contacts alone.
         let chosen = match over {

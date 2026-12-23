@@ -59,7 +59,7 @@ A different size or use is a declared variant. The parent's spec also checks the
 assembled circuit as a whole.
 
 Each child draws its own layout and publishes a checked physical interface
-(`interface(...)`) independently of its parent, declaring its exported sites,
+(`interface(...)`) independently of its parent, declaring its exported pins,
 landmarks, abutment and continuation offers, and parent connection requirements.
 The parent places and connects those cells against their published interfaces. A
 block without a spec, or that lists a shortfall that a foundry or its use would
@@ -92,12 +92,12 @@ elaborated circuit: typed devices and modules with stable content hashes. See
 
 A schematic may also publish named ordered collections of related ports with
 `port_group(...)`, such as a DAC's bottom plates or a mirror bank's outputs.
-Membership is stored on each port (`Port.group`) without changing flat SPICE pin
-order or adding bus syntax; every member keeps its own scalar pin, net and
-electrical meaning. Parent schematics (`child(...).port_group(...)`), procedural
-layouts (`port_group(...)` and `instance(...).port_group(...)`), bench source
-bindings (`sources_for(...)`), and the schematic, layout and bench viewers all
-read that single declaration.
+Membership is stored on each port (`Port.group`) without changing the module's
+port order or adding bus syntax; every member keeps its own net and electrical
+meaning. Parent schematics (`child(...).port_group(...)`), procedural layouts
+(`port_group(...)` and `instance(...).port_group(...)`), bench source bindings
+(`sources_for(...)`), and the schematic, layout and bench viewers all read that
+single declaration.
 
 ### Symmetry and matching
 
@@ -136,10 +136,20 @@ schematics, layouts, benches, specs, looks, exceptions files and reports.
 seen from inside the block and from outside, with one word: `port("out")` is the
 block's own, and `port("X1.out")` that of an instance of it, as the dot says. A
 transistor, a resistor, a capacitor, a diode and a bench's source are devices,
-`term("M1.d")`, `term("VDD.p")`. The block under test and a bench's driver are
-blocks, `port("DUT.inp")`, and so is a block that only wraps a device. Where
-either may stand, as at a wire's end, the word that isn't the part's is refused
-with the one to write.
+`term("M1.d")`, `term("VDD.p")`. A part's ports or terminals are its
+connections. The block under test and a bench's driver are blocks,
+`port("DUT.inp")`, and so is a block that only wraps a device. Where either may
+stand, as at a wire's end, the word that isn't the part's is refused with the
+one to write.
+
+**A port is what you connect to. A pin is where you connect to it.** A pin is a
+piece of a port's metal that a layout offers its parent, and a port has one or
+several: `expose(port("vdd"), pins = {"left": a, "right": b})` gives the block's
+port `vdd` two, and its parent lands on one of them with
+`pin(port("X1.vdd"), key = "left")`. So pins belong to a port, never to a part:
+"the pins of X1's port `vdd`", not "X1's pins". A subcell has no schematic and
+so no ports, and its pins are of the block's nets,
+`expose(net("tail"), access)`.
 
 A net has one name: an identifier, or the terminal or port that names it, the
 first of those on it in alphabetical order (`M1.d`). Where a net is asked for,

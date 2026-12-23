@@ -42,9 +42,8 @@ bools, strings and roles, and lists of quantities, numbers and roles; a field of
 another kind keeps its default when a bench calls the type. A type holds no
 state between calls: a call's outcome is its request's alone, and nothing of the
 instance, its class or its module carries what a call changes, as its program
-answers a file of calls with one instance and a sweep answers each round's with
-a fresh one, in a process that checks variant after variant; a search's state
-crosses in its request.
+answers a file of calls with one instance; a search's state crosses in its
+request.
 
 ```proto
 message AmplifierOffsetParameters {
@@ -122,7 +121,7 @@ block under test, where it breaks the loop.
   `result.v(probed.net, inside=probed.inside)`, as the simulator walks to it,
   and gives by its path inside its instance, `probed.name`, `tail` of `DUT/tail`
   and `X1/mid` of `DUT/X1/mid`, beside the nets' figures of its kind. A probe of
-  a terminal or a pin, `fixture.readings`, is read so with no code of the
+  a terminal or a port, `fixture.readings`, is read so with no code of the
   type's: the framework carries it among the simulation's readings
   (`Simulation.readings`), and `result.v` gives the weighted sum of the nodes
   that it reads. A terminal is where a simulation breaks a loop (below). Never
@@ -154,6 +153,14 @@ block under test, where it breaks the loop.
   through the fixture's sources or the instance's parameters, and a figure at
   another condition, as the OTA's drift reads its offset at the nominal one, is
   another instance, which the bench's expression combines.
+
+- **Several simulations.** `plan` may return a tuple of `Simulation`s, each with
+  drives of its own, and `extract` reads them all, in `results.sessions`, in the
+  plan's order. So one call can run a circuit at every code or every delay and
+  compute a figure across the runs, as the current DAC's
+  [CodeTransfer](../blocks/current_dac/measurements/code_transfer.py) computes
+  the linearity across its codes. Prefer it to many instances whose readings the
+  spec combines ([beyond_the_spec.md](beyond_the_spec.md)).
 
 - **A break.** A simulation with `broken`, a terminal that
   `fixture.terminal(...)` gives, breaks a loop there and runs one `Ac` analysis,
@@ -671,13 +678,13 @@ directories.
 `Result` reads a result that names its plot through a reader, any object with
 the interface `measurement_type.PlotReader`: the program's reader of files, of
 its `--results`, or, where a caller answers a type's calls in its own process
-(`program.respond`), as `data_run.answered_alone` does, a reader of memory that
-holds the vectors that the results name, read of the session's files before they
-were removed, and gives them as they are. Both refuse a plot or a vector that
-they can't give in the same words, and of either, two results that name one plot
-with the same reader, each series the same vector of it, are equal without
-reading it; two that name other vectors, or a reader that reads files by copies,
-as the test facade's `results_of` does, compare their values instead.
+(`program.respond`), a reader of memory that holds the vectors that the results
+name, read of the session's files before they were removed, and gives them as
+they are. Both refuse a plot or a vector that they can't give in the same words,
+and of either, two results that name one plot with the same reader, each series
+the same vector of it, are equal without reading it; two that name other
+vectors, or a reader that reads files by copies, as the test facade's
+`results_of` does, compare their values instead.
 
 A call that fails is answered with its error, and the others as they would be
 alone; the runner passes type errors through unchanged, and a simulation that
@@ -699,11 +706,10 @@ runner's Rust reader) builds `FixtureView`s (`fixture_view`) and keeps results'
 directories for a program for the life of its process (`Kept`), and
 `framework/sessions.py` has a call's planned simulations compiled and solved by
 the PDK's two programs in process and read into `SimulationResult`s that name
-their plots, for standalone callers (`framework/measured.py`,
-`data_run.answered_alone`, the test facade and Ledare's internal tests): with
-the vectors that they name held in memory for a caller that reads them in its
-own process (`simulated`), or of files that the process keeps for a program
-(`kept`).
+their plots, for standalone callers (`framework/measured.py`, the test facade
+and Ledare's internal tests): with the vectors that they name held in memory for
+a caller that reads them in its own process (`simulated`), or of files that the
+process keeps for a program (`kept`).
 
 ## Testing a type
 
@@ -786,9 +792,9 @@ response = testing.call(
 ```
 
 The testbench decides what a probe's path names. `DUT/mid` is a net. Where R1 is
-a device or an instance of the block's schematic and `b` its terminal or pin,
-`DUT/R1.b` is the voltage at that pin, which `testing.call` resolves as a
-reading, so its synthetic values go in `readings=`, not in `probes=`.
+a device or an instance of the block's schematic and `b` its terminal or port,
+`DUT/R1.b` is the voltage there, which `testing.call` resolves as a reading, so
+its synthetic values go in `readings=`, not in `probes=`.
 
 A synthetic plot names its vectors as a solve program names a simulated one, by
 Ledare's labels (version 3 of the Arrow plot format): the plot is named by its
@@ -924,16 +930,9 @@ prints the responses to a file of requests. Ledare's own library types are
 tested in-repo on synthetic fixtures (`library/library_test.py`,
 `library/comparator_cycles_test.py`, `library/comparator_latch_test.py`).
 
-A test or a script that measures a block's bench beyond its spec, at a finer
-step or with its edges skewed, runs the bench's instances as the spec's tests
-call them: `data_run.calls(found, block, ["test_<name>"])` gives each type's
-`PlannedCalls(requests, compile_inputs)` of the test, each instance at each of
-its conditions with the fixtures that place the block, of which it picks one by
-its condition and changes its parameters if it will, and
-`data_run.answered_alone(made, planned, pdk)` plans, compiles through
-`compile_responses`, simulates and extracts each alone through the type's class,
-a search's through its advances. `data_run.call` picks a test's one call at a
-condition, and `data_run.measured` gives its result, as the current DAC's bench
-tests and its characterization do, and the mirror bank's bench test
-(blocks/current_dac/bench_calls.py,
-blocks/mirror_bank/mirror_bank_bench_test.py).
+To measure a block's bench beyond its spec, at a finer step or with its edges
+skewed, write a look. `altered(bench().<instance>, ...)` replaces parameters of
+the instance or of its fixture
+([looks.md](looks.md#an-instance-of-the-looks-own)), and the look's tables hold
+the figures that the type extracts. A `py_test` of your own can read those
+tables and fail on them ([looks.md](looks.md#the-library)).

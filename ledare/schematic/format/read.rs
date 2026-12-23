@@ -1726,7 +1726,7 @@ impl<'t> Reader<'t> {
             let Some(key) = &item.key else {
                 self.error(
                     span(item.value.range()),
-                    "`**` is outside the format: write each pin",
+                    "`**` is outside the format: write each connection",
                 );
                 ok = false;
                 continue;

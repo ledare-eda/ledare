@@ -436,7 +436,9 @@ fn a_bench_part_that_place_refuses_is_refused_first() {
                     ..Default::default()
                 });
         }),
-        Err(refused("part LOAD has no pin x (its pins are iin, vss)"))
+        Err(refused(
+            "part LOAD has no connection x (its connections are iin, vss)"
+        ))
     );
     assert_eq!(
         edited(&|netlist| {
@@ -445,7 +447,7 @@ fn a_bench_part_that_place_refuses_is_refused_first() {
                 .connections
                 .retain(|c| c.port != "vss");
         }),
-        Err(refused("pin vss of part LOAD is not connected"))
+        Err(refused("connection vss of part LOAD is not connected"))
     );
 }
 

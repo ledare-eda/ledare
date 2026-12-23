@@ -13,10 +13,10 @@ def first():
     return layout(
         interface = interface(
             exports = [
-                expose(net("in"), site(port("X1.a"))),
-                expose(net("mid"), site(port("X1.y"))),
-                expose(net("vdd"), site(port("X1.vdd"))),
-                expose(net("vss"), site(port("X1.vss"))),
+                expose(net("in"), pin(port("X1.a"))),
+                expose(net("mid"), pin(port("X1.y"))),
+                expose(net("vdd"), pin(port("X1.vdd"))),
+                expose(net("vss"), pin(port("X1.vss"))),
             ],
         ),
         frames = [
@@ -38,42 +38,38 @@ layout(
         exports = [
             expose(
                 port("in"),
-                sites = {
+                pins = {
                     "f": contact_set(f, net("in")),
-                    "x3": site(port("X3.a")),
-                    "x4": site(port("X4.a")),
+                    "x3": pin(port("X3.a")),
+                    "x4": pin(port("X4.a")),
                 },
             ),
             expose(
                 port("out"),
-                sites = {
-                    "x2": site(port("X2.y")),
-                    "x3": site(port("X3.y")),
-                    "x4": site(port("X4.y")),
-                },
+                pins = {"x2": pin(port("X2.y")), "x3": pin(port("X3.y")), "x4": pin(port("X4.y"))},
             ),
             expose(
                 port("vdd"),
-                sites = {
+                pins = {
                     "f": contact_set(f, net("vdd")),
-                    "x2": site(port("X2.vdd")),
-                    "x3": site(port("X3.vdd")),
+                    "x2": pin(port("X2.vdd")),
+                    "x3": pin(port("X3.vdd")),
                 },
             ),
             expose(
                 port("vss"),
-                sites = {
+                pins = {
                     "f": contact_set(f, net("vss")),
-                    "x2": site(port("X2.vss")),
-                    "x3": site(port("X3.vss")),
+                    "x2": pin(port("X2.vss")),
+                    "x3": pin(port("X3.vss")),
                 },
             ),
         ],
         requires_from_parent = [
-            connect(port("in"), all_sites = True),
-            connect(port("out"), all_sites = True),
-            connect(port("vdd"), all_sites = True),
-            connect(port("vss"), all_sites = True),
+            connect(port("in"), all_pins = True),
+            connect(port("out"), all_pins = True),
+            connect(port("vdd"), all_pins = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [

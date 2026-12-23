@@ -2055,6 +2055,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
         estimated: vec![],
         session_seeds: vec![],
         mismatch_mask: None,
+        wiring_ablation: None,
     };
     let sim_plan = Simulation {
         analyses: vec![Analysis::Op],
@@ -2376,6 +2377,7 @@ fn compiled_requests_distinguish_positive_and_negative_zero_stress_scale() {
         values: Vec::new(),
         session_seeds: Vec::new(),
         mismatch_mask: None,
+        wiring_ablation: None,
     };
     let sim = Simulation {
         analyses: vec![Analysis::Op],
@@ -2560,6 +2562,7 @@ fn a_conditions_own_session_seeds_are_the_decks() {
         estimated: Vec::new(),
         session_seeds: given.clone(),
         mismatch_mask: None,
+        wiring_ablation: None,
     };
     let tran = [Analysis::Tran {
         step_s: 1e-9,
@@ -2684,6 +2687,7 @@ fn every_compiled_deck_disables_optran_before_first_analysis() {
                 estimated: Vec::new(),
                 session_seeds: vec![1, 2],
                 mismatch_mask: None,
+                wiring_ablation: None,
             }
             .simulator_config(&gf)
             .unwrap(),
@@ -2812,6 +2816,7 @@ fn every_compiled_deck_is_one_that_the_kernel_runs() {
         estimated: Vec::new(),
         session_seeds: vec![1, 2],
         mismatch_mask: None,
+        wiring_ablation: None,
     }
     .simulator_config(&gf)
     .unwrap();
@@ -3926,6 +3931,7 @@ fn a_meters_refusal_is_reported_before_a_readings() {
         estimated: Vec::new(),
         session_seeds: Vec::new(),
         mismatch_mask: None,
+        wiring_ablation: None,
     };
     let refused = compile_simulation(
         &fixture,
@@ -3980,6 +3986,7 @@ fn a_meter_under_a_threshold_gradient_is_refused() {
         estimated: Vec::new(),
         session_seeds: Vec::new(),
         mismatch_mask: None,
+        wiring_ablation: None,
     };
     let refused = compile_simulation(
         &fixture,
@@ -4039,6 +4046,7 @@ fn a_breaks_deck_runs_its_ac_analysis_twice_and_the_kernel_runs_it() {
         estimated: Vec::new(),
         session_seeds: Vec::new(),
         mismatch_mask: None,
+        wiring_ablation: None,
     };
     let sampled = Condition {
         sample: 1,
@@ -4261,6 +4269,7 @@ fn a_metered_sample_deals_the_checks_draws() {
             estimated: Vec::new(),
             session_seeds: Vec::new(),
             mismatch_mask: None,
+            wiring_ablation: None,
         };
         let sim = condition
             .simulator_config(&pdk)
@@ -4349,6 +4358,7 @@ fn masked_sample(pdk: &Process, mask: Option<crate::mask::MismatchMask>) -> Simu
         estimated: Vec::new(),
         session_seeds: Vec::new(),
         mismatch_mask: mask,
+        wiring_ablation: None,
     }
     .simulator_config(pdk)
     .expect("a sample's session")
@@ -4564,6 +4574,7 @@ fn a_deck_refuses_a_mask_outside_its_contract() {
         estimated: Vec::new(),
         session_seeds: Vec::new(),
         mismatch_mask: Some(mask),
+        wiring_ablation: None,
     };
     let simulation = |meters: &[&str]| Simulation {
         analyses: vec![Analysis::Op],
@@ -4711,6 +4722,7 @@ fn unsaved_nets_are_omitted_from_saves_and_refused_when_invalid() {
         estimated: Vec::new(),
         session_seeds: Vec::new(),
         mismatch_mask: None,
+        wiring_ablation: None,
     };
     let sim = Simulation {
         analyses: vec![Analysis::Op],

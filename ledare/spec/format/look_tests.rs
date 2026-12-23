@@ -1348,7 +1348,7 @@ fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
     // capture of a test's or the look's own bias point doesn't hold, and an
     // activity's holds, as its stored entry publishes the net that it is on
     // (proposals/done/names_and_terminals.md, "In a look").
-    let bias_pin = "reads the voltage at a device's terminal or an instance's port, which a query of the bias point doesn't hold: its capture holds the block's nets, each at its named node, and no unit's or pin's; read the net that it is on by its name, or read it of the query's analyses, without keep_bias_point";
+    let bias_pin = "reads the voltage at a device's terminal or an instance's port, which a query of the bias point doesn't hold: its capture holds the block's nets, each at its named node, and no unit's or port's; read the net that it is on by its name, or read it of the query's analyses, without keep_bias_point";
     assert_eq!(
         one(
             "query(simulate = [bench().levels], columns = [v(term(\"DUT/M1.g\"))], keep_bias_point = True)",

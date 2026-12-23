@@ -178,8 +178,8 @@ fn a_wire_pin_must_exist_on_its_element() {
             "wire(net(\"sleep\"), [term(\"VSLEEP.x\"), port(\"DUT.sleep\")]),",
         ),
         [
-            "power_switch.bench:15:9: pin `p` of `VSLEEP` is on no net: connect it with a wire, a label, or a port flag",
-            "power_switch.bench:23:9: wire for net `sleep` names `VSLEEP.x`, but `VSLEEP` has no pin `x` (its pins are `p`, `n`)",
+            "power_switch.bench:15:9: connection `p` of `VSLEEP` is on no net: connect it with a wire, a label, or a port flag",
+            "power_switch.bench:23:9: wire for net `sleep` names `VSLEEP.x`, but `VSLEEP` has no connection `x` (its connections are `p`, `n`)",
         ]
     );
 }

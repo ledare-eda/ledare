@@ -978,10 +978,10 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
 {extra_stmts}    ],
     interface = interface(
         exports = [
-            expose(port(\"vss\"), sites = {{\"l\": sh_l, \"r\": sh_r}}),
+            expose(port(\"vss\"), pins = {{\"l\": sh_l, \"r\": sh_r}}),
         ],
         requires_from_parent = [
-            connect(port(\"vss\"), all_sites = True),
+            connect(port(\"vss\"), all_pins = True),
         ],
     ),
 )
@@ -1139,10 +1139,10 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
 {extra_stmts}    ],
     interface = interface(
         exports = [
-            expose(port(\"vss\"), sites = {{\"l\": sh_l, \"r\": sh_r}}),
+            expose(port(\"vss\"), pins = {{\"l\": sh_l, \"r\": sh_r}}),
         ],
         requires_from_parent = [
-            connect(port(\"vss\"), all_sites = True),
+            connect(port(\"vss\"), all_pins = True),
         ],
     ),
 )
@@ -1202,10 +1202,10 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
 {extra_stmts}    ],
     interface = interface(
         exports = [
-            expose(port(\"vss\"), sites = {{\"l\": sh_l, \"r\": sh_r}}),
+            expose(port(\"vss\"), pins = {{\"l\": sh_l, \"r\": sh_r}}),
         ],
         requires_from_parent = [
-            connect(port(\"vss\"), all_sites = True),
+            connect(port(\"vss\"), all_pins = True),
         ],
     ),
 )
@@ -1269,10 +1269,10 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
 {extra_stmts}    ],
     interface = interface(
         exports = [
-            expose(port(\"vss\"), sites = {{\"l\": sh_l, \"r\": sh_r}}),
+            expose(port(\"vss\"), pins = {{\"l\": sh_l, \"r\": sh_r}}),
         ],
         requires_from_parent = [
-            connect(port(\"vss\"), all_sites = True),
+            connect(port(\"vss\"), all_pins = True),
         ],
     ),
 )
@@ -1341,10 +1341,10 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     ],
     interface = interface(
         exports = [
-            expose(port(\"vss\"), sites = {\"l\": sh_l, \"r\": sh_r}),
+            expose(port(\"vss\"), pins = {\"l\": sh_l, \"r\": sh_r}),
         ],
         requires_from_parent = [
-            connect(port(\"vss\"), all_sites = True),
+            connect(port(\"vss\"), all_pins = True),
         ],
     ),
 )

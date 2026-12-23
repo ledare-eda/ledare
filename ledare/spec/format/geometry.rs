@@ -248,7 +248,7 @@ pub(crate) fn validate_fixture_nets(
                 File::Bench,
                 At::of(place),
                 format!(
-                    "fixture {} has net `{net}` on no element pin: connect it to a pin or remove it",
+                    "fixture {} has net `{net}` joining no element: connect it to one or remove it",
                     fixture.name
                 ),
             ));

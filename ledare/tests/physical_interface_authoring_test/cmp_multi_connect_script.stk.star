@@ -30,8 +30,8 @@ def layout():
     vdd_mid = segment("s_vdd_m", a_vdd_l.landing, a_vdd_r.landing, layer = "m4", direction = "right")
     segment("s_vdd_r", a_vdd_r.landing, boundary("b_vdd_r", layer = "m4", side = "right"), layer = "m4", direction = "right")
 
-    [vss_l_c] = contacts(left_buf, net("vss"), only = [site(port("XL.vss"), key = "left")])
-    [vss_r_c] = contacts(right_buf, net("vss"), only = [site(port("XR.vss"), key = "right")])
+    [vss_l_c] = contacts(left_buf, net("vss"), only = [pin(port("XL.vss"), key = "left")])
+    [vss_r_c] = contacts(right_buf, net("vss"), only = [pin(port("XR.vss"), key = "right")])
     a_vss_l = access("a_vss_l", vss_l_c, layer = "m4", side = "down")
     a_vss_r = access("a_vss_r", vss_r_c, layer = "m4", side = "down")
     segment("s_vss_l", boundary("b_vss_l", layer = "m4", side = "left"), a_vss_l.landing, layer = "m4", direction = "right")
@@ -42,19 +42,19 @@ def layout():
 
     return interface(
         exports = [
-            expose(port("al"), xl.port("a").site()),
-            expose(port("ar"), xr.port("a").site()),
-            expose(port("yl"), xl.port("y").site()),
-            expose(port("yr"), xr.port("y").site()),
+            expose(port("al"), xl.port("a").pin()),
+            expose(port("ar"), xr.port("a").pin()),
+            expose(port("yl"), xl.port("y").pin()),
+            expose(port("yr"), xr.port("y").pin()),
             expose(
                 port("vdd"),
-                sites = {
-                    "Lleft": xl.port("vdd").site("left"),
-                    "Lright": xl.port("vdd").site("right"),
-                    "Rleft": xr.port("vdd").site("left"),
-                    "Rright": xr.port("vdd").site("right"),
+                pins = {
+                    "Lleft": xl.port("vdd").pin("left"),
+                    "Lright": xl.port("vdd").pin("right"),
+                    "Rleft": xr.port("vdd").pin("left"),
+                    "Rright": xr.port("vdd").pin("right"),
                 },
-                optional_sites = ["Rright"],
+                optional_pins = ["Rright"],
             ),
             expose(port("vss"), run(vss_mid)),
         ],

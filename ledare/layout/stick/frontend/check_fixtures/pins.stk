@@ -6,7 +6,7 @@ layout(
         exports = [
             expose(
                 port("outn"),
-                sites = {
+                pins = {
                     "c": edge_part(outn_col, "bottom"),
                     "w": between_joins(w_outn, outn_col, vss_col),
                 },
@@ -14,7 +14,7 @@ layout(
             expose(port("tail"), between_joins(tail_col, t_out, bottom)),
             expose(
                 port("vss"),
-                sites = {
+                pins = {
                     "c": between_joins(vss_col, t_tail, bottom),
                     "b": between_joins(bottom, vss_col, tail_col),
                 },
@@ -22,8 +22,8 @@ layout(
             expose(port("vdd"), edge_part(top, "right")),
         ],
         requires_from_parent = [
-            connect(port("outn"), all_sites = True),
-            connect(port("vss"), all_sites = True),
+            connect(port("outn"), all_pins = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [

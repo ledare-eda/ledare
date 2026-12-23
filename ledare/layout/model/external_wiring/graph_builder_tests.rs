@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What joins on one layer: wires and terminals with sites, sites of different
+//! What joins on one layer: wires and terminals with a child's pins, pins of different
 //! instances at a mating seam, and parent wires with each other; and that via
 //! pads, finishing and forwarded copies do not.
 
@@ -35,7 +35,7 @@ fn via_pad_is_never_retried_as_same_layer_wire_unlike_genuine_wire_at_same_rect(
     );
     let module = mk_module(&["a"], &[("X1", &[("a", "a")])]);
 
-    // Case 1: Genuine parent wire [200, 600]x[0, 300] overlapping child site on
+    // Case 1: Genuine parent wire [200, 600]x[0, 300] overlapping child pin on
     // [200, 300]x[0, 300] (vertical span 300 >= 200) -> PASSES.
     let mut pb = ParentBuilder::default();
     pb.add_wire("m2", "a", (200, 0, 600, 300));
@@ -56,7 +56,7 @@ fn via_pad_is_never_retried_as_same_layer_wire_unlike_genuine_wire_at_same_rect(
     assert!(res.passed, "genuine wire must attach: {:?}", res.entries);
 
     // Case 2: ViaPad at the EXACT same overlap [200, 400]x[0, 300] (hanging outside
-    // child site, no cut inside site) connected to parent wire [350, 600]x[0, 300]
+    // child pin, no cut inside pin) connected to parent wire [350, 600]x[0, 300]
     // -> FAILS because ViaPad is NEVER retried as a same-layer wire!
     let mut pb = ParentBuilder::default();
     pb.add_via_pad("v_pad_only", "m2", "a", (200, 0, 400, 300));
@@ -174,7 +174,7 @@ fn finishing_strips_end_pads_notch_fills_and_forwarded_copies_never_attach_or_br
     let pdk = test_pdk();
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
-    // Child has two required sites `left` [0, 200]x[0, 300] and `right` [400, 600]x[0, 300].
+    // Child has two required pins `left` [0, 200]x[0, 300] and `right` [400, 600]x[0, 300].
     // Parent exports `left` via wire W1 [0, 200]x[0, 300], and tries to bridge to `right`
     // using only finishing artifacts or forwarded copies -> MUST FAIL in every case!
     let child = mk_iface(
@@ -316,7 +316,7 @@ fn corner_only_contact_does_not_bridge_parent_wires_while_positive_edge_overlap_
     let pdk = test_pdk();
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
-    // Child has two `all_of` sites along a continuous M4 rail region; parent
+    // Child has two `all_of` pins along a continuous M4 rail region; parent
     // routes two separate M4 wires meeting ONLY at corner `(0, 1880)` and
     // exports only the first wire.
     let child = mk_iface(
@@ -531,7 +531,7 @@ fn horizontal_facing_end_mating_seam_and_corner_only_exclusion() {
     });
     assert!(
         !res_corner.passed,
-        "corner-only contact between child sites must not form a mating seam edge"
+        "corner-only contact between child pins must not form a mating seam edge"
     );
 
     // 3. Narrow horizontal overlap (`[300, 600]` -> shared span 100 nm < 200 nm min_width) MUST fail.
@@ -558,7 +558,7 @@ fn horizontal_facing_end_mating_seam_and_corner_only_exclusion() {
     });
     assert!(
         !res_narrow.passed,
-        "horizontal seam narrower than min_width_nm must not join child sites"
+        "horizontal seam narrower than min_width_nm must not join child pins"
     );
 }
 
@@ -574,7 +574,7 @@ fn flush_continuation_wire_attachment_connects_child_sites_at_half_width_thresho
 
     // Two child strips at exact half-width depth (`w = 400`, `d = 200 = w/2`),
     // where continuation anchors have zero inset so the continued M1 bridge
-    // abuts both child sites flush edge-to-edge (`x = 200` and `x = 800`).
+    // abuts both child pins flush edge-to-edge (`x = 200` and `x = 800`).
     let child_left = mk_iface(
         vec![mk_port(
             "vdd",
@@ -636,7 +636,7 @@ fn flush_continuation_wire_attachment_connects_child_sites_at_half_width_thresho
     });
     assert!(
         res_ok.passed,
-        "flush zero-inset continued wire at full width must attach both child sites: {:?}",
+        "flush zero-inset continued wire at full width must attach both child pins: {:?}",
         res_ok.entries
     );
     assert_eq!(res_ok.derived_can_leave_open.get("vdd"), Some(&true));
@@ -687,7 +687,7 @@ fn flush_continuation_wire_attachment_connects_child_sites_at_half_width_thresho
     });
     assert!(
         !res_bad.passed,
-        "corner-only wire must not attach to child sites"
+        "corner-only wire must not attach to child pins"
     );
 }
 
@@ -766,6 +766,6 @@ fn component_path_traverses_actual_contacting_strap_not_distant_column() {
             "wire:vdd_strap_x1:m1".to_string(),
             "site:X1.vdd@m1".to_string(),
         ],
-        "path must traverse the horizontal strap rather than inventing a direct column-to-site edge"
+        "path must traverse the horizontal strap rather than inventing a direct column-to-pin edge"
     );
 }

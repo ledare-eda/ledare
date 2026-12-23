@@ -624,7 +624,7 @@ impl<'a, E> Rounds<'a, E> {
 
     /// The fill that closes the notches that the pads `drawn` of `group`
     /// would leave, and why it can't: a notch that it can't close, a checked
-    /// child's site, or, where the options keep pins, a pin of its net.
+    /// child's pin, or, where the options keep pins, a pin of its net.
     fn fills(
         &self,
         state: &mut RoundState,

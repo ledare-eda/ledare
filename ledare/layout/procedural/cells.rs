@@ -467,7 +467,7 @@ pub(crate) fn part_and_pin(name: &str) -> (String, String) {
 }
 
 /// One entry of `only` or `without`: a port of an instance, `port("X1.vss")`,
-/// or one of its sites, `site(port("X1.vss"), key = "left")`, or a terminal of
+/// or one of its pins, `pin(port("X1.vss"), key = "left")`, or a terminal of
 /// a passive device, `term("R1.a")`.
 pub(crate) fn parse_pin_or_site_entry(
     call: &Call,
@@ -478,8 +478,8 @@ pub(crate) fn parse_pin_or_site_entry(
         let Some(site) = &sr.site else {
             let pin = Reference::PartPort.written(&format!("{}.{}", sr.device, sr.terminal));
             return Err(call.fail(format!(
-                "`{keyword}` holds `site({pin})` without a `key`: write `{pin}` for the port's \
-                 default sites, or `site({pin}, key = ...)` for one of its named sites"
+                "`{keyword}` holds `pin({pin})` without a `key`: write `{pin}` for the port's \
+                 default pins, or `pin({pin}, key = ...)` for one of its named pins"
             )));
         };
         return Ok(PinRef::keyed(&sr.device, &sr.terminal, site));
@@ -499,12 +499,12 @@ pub(crate) fn parse_pin_or_site_entry(
     })
 }
 
-/// Parses `key = "..."`, the key of a site, into a [`PinFilter`].
+/// Parses `key = "..."`, the key of a pin, into a [`PinFilter`].
 pub(crate) fn parse_key_filter(call: &Call, value: Value<'_>) -> starlark::Result<PinFilter> {
-    let key = str_of(call, "key", value, "the key of a site, a str")?;
+    let key = str_of(call, "key", value, "the key of a pin, a str")?;
     if !file_format::is_identifier(key) {
         return Err(call.fail(format!(
-            "`key` is {key:?}: a site's key is a non-empty identifier"
+            "`key` is {key:?}: a pin's key is a non-empty identifier"
         )));
     }
     Ok(PinFilter::Key(key.to_string()))
@@ -543,19 +543,19 @@ fn parse_pin_filter(
             if keys.is_empty() {
                 String::new()
             } else {
-                format!(" (available site keys on {net:?}: {})", keys.join(", "))
+                format!(" (available pin keys on {net:?}: {})", keys.join(", "))
             }
         };
         return Err(call.fail(format!(
             "`{row}` places subcells: `{keyword}` selects schematic instances' ports, on a row \
-             of instances alone; choose one of a subcell's sites by `key` on \
+             of instances alone; choose one of a subcell's pins by `key` on \
              `{row}` instead{site_hint}"
         )));
     }
     let Some(list) = ListRef::from_value(value) else {
         return Err(call.fail(format!(
             "`{keyword}` is {}: a non-empty list of ports, `port(\"X1.vss\")`, and of their named \
-             sites, `site(port(\"X1.vss\"), key = \"left\")`",
+             pins, `pin(port(\"X1.vss\"), key = \"left\")`",
             described(value)
         )));
     };
@@ -593,11 +593,11 @@ fn parse_pin_filter(
                 {
                     let keys_hint =
                         crate::interface::subcell_site_keys_hint(layout.inputs, &sub_name, net)
-                            .map(|k| format!(" with site keys {k}"))
+                            .map(|k| format!(" with pin keys {k}"))
                             .unwrap_or_default();
                     format!(
                         " (instance {:?} is inside private subcell `{sub_name}` placed in row \
-                         `{sub_row}`; choose one of that subcell's sites by `key` on \
+                         `{sub_row}`; choose one of that subcell's pins by `key` on \
                          `{sub_row}`{keys_hint})",
                         pin_ref.device
                     )

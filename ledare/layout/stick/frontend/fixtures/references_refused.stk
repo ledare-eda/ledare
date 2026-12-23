@@ -44,10 +44,10 @@ layout(
                     turned = {"XP": 90, port("XN.a"): 90, part("X1/XN"): 90},
                 ),
                 t := track(
-                    w_inp := wire("inp", contacts(g, only = ["XP.a", site("XN.a", key = "left")])),
+                    w_inp := wire("inp", contacts(g, only = ["XP.a", pin("XN.a", key = "left")])),
                     w_inn := wire(
                         net("inn"),
-                        contacts(g, only = [site(port("XP.a"), "left"), site(port("XN.a")), net("inn")]),
+                        contacts(g, only = [pin(port("XP.a"), "left"), pin(port("XN.a")), net("inn"), pin("XP.a")]),
                     ),
                 ),
             ],

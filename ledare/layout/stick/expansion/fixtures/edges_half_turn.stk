@@ -4,12 +4,12 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("outn"), sites = {"up": outn_up, "down": outn_down}),
-            expose(port("outp"), sites = {"down": outp_down, "up": outp_up}),
+            expose(port("outn"), pins = {"up": outn_up, "down": outn_down}),
+            expose(port("outp"), pins = {"down": outp_down, "up": outp_up}),
         ],
         requires_from_parent = [
-            connect(port("outn"), all_sites = True),
-            connect(port("outp"), all_sites = True),
+            connect(port("outn"), all_pins = True),
+            connect(port("outp"), all_pins = True),
         ],
     ),
     frames = [

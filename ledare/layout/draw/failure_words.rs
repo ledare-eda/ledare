@@ -1237,8 +1237,8 @@ pub fn left_open(open: &OpenChoices) -> String {
         ),
         (
             open.site_rects,
-            "site rectangle choice",
-            "site rectangle choices",
+            "pin rectangle choice",
+            "pin rectangle choices",
         ),
     ] {
         if n != 0 {

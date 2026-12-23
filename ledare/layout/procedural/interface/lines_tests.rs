@@ -21,8 +21,8 @@ fn place_rows_alignment_tuple_accepts_landmark_of_and_rejects_local_landmark() {
          xc = placed.cell(part(\"XC\"))\n\
          return interface(\n\
          \x20\x20\x20\x20exports = [\n\
-         \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), xc.port(\"vdd\").site(\"right\")),\n\
-         \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vss\"), xc.port(\"vss\").site()),\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), xc.port(\"vdd\").pin(\"right\")),\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vss\"), xc.port(\"vss\").pin()),\n\
          \x20\x20\x20\x20],\n\
          )\n",
     );
@@ -83,12 +83,12 @@ fn designated_conductor_strip_sets_procedural_midline_bound_line() {
              arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
              placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
              xc = placed.cell(part(\"XC\"))\n\
-             left_site = xc.port(\"vdd\").site(\"left\")\n\
+             left_site = xc.port(\"vdd\").pin(\"left\")\n\
              statement(line_at(midline(left_site), {coord_kw} = 0))\n\
              return interface(\n\
              \x20\x20\x20\x20exports = [\n\
              \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), left_site),\n\
-             \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vss\"), xc.port(\"vss\").site()),\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vss\"), xc.port(\"vss\").pin()),\n\
              \x20\x20\x20\x20],\n\
              )\n"
         ));
@@ -140,13 +140,13 @@ fn designated_conductor_strip_sets_procedural_midline_bound_line() {
         );
     }
 
-    // Without DesignatedConductor, the same non-rectangular L-shaped site is rejected by midline().
+    // Without DesignatedConductor, the same non-rectangular L-shaped pin is rejected by midline().
     let undesignated_src = program(
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          xc = placed.cell(part(\"XC\"))\n\
-         statement(line_at(midline(xc.port(\"vdd\").site(\"left\")), x = 0))\n",
+         statement(line_at(midline(xc.port(\"vdd\").pin(\"left\")), x = 0))\n",
     );
     let err = err_text(
         &undesignated_src,

@@ -5,7 +5,7 @@
 // names it (ledare/circuit/references.rs, `circuit_references`): the
 // instances that hold it, outermost first, each followed by "/", then its
 // leaf. An instance's and a device's name is an identifier; a net's leaf is
-// a name with a bus's brackets, `d[3]`, or a pin's form, a part, ".", and
+// a name with a bus's brackets, `d[3]`, or a connection's form, a part, ".", and
 // its pin, `M1.d`. The views have no binding of the crate, so this holds
 // the forms that they read to its grammar.
 
@@ -13,7 +13,7 @@
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // A net's identifier, of no dot: a name that may hold a bus's brackets.
 const NET = /^[A-Za-z_][A-Za-z0-9_[\]]*$/;
-// A pin's form: a part's name, ".", a pin's name.
+// A connection's form: a part's name, ".", a terminal's or a port's.
 const PIN = /^[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**

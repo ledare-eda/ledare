@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The checks of a port's access expressions ([`Checker::check_access_expr`]):
-//! runs, their parts at an edge and between joins, and placed blocks' sites.
+//! runs, their parts at an edge and between joins, and placed blocks' pins.
 
 use std::collections::BTreeSet;
 
@@ -17,7 +17,7 @@ use super::Checker;
 mod tests;
 
 impl<'a> Checker<'a> {
-    /// Check a `site(port("X1.vdd")[, key = "left"])` reference. When `expected_net` is
+    /// Check a `pin(port("X1.vdd")[, key = "left"])` reference. When `expected_net` is
     /// `Some`, verify that `X1.vdd` connects to that net in the schematic.
     pub(super) fn check_site_pin(
         &mut self,
@@ -42,7 +42,7 @@ impl<'a> Checker<'a> {
                 range,
                 format!(
                     "{} names {}, not a placed block instance: device terminals have no layout \
-                     sites",
+                     pins",
                     pin.code(),
                     dev.kind.what()
                 ),
@@ -80,7 +80,7 @@ impl<'a> Checker<'a> {
                 let row_name = self.name(row_id);
                 let keys_hint = self
                     .subcell_site_keys_hint(sub, net)
-                    .map(|keys| format!(" (available site keys on {net:?}: {keys})"))
+                    .map(|keys| format!(" (available pin keys on {net:?}: {keys})"))
                     .unwrap_or_default();
                 self.fail(
                     range,
@@ -469,7 +469,7 @@ impl<'a> Checker<'a> {
                         format!(
                             "`contact_set` in port {port_name:?} access references {} ({}), not a \
                              row of cells: `contact_set` in port access only selects a placed \
-                             block or private subcell site",
+                             block or private subcell pin",
                             self.name(set.of.band),
                             self.v.thing(set.of.band).def.word()
                         ),

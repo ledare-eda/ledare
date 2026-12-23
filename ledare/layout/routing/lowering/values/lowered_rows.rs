@@ -187,7 +187,7 @@ impl ContinuableOffer {
             format!("{}.{}", self.device, self.terminal)
         } else {
             format!(
-                "{}.{} site {}",
+                "{}.{} pin {}",
                 self.device,
                 self.terminal,
                 quoted(&self.site_key)
@@ -207,24 +207,21 @@ pub struct SiteInfo {
 }
 
 impl SiteInfo {
-    /// Human-readable site identifier naming instance, port, site key (or
-    /// unnamed site), pin name, and layer for routing diagnostics.
+    /// The pin as a routing diagnostic names it: its instance, port, key, the
+    /// name `pin_name` of the graph's pin that stands at it, and its layer.
     pub fn describe(&self, pin_name: &str, layer: &str) -> String {
         if !self.instance.is_empty() || !self.port.is_empty() {
             let site_part = if self.site_key.is_empty() {
-                "unnamed site".to_string()
+                "its unnamed pin".to_string()
             } else {
-                format!("site {}", quoted(&self.site_key))
+                format!("its pin {}", quoted(&self.site_key))
             };
             format!(
-                "instance {} port {} ({site_part}, pin {pin_name}) on {layer}",
+                "instance {} port {} ({site_part}, at {pin_name}) on {layer}",
                 self.instance, self.port
             )
         } else if !self.site_key.is_empty() {
-            format!(
-                "pin {pin_name} (site {}) on {layer}",
-                quoted(&self.site_key)
-            )
+            format!("{pin_name} (pin {}) on {layer}", quoted(&self.site_key))
         } else {
             format!("pin {pin_name} on {layer}")
         }

@@ -8,7 +8,7 @@ layout(
         exports = [
             expose(
                 port("vss"),
-                sites = {"left": edge_part(vss_left, "top"), "right": edge_part(vss_right, "top")},
+                pins = {"left": edge_part(vss_left, "top"), "right": edge_part(vss_right, "top")},
             ),
             expose(port("q"), edge_part(q_pin, "top")),
             expose(port("vdd"), edge_part(vdd_pin, "top")),

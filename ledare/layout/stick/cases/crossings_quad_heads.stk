@@ -8,18 +8,15 @@ layout(
         exports = [
             expose(
                 port("vss"),
-                sites = {"left": edge_part(vss_left, "top"), "right": edge_part(vss_right, "top")},
+                pins = {"left": edge_part(vss_left, "top"), "right": edge_part(vss_right, "top")},
             ),
             expose(
                 port("vdd"),
-                sites = {"left": edge_part(vdd_left, "top"), "right": edge_part(vdd_right, "top")},
+                pins = {"left": edge_part(vdd_left, "top"), "right": edge_part(vdd_right, "top")},
             ),
             expose(
                 port("bias"),
-                sites = {
-                    "left": edge_part(bias_left, "top"),
-                    "right": edge_part(bias_right, "top"),
-                },
+                pins = {"left": edge_part(bias_left, "top"), "right": edge_part(bias_right, "top")},
             ),
             expose(port("o1"), edge_part(o1_pin, "top")),
             expose(port("i1"), edge_part(i1_pin, "top")),

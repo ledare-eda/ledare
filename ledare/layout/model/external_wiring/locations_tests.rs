@@ -244,7 +244,7 @@ fn repeated_connect_declarations_preserve_distinct_locations_and_partial_witness
         ],
     );
 
-    // Join XL.vdd:left and XR.vdd:right on M4 above the other two sites.
+    // Join XL.vdd:left and XR.vdd:right on M4 above the other two pins.
     let mut pb = ParentBuilder::default();
     pb.add_wire("m4", "vdd", (0, 200, 200, 600));
     pb.add_wire("m4", "vdd", (0, 400, 1400, 600));

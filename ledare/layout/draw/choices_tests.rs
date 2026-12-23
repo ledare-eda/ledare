@@ -147,7 +147,7 @@ fn origin_pin(text: &str, written: &str, name: &str, pin: &str) -> Origin {
     Origin {
         name: name.into(),
         pin: pin.into(),
-        // An instance's port has its one unnamed site.
+        // An instance's port has its one unnamed pin.
         pin_default_sites: u32::from(pin.starts_with('X')),
         ..base
     }
@@ -414,8 +414,8 @@ fn origin_site(
 
 #[test]
 fn split_contacts_suggests_least_specific_exact_site_filters() {
-    // 1. Two default sites of one pin split across ways -> must emit explicit
-    //    `site(port("X1.vdd"), key = "left")` and `site(port("X1.vdd"), key = "right")` filters.
+    // 1. Two default pins of one port split across ways -> must emit explicit
+    //    `pin(port("X1.vdd"), key = "left")` and `pin(port("X1.vdd"), key = "right")` filters.
     let text = "wire(net(\"vdd\"), contacts(cells), layer = \"m2\")\n";
     let expanded = Expanded {
         provenance: vec![
@@ -434,18 +434,18 @@ fn split_contacts_suggests_least_specific_exact_site_filters() {
     let found = reported(&choices, &expanded, "s.stk", text.as_bytes(), "").expect("reported");
     assert_eq!(
         found.rooms[0].vias[0].join,
-        "contacts(cells, only = [site(port(\"X1.vdd\"), key = \"left\")], cuts = \"two_y\")"
+        "contacts(cells, only = [pin(port(\"X1.vdd\"), key = \"left\")], cuts = \"two_y\")"
     );
     assert_eq!(
         found.rooms[1].vias[0].join,
-        "contacts(cells, only = [site(port(\"X1.vdd\"), key = \"right\")], cuts = \"one\")"
+        "contacts(cells, only = [pin(port(\"X1.vdd\"), key = \"right\")], cuts = \"one\")"
     );
 
-    // 2. When one room holds ALL default sites of X1.vdd (2 of 2, no optional),
+    // 2. When one room holds ALL default pins of X1.vdd (2 of 2, no optional),
     //    collapse to bare "X1.vdd", while another room holding X2.vdd's single
-    //    default site (1 of 1) plus an optional site emits bare "X2.vdd" plus
-    //    explicit `site(port("X2.vdd"), key = "probe")`.
-    let text2 = "contacts(cells, only = [port(\"X1.vdd\"), port(\"X2.vdd\"), site(port(\"X2.vdd\"), key = \"probe\")])\n";
+    //    default pin (1 of 1) plus an optional pin emits bare "X2.vdd" plus
+    //    explicit `pin(port("X2.vdd"), key = "probe")`.
+    let text2 = "contacts(cells, only = [port(\"X1.vdd\"), port(\"X2.vdd\"), pin(port(\"X2.vdd\"), key = \"probe\")])\n";
     let expanded2 = Expanded {
         provenance: vec![
             origin_site(text2, text2.trim(), "x1_a", "X1.vdd", "a", false, 2),
@@ -469,12 +469,12 @@ fn split_contacts_suggests_least_specific_exact_site_filters() {
     );
     assert_eq!(
         found2.rooms[1].vias[0].join,
-        "contacts(cells, only = [port(\"X2.vdd\"), site(port(\"X2.vdd\"), key = \"probe\")], cuts = \"one\")"
+        "contacts(cells, only = [port(\"X2.vdd\"), pin(port(\"X2.vdd\"), key = \"probe\")], cuts = \"one\")"
     );
 
-    // 3. The original `key = "a"` leaves X1.vdd's "b" site (1 of 2
-    //    default sites present), so the room containing only "a" must keep
-    //    `site(port("X1.vdd"), key = "a")` rather than widening to bare `"X1.vdd"` (which
+    // 3. The original `key = "a"` leaves X1.vdd's "b" pin (1 of 2
+    //    default pins present), so the room containing only "a" must keep
+    //    `pin(port("X1.vdd"), key = "a")` rather than widening to bare `"X1.vdd"` (which
     //    would take `"b"` too).
     let text3 = "contacts(cells, key = \"a\")\n";
     let expanded3 = Expanded {
@@ -494,10 +494,10 @@ fn split_contacts_suggests_least_specific_exact_site_filters() {
     let found3 = reported(&choices3, &expanded3, "s3.stk", text3.as_bytes(), "").expect("reported");
     assert_eq!(
         found3.rooms[0].vias[0].join,
-        "contacts(cells, only = [site(port(\"X1.vdd\"), key = \"a\")], cuts = \"two_y\")"
+        "contacts(cells, only = [pin(port(\"X1.vdd\"), key = \"a\")], cuts = \"two_y\")"
     );
     assert_eq!(
         found3.rooms[1].vias[0].join,
-        "contacts(cells, only = [site(port(\"X2.vdd\"), key = \"a\")], cuts = \"one\")"
+        "contacts(cells, only = [pin(port(\"X2.vdd\"), key = \"a\")], cuts = \"one\")"
     );
 }

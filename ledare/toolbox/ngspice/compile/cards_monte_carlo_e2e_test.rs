@@ -36,7 +36,7 @@
 //!    the unmasked sample's draws and the other none, `none` and `without` of
 //!    every device are one request, and the stress reads back in both passes
 //!    on `gf180mcuD`; and the compile action refuses a mask that splits the
-//!    pool, names nothing or is of a pin's form, on both PDKs.
+//!    pool, names nothing or is of a connection's form, on both PDKs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -2573,7 +2573,7 @@ fn a_mask_deals_one_extracted_copy_its_unmasked_draws_and_reads_back_both_copies
 
 /// The compile action refuses a mask after layout that splits a pool of an
 /// extracted block, naming the pool's devices and its key, a path of a
-/// pin's form, and one that names nothing; before layout the same block's
+/// connection's form, and one that names nothing; before layout the same block's
 /// capacitors are devices of their own, and a group of a device that varies
 /// and a diode that doesn't is accepted as after layout (proposals/done/
 /// mismatch_budget.md, "Compiler boundary contract").
@@ -2625,7 +2625,7 @@ fn the_compile_action_refuses_a_mask_that_splits_a_pool_or_names_nothing_both_pd
             ),
             (
                 mask_only(&["X1/MN.d"]),
-                "'X1/MN.d' is a pin's form, MN.d, which names a terminal".to_string(),
+                "'X1/MN.d' has a connection's form, MN.d, which names a terminal".to_string(),
             ),
             (
                 mask_only(&["X1/D1"]),

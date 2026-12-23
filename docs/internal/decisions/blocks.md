@@ -5323,7 +5323,7 @@ vvdd's column O wherever the lowering puts it among each row's drains.**
 one diagram for both PDKs, transcribed from the picture and held to it by
 framework_tests' `stick_pictures_test` before the port (proposals/
 stick_blocks.md, step 5). Its transistors are PMOS alone, so no row of theirs
-ties the substrate, which `vss`, a ground port that no device's pin is on,
+ties the substrate, which `vss`, a ground port that no device's terminal is on,
 names: the picture's layout drew a substrate tap left of the rows after its
 routing (`layout.substrate_tap`), which a diagram, drawing nothing after the
 lowering, can't, so its tie is a rail of `vss`, a tap row of no transistor's

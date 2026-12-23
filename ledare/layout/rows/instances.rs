@@ -197,14 +197,14 @@ pub struct Pin {
     /// where the cell passes another drawing's pin on (cell.proto's
     /// `Pin.scope`); "" for the cell's own.
     pub scope: String,
-    /// Site key on a checked child interface (`""` for single unnamed site or
+    /// Pin key on a checked child interface (`""` for single unnamed pin or
     /// unchecked/legacy pin projection).
     pub site_key: String,
-    /// Whether this pin is an optional site (excluded from default contact sets).
+    /// Whether this is an optional pin (excluded from default contact sets).
     pub optional_site: bool,
-    /// Exact canonical region in parent coordinates for a checked child site.
+    /// Exact canonical region in parent coordinates for a checked child pin.
     pub site_region: Option<Region>,
-    /// Transformed straight-conductor orientation for a checked child site.
+    /// Transformed straight-conductor orientation for a checked child pin.
     pub site_orientation: Axis,
     /// Transformed designated-conductor strip rectangle in parent coordinates
     /// when `Site.designated` is set.
@@ -215,7 +215,7 @@ pub struct Pin {
     /// Transformed mating and continuation ends of `Site.designated` in parent
     /// coordinates.
     pub site_mating_ends: Vec<MatingEnd>,
-    /// Direct schematic child `SiteOrigin`s carried by this placed site.
+    /// Direct schematic child `SiteOrigin`s carried by this placed pin.
     pub site_origins: Vec<SiteOrigin>,
     /// True iff this pin was projected from a checked `PhysicalInterface`.
     pub checked_site: bool,
@@ -411,7 +411,7 @@ impl Placed {
                     shape: moved(&p.shape, dx, dy),
                     site_region: p.site_region.as_ref().map(|r| {
                         r.transform(&shift)
-                            .expect("shifted site region within 64-bit nm")
+                            .expect("shifted pin region within 64-bit nm")
                     }),
                     site_designated_rect: p.site_designated_rect.map(|r| r.moved(dx, dy)),
                     ..p.clone()
@@ -887,7 +887,7 @@ fn met_pins(
             let seeds = if p.checked_site {
                 p.site_region
                     .as_ref()
-                    .expect("checked site carries a non-empty canonical region")
+                    .expect("checked pin carries a non-empty canonical region")
                     .rects()
                     .to_vec()
             } else {
@@ -1426,21 +1426,21 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
             for site in &port.sites {
                 let Some(proto_region) = site.region.as_option() else {
                     return Err(format!(
-                        "its physical interface port {} site {} has no region",
+                        "its physical interface port {} pin {} has no region",
                         quoted(&port.name),
                         quoted(&site.key)
                     ));
                 };
                 let region = Region::from_proto_normalized(proto_region).map_err(|e| {
                     format!(
-                        "its physical interface port {} site {} has an invalid region: {e}",
+                        "its physical interface port {} pin {} has an invalid region: {e}",
                         quoted(&port.name),
                         quoted(&site.key)
                     )
                 })?;
                 let bounds = region.bounds().ok_or_else(|| {
                     format!(
-                        "its physical interface port {} site {} has an empty region",
+                        "its physical interface port {} pin {} has an empty region",
                         quoted(&port.name),
                         quoted(&site.key)
                     )
@@ -1453,7 +1453,7 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
                     if let Some(des) = site.designated.as_option() {
                         if des.x0 >= des.x1 || des.y0 >= des.y1 {
                             return Err(format!(
-                                "its physical interface port {} site {} has an empty \
+                                "its physical interface port {} pin {} has an empty \
                                      designated conductor",
                                 quoted(&port.name),
                                 quoted(&site.key)
@@ -1736,12 +1736,12 @@ impl Standing {
                     let transformed_region = p
                         .site_region
                         .as_ref()
-                        .expect("checked site carries a non-empty canonical region")
+                        .expect("checked pin carries a non-empty canonical region")
                         .transform(&transform)
-                        .expect("placed site region within 64-bit nm");
+                        .expect("placed pin region within 64-bit nm");
                     let rect = transformed_region
                         .bounds()
-                        .expect("checked site carries a non-empty canonical region");
+                        .expect("checked pin carries a non-empty canonical region");
                     let site_orientation = transform_axis(p.site_orientation, &transform)
                         .expect("valid placement rotation");
                     let site_designated_rect = p.site_designated_rect.map(|r| transform.rect(&r));
@@ -2997,7 +2997,7 @@ fn collect_pin_candidates<'a>(
 /// `only`/`without`/`key` filter), left to right by
 /// their middles across, those of one middle by their layers, so that two sets'
 /// pins at one place pair layer by layer, whatever order their cells hold them
-/// in. Default sets exclude optional sites on checked child blocks.
+/// in. Default sets exclude optional pins on checked child blocks.
 fn pins_of(row: &Named<'_>, pins: &Pins) -> Vec<PinAt> {
     let (locations, candidates) = collect_pin_candidates(row, pins);
     let scope = NamedRowScope { row, pins };
@@ -3018,7 +3018,7 @@ fn pins_of(row: &Named<'_>, pins: &Pins) -> Vec<PinAt> {
     found
 }
 
-/// Validates `pins.filter` (if any) against the cells, pins, and checked sites
+/// Validates `pins.filter` (if any) against the cells, pins, and checked pins
 /// of `row`.
 fn check_filter(row: &Named<'_>, pins: &Pins) -> std::result::Result<(), String> {
     if pins.filter.is_none() {
@@ -3119,20 +3119,20 @@ fn site_occurrence_label(row: &Named<'_>, at: PinAt) -> String {
     if pin.site_key.is_empty() {
         format!("{}.{}", cell.instance, pin.port)
     } else {
-        format!("{}.{} (site {:?})", cell.instance, pin.port, pin.site_key)
+        format!("{}.{} (pin {:?})", cell.instance, pin.port, pin.site_key)
     }
 }
 
 /// Resolves the pins of `row` selected by `pins` for a `meet` facing side
 /// `facing` (`port::Edge::BOTTOM` on the upper row, `port::Edge::TOP` on the
 /// lower row):
-/// - Every selected checked site MUST offer `facing` in `site_mating_ends` and
+/// - Every selected checked pin MUST offer `facing` in `site_mating_ends` and
 ///   aligns by its designated strip's centre x (`site_designated_rect`, NOT
-///   its full bounding box). Never silently filters out sites lacking `facing`.
-/// - A two-ended site contributes once via its facing end.
+///   its full bounding box). Never silently filters out pins lacking `facing`.
+/// - A two-ended pin contributes once via its facing end.
 /// - Legacy/unchecked pins continue to align by `pin.shape.rect`.
 /// - Sorts by `(end_centre_x * 2, layer, PinAt)` in exact units and rejects
-///   tied centre x on the same layer when a checked site is involved.
+///   tied centre x on the same layer when a checked pin is involved.
 fn meet_pins_of(
     row: &Named<'_>,
     pins: &Pins,
@@ -3168,9 +3168,9 @@ fn meet_pins_of(
                     format!("(offers only {:?})", offered)
                 };
                 return Err(refused(format!(
-                    "selected site {} in {} has no mating offer on its facing {:?} side \
+                    "selected pin {} in {} has no mating offer on its facing {:?} side \
                      {offered_desc}: declare `reaches(...)` / `continuable(...)` on that side or \
-                     choose another site with `key`",
+                     choose another pin with `key`",
                     site_occurrence_label(row, at),
                     what_moves(pins),
                     edge_word(facing)
@@ -3178,7 +3178,7 @@ fn meet_pins_of(
             }
             let Some(strip) = pin.site_designated_rect else {
                 return Err(refused(format!(
-                    "selected site {} in {} offers {:?} but has no designated strip rectangle",
+                    "selected pin {} in {} offers {:?} but has no designated strip rectangle",
                     site_occurrence_label(row, at),
                     what_moves(pins),
                     edge_word(facing)
@@ -3259,11 +3259,11 @@ fn meeting(tech: &Tech, rows: &[Named<'_>], a: usize, b: usize, meet: &Meet) -> 
                 let site_desc = if pin.site_key.is_empty() {
                     String::new()
                 } else {
-                    format!(" site {}", quoted(&pin.site_key))
+                    format!(" {}", quoted(&pin.site_key))
                 };
                 return Err(refused(format!(
-                    "{inst}'s{site_desc} pin of {net} is nonrectangular: `meet` requires \
-                     rectangular access sites",
+                    "{inst}'s pin{site_desc} of {net} is nonrectangular: `meet` requires \
+                     rectangular access pins",
                 )));
             }
         }
@@ -3459,9 +3459,9 @@ pub fn met(
             )));
         }
     }
-    // Verify facing offers and uniqueness of placed site participation across
+    // Verify facing offers and uniqueness of placed pin participation across
     // all `meet` statements (including whole-row vs half-row overlap and
-    // same-seam / site-filtered meets).
+    // same-seam / pin-filtered meets).
     let uses_sites = |filter: &Option<crate::declarations::PinFilter>| {
         matches!(filter, Some(crate::declarations::PinFilter::Key(_)))
             || matches!(
@@ -3502,8 +3502,8 @@ pub fn met(
                         || is_checked)
                 {
                     return Err(Across::Meet(meet).refused(format!(
-                        "placed site {} in row {} already participates in {prev_code} and cannot \
-                         participate in more than one `meet`: a placed site may participate in at \
+                        "placed pin {} in row {} already participates in {prev_code} and cannot \
+                         participate in more than one `meet`: a placed pin may participate in at \
                          most one meet",
                         site_occurrence_label(&rows[row_idx], pin_at),
                         rows[row_idx].name

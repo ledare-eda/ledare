@@ -134,20 +134,20 @@ struct Guaranteed<'v> {
     abut: BTreeMap<Edge, Span>,
     /// The landmarks that a `line_at` places.
     landmarks: BTreeMap<&'v str, Span>,
-    /// The sites of `continuable`, each a port and its site's key
+    /// The pins of `continuable`, each a port and its pin's key
     /// ([`Checker::guaranteed_site`]).
     continuable: BTreeMap<(&'v str, Option<&'v str>), Span>,
-    /// The sites and edges of `reaches`, with the guarantee in the diagram's
+    /// The pins and edges of `reaches`, with the guarantee in the diagram's
     /// words.
     reaches: BTreeMap<(&'v str, Option<&'v str>, Edge), (Span, String)>,
 }
 
-/// A guaranteed site after its port, in a refusal's words: nothing where it
+/// A guaranteed pin after its port, in a refusal's words: nothing where it
 /// has no key.
 fn site_words(key: Option<&str>) -> String {
     match key {
         Some("") | None => String::new(),
-        Some(k) => format!(" site {k:?}"),
+        Some(k) => format!(" pin {k:?}"),
     }
 }
 
@@ -201,7 +201,7 @@ impl<'a> Checker<'a> {
         None
     }
 
-    /// Formatted list of explicit site keys declared by private subcell `sub`
+    /// Formatted list of explicit pin keys declared by private subcell `sub`
     /// on crossing net `net`, when known from whole-file resolution.
     pub(super) fn subcell_site_keys_hint(&self, sub: &str, net: &str) -> Option<String> {
         let info = self.subcell_interfaces.get(sub)?;
@@ -210,7 +210,7 @@ impl<'a> Checker<'a> {
         }
         match info.ports.get(net)? {
             SubcellPortInfo::Explicit { site_keys } if site_keys.is_empty() => {
-                Some("<single unnamed site>".to_string())
+                Some("<single unnamed pin>".to_string())
             }
             SubcellPortInfo::Explicit { site_keys } => Some(
                 site_keys
@@ -247,8 +247,8 @@ impl<'a> Checker<'a> {
     }
 
     /// Check an explicit `interface = interface(...)` declaration: active port
-    /// coverage, whole-pin/group forwards, access expressions, landmark
-    /// acyclicity, guarantees, optional_sites, and multi-site connection
+    /// coverage, whole-port/group forwards, access expressions, landmark
+    /// acyclicity, guarantees, optional_pins, and multi-pin connection
     /// policies.
     pub(super) fn check_interface(&mut self) {
         let Some(iface) = self.v.interface.as_ref() else {
@@ -414,7 +414,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks `port`'s access, or its sites', or the placement of the pin
+    /// Checks `port`'s access, or its pins', or the placement of the pin
     /// that it forwards.
     fn port_body(&mut self, port: &PortDecl) {
         match &port.body {
@@ -534,7 +534,7 @@ impl<'a> Checker<'a> {
     }
 
     /// `continuable(port, key = ..., along = ...)`: of a declared port, of
-    /// one of its sites, which `made` holds no `continuable` of.
+    /// one of its pins, which `made` holds no `continuable` of.
     fn continuable(
         &mut self,
         g: &'a GuaranteeDecl,
@@ -559,7 +559,7 @@ impl<'a> Checker<'a> {
                 g.range,
                 format!(
                     "`continuable({named})` passed an empty `key`; omit `key` to select the \
-                     sole site"
+                     sole pin"
                 ),
             );
             return;
@@ -587,7 +587,7 @@ impl<'a> Checker<'a> {
                     g.range,
                     format!(
                         "`guarantees` declares a second active `continuable` on port \
-                         {port:?}{site_desc} (first at byte {}): each site accepts at \
+                         {port:?}{site_desc} (first at byte {}): each pin accepts at \
                          most one active `continuable` guarantee",
                         first.start
                     ),
@@ -603,7 +603,7 @@ impl<'a> Checker<'a> {
     }
 
     /// `reaches(port, to = [...], key = ..., along = ...)`, or one of
-    /// a port group's: of a declared port, of one of its sites, to edges
+    /// a port group's: of a declared port, of one of its pins, to edges
     /// along one axis, which `made` holds no offer of.
     fn reaches(
         &mut self,
@@ -634,7 +634,7 @@ impl<'a> Checker<'a> {
         {
             self.fail(
                 g.range,
-                format!("{decl_label} passed an empty `key`; omit `key` to select the sole site"),
+                format!("{decl_label} passed an empty `key`; omit `key` to select the sole pin"),
             );
             return;
         }
@@ -646,7 +646,7 @@ impl<'a> Checker<'a> {
                 g.range,
                 format!(
                     "{decl_label}: `to = [{}]` mixes horizontal and vertical outline \
-                     edges: one site's designated strip can only run normal to \
+                     edges: one pin's designated strip can only run normal to \
                      opposite sides along a single axis",
                     listed.join(", ")
                 ),
@@ -699,10 +699,10 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The site of `port` that a guarantee is of, which `label` is in the
-    /// diagram's words: `site`, or the port's sole one where it names none,
-    /// "" for a port of a single unnamed site; `Some(None)` where a
-    /// forwarded port's isn't named. `None` where the port has no such site,
+    /// The pin of `port` that a guarantee is of, which `label` is in the
+    /// diagram's words: `key`, or the port's sole one where it names none,
+    /// "" for a port of a single unnamed pin; `Some(None)` where a
+    /// forwarded port's isn't named. `None` where the port has no such pin,
     /// or several and none named, which is refused, in a port group's
     /// words where `group` made the guarantee.
     fn guaranteed_site(
@@ -720,15 +720,15 @@ impl<'a> Checker<'a> {
                     self.fail(
                         range,
                         format!(
-                            "{label}: port {name:?} has a single unnamed site; \
-                             omit `site`"
+                            "{label}: port {name:?} has a single unnamed pin; \
+                             omit `key`"
                         ),
                     );
                     return None;
                 }
                 return Some(Some(""));
             }
-            // Forwarded port site keys (and a port group's single-site
+            // Forwarded port pin keys (and a port group's single-pin
             // requirement) are resolved against placed child interfaces during
             // expansion.
             PortBody::Forward { .. } => return Some(site),
@@ -745,7 +745,7 @@ impl<'a> Checker<'a> {
             self.fail(
                 range,
                 format!(
-                    "{label} names unknown site {key:?} (available sites: {})",
+                    "{label} names unknown pin {key:?} (available pins: {})",
                     available()
                 ),
             );
@@ -759,8 +759,8 @@ impl<'a> Checker<'a> {
                 range,
                 format!(
                     "`reaches(port_group({group:?}))` member {name:?} declares \
-                     {} sites ({}): `reaches` requires exactly one \
-                     site on each member port; declare individual \
+                     {} pins ({}): `reaches` requires exactly one \
+                     pin on each member port; declare individual \
                      `reaches(port({name:?}), key = ..., to = ...)` guarantees \
                      instead",
                     sites.len(),
@@ -772,7 +772,7 @@ impl<'a> Checker<'a> {
                 range,
                 format!(
                     "{label} omits `key`, which is ambiguous because \
-                     port {name:?} declares {} sites ({})",
+                     port {name:?} declares {} pins ({})",
                     sites.len(),
                     available()
                 ),
@@ -782,14 +782,14 @@ impl<'a> Checker<'a> {
     }
 
     /// Checks `along`, what designates the strip of `port` that the
-    /// guarantee `word` is of: one straight run, piece or placed site.
+    /// guarantee `word` is of: one straight run, piece or placed pin.
     fn guaranteed_along(&mut self, word: &str, port: &str, along: &AccessExpr) {
         if matches!(along, AccessExpr::Union { .. }) {
             self.fail(
                 along.range(),
                 format!(
                     "`{word}`'s `along` must name a single straight run, piece, \
-                     or placed site, not `union(...)`"
+                     or placed pin, not `union(...)`"
                 ),
             );
         } else {
@@ -798,7 +798,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Private subcells cannot author `requires_from_parent`, and check
-    /// explicit `optional_sites` rules directly.
+    /// explicit `optional_pins` rules directly.
     fn cut_requirements(&mut self, iface: &Interface) {
         for req in &iface.requires_from_parent {
             self.fail(
@@ -892,7 +892,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Validates that a whole-pin forward (`forward` or `forward_group` member)
+    /// Validates that a whole-port forward (`forward` or `forward_group` member)
     /// finds its schematic instance either in an immediate `cells` row or
     /// through an unbroken chain of whole forwards across every intervening
     /// private subcell cut.
@@ -953,7 +953,7 @@ impl<'a> Checker<'a> {
             }) if wf_inst == instance && wf_port == child_port => {}
             Some(SubcellPortInfo::Explicit { site_keys }) => {
                 let keys_desc = if site_keys.is_empty() {
-                    "<single unnamed site>".to_string()
+                    "<single unnamed pin>".to_string()
                 } else {
                     site_keys
                         .iter()
@@ -979,7 +979,7 @@ impl<'a> Checker<'a> {
                     format!(
                         "{source_desc} cannot whole-forward `{instance}.{child_port}` through \
                          private subcell `{sub}` placed in {row_name}: `{sub}` declares an \
-                         explicit `expose(net({dest_net:?}), ...)` (site keys: {keys_desc}), which \
+                         explicit `expose(net({dest_net:?}), ...)` (pin keys: {keys_desc}), which \
                          breaks the whole-forward chain; {suggest}"
                     ),
                 );

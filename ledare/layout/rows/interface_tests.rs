@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Comprehensive unit tests for checked child site projection (all 8
-//! orientations, 1 contact per site, straight-conductor orientation
+//! Comprehensive unit tests for checked child pin projection (all 8
+//! orientations, 1 contact per pin, straight-conductor orientation
 //! preservation through 1000x400/1000/1200 square proportions), full pin and
-//! site filter resolution, and exact quarter-nm `align_lines` frame alignment
+//! pin filter resolution, and exact quarter-nm `align_lines` frame alignment
 //! (including `4 * grid` divisibility, off-axis rail alignment in a mirrored
 //! frame, and refusal of transformed vertical lines).
 
@@ -129,7 +129,7 @@ fn rect_site(key: &str, layer: &str, r: Rect, orient: Axis, optional_site: bool)
 fn checked_child_projects_one_contact_per_site_and_preserves_orientations_across_all_8_ways() {
     let t = tech("sky130A");
     // Test a 1,000 nm wide vertical column at lengths 400, 1,000 (square!), and 1,200 nm,
-    // plus a port with 3 raw physical pins but only 2 public sites (including 1 optional),
+    // plus a port with 3 raw physical pins but only 2 public pins (including 1 optional),
     // and two landmarks (one horizontal, one vertical) across ALL 8 placement orientations!
     for col_len in [400_i64, 1000_i64, 1200_i64] {
         let outline = Rect::new(0, 0, 2000, 2000);
@@ -139,7 +139,7 @@ fn checked_child_projects_one_contact_per_site_and_preserves_orientations_across
             "sky130A",
             outline,
             &[
-                // 3 raw pins on `vss`, but checked interface publishes 2 sites (`a`, `probe`)
+                // 3 raw pins on `vss`, but checked interface publishes 2 pins (`a`, `probe`)
                 ("vss", "m1", Rect::new(0, 0, 400, 200)),
                 ("vss", "m1", Rect::new(600, 0, 1000, 200)),
                 ("vss", "m1", Rect::new(1200, 0, 1600, 200)),
@@ -269,8 +269,8 @@ fn checked_child_projects_one_contact_per_site_and_preserves_orientations_across
                         panic!("len={col_len} mirrored={mirrored} turn={turn}: {e}")
                     });
                 let placed = &drawn.cells[0];
-                // Exactly 3 projected pins (2 for vss sites + 1 for col site), NOT 4 raw pins!
-                assert_eq!(placed.pins.len(), 3, "1 contact per public site");
+                // Exactly 3 projected pins (2 for vss pins + 1 for col pin), NOT 4 raw pins!
+                assert_eq!(placed.pins.len(), 3, "1 contact per public pin");
                 let vss_pins: Vec<_> = placed.pins.iter().filter(|p| p.port == "vss").collect();
                 assert_eq!(vss_pins.len(), 2);
                 assert_eq!(vss_pins[0].site_key, "a");
@@ -433,7 +433,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
         devices: devices.clone(),
     };
 
-    // 1. Default excludes optional sites (`2`, `5`, `8`), preserves physical order.
+    // 1. Default excludes optional pins (`2`, `5`, `8`), preserves physical order.
     let def = resolve_pin_site_filter(&candidates, "sig", None, &scope, false).unwrap();
     assert_eq!(def, vec![0, 1, 3, 4, 6, 7]);
 
@@ -448,7 +448,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     .unwrap();
     assert_eq!(only_left, vec![0, 3, 6]);
 
-    // 4. Bare pin + one of its OPTIONAL sites is ALLOWED in `only`.
+    // 4. Bare pin + one of its OPTIONAL pins is ALLOWED in `only`.
     let bare_plus_opt = resolve_pin_site_filter(
         &candidates,
         "sig",
@@ -462,7 +462,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     .unwrap();
     assert_eq!(bare_plus_opt, vec![6, 7, 8]);
 
-    // 5. Bare pin + one of its ORDINARY sites is REJECTED as an overlap!
+    // 5. Bare pin + one of its ORDINARY pins is REJECTED as an overlap!
     let err = resolve_pin_site_filter(
         &candidates,
         "sig",
@@ -473,13 +473,13 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
         &scope,
         false,
     )
-    .expect_err("bare pin + ordinary site must fail as overlap");
+    .expect_err("bare pin + ordinary pin must fail as overlap");
     assert!(
         err.contains("more than once") || err.contains("overlap") || err.contains("already"),
         "{err}"
     );
 
-    // 6. Stale site key rejected EVEN IN `without`.
+    // 6. Stale pin key rejected EVEN IN `without`.
     let err = resolve_pin_site_filter(
         &candidates,
         "sig",
@@ -492,7 +492,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     .expect_err("stale key in without must fail");
     assert!(err.contains("stale"), "{err}");
 
-    // 7. Optional site rejected in `without`, explaining it is already excluded.
+    // 7. Optional pin rejected in `without`, explaining it is already excluded.
     let err = resolve_pin_site_filter(
         &candidates,
         "sig",
@@ -535,7 +535,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     .expect_err("empty filtered result must fail");
     assert!(err.contains("no contact") || err.contains("empty"), "{err}");
 
-    // 9. Missing site key on ONE participating pin fails naming occurrence, port, and available names.
+    // 9. Missing pin key on ONE participating pin fails naming occurrence, port, and available names.
     let mut partial = candidates.clone();
     partial.retain(|c| !(c.device == "X2" && c.site_key == "right"));
     let err = resolve_pin_site_filter(
@@ -564,7 +564,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
         false,
     )
     .expect_err("key on device row must fail");
-    assert!(err.contains("device") || err.contains("site"), "{err}");
+    assert!(err.contains("device") || err.contains("pin"), "{err}");
 }
 
 #[test]
@@ -1043,7 +1043,7 @@ fn align_lines_quarter_nm_divisibility_off_axis_rail_in_mirrored_frame_and_verti
 #[test]
 fn designated_conductor_strip_transforms_across_all_orientations_and_preserves_midline() {
     let t = tech("gf180mcuD");
-    // L-shaped site: vertical designated strip x = 3915..4000, y = 200..3805
+    // L-shaped pin: vertical designated strip x = 3915..4000, y = 200..3805
     // (centre 3957.5 nm = 15830 quarter-nm) inside L-shape bounding box
     // x = 3915..4195, y = 200..3805 (bbox centre 4055 nm = 16220 quarter-nm).
     let l_region = Region::from_rects([
@@ -1657,7 +1657,7 @@ fn meet_rejects_same_placed_site_participating_in_multiple_meets() {
         source: Source::default(),
     };
 
-    // 1. Disjoint site sets (`key = "left"` and `key = "right"`) succeed.
+    // 1. Disjoint pin sets (`key = "left"` and `key = "right"`) succeed.
     let disjoint = [
         make_meet(
             Some(PinFilter::Key("left".into())),
@@ -1669,9 +1669,9 @@ fn meet_rejects_same_placed_site_participating_in_multiple_meets() {
         ),
     ];
     instances::met(&t, LeastRows::default(), &mut make_rows(), &disjoint, &[])
-        .unwrap_or_else(|e| panic!("disjoint site meets must succeed: {e:?}"));
+        .unwrap_or_else(|e| panic!("disjoint pin meets must succeed: {e:?}"));
 
-    // 2. Overlapping site selection via `key` + keyed `only` is refused.
+    // 2. Overlapping pin selection via `key` + keyed `only` is refused.
     let overlap_keyed = [
         make_meet(
             Some(PinFilter::Key("right".into())),
@@ -1699,14 +1699,14 @@ fn meet_rejects_same_placed_site_participating_in_multiple_meets() {
         &overlap_keyed,
         &[],
     )
-    .expect_err("overlapping site-filtered meets must fail");
+    .expect_err("overlapping pin-filtered meets must fail");
     let msg = format!("{err:?}");
     assert!(
         msg.contains("already participates in") && msg.contains("at most one meet"),
         "expected duplicate-meet refusal, got: {msg}"
     );
 
-    // 3. Whole-row meet + `key` meet on the same site is refused.
+    // 3. Whole-row meet + `key` meet on the same pin is refused.
     let overlap_whole = [
         make_meet(None, None),
         make_meet(
@@ -1721,7 +1721,7 @@ fn meet_rejects_same_placed_site_participating_in_multiple_meets() {
         &overlap_whole,
         &[],
     )
-    .expect_err("whole-row + site-filtered meet must fail");
+    .expect_err("whole-row + pin-filtered meet must fail");
     let msg = format!("{err:?}");
     assert!(
         msg.contains("already participates in") && msg.contains("at most one meet"),
@@ -1885,14 +1885,14 @@ fn align_site_rejects_omitted_key_for_sole_named_site() {
             &[],
         )
     };
-    let err = run_align("").expect_err("omitted site key on sole named site must fail");
+    let err = run_align("").expect_err("omitted pin key on sole named pin must fail");
     let msg = format!("{err:?}");
     assert!(
-        msg.contains("expects an unnamed site") && msg.contains("bus"),
-        "expected sole-named-site refusal, got: {msg}"
+        msg.contains("expects an unnamed pin") && msg.contains("bus"),
+        "expected sole-named-pin refusal, got: {msg}"
     );
-    let placed = run_align("bus")
-        .unwrap_or_else(|e| panic!("explicit site key \"bus\" must succeed: {e:?}"));
+    let placed =
+        run_align("bus").unwrap_or_else(|e| panic!("explicit pin key \"bus\" must succeed: {e:?}"));
     let r0_rect = placed
         .rows
         .iter()
@@ -1924,8 +1924,8 @@ fn meet_refuses_nonrectangular_selected_site_and_allows_rectangular_sibling() {
 
     let t = tech("gf180mcuD");
     let outline = Rect::new(0, 0, 3200, 1200);
-    // Upper cell: U-shaped `arms` site across x=0..500 and x=2700..3200 (bridge at y=600..1200)
-    // with no designated mating offer, plus a rectangular optional `center` site at
+    // Upper cell: U-shaped `arms` pin across x=0..500 and x=2700..3200 (bridge at y=600..1200)
+    // with no designated mating offer, plus a rectangular optional `center` pin at
     // x=1300..1900, y=0..400 offering its bottom end.
     let lib_upper = make_child_cell(
         "upper_u",
@@ -1938,7 +1938,7 @@ fn meet_refuses_nonrectangular_selected_site_and_allows_rectangular_sibling() {
             ("vss", "m1", Rect::new(1300, 0, 1900, 400)),
         ],
     );
-    // Lower cell: rectangular `feed` site at x=1300..1900 touching the top edge (y=800..1200).
+    // Lower cell: rectangular `feed` pin at x=1300..1900 touching the top edge (y=800..1200).
     let lib_lower = make_child_cell(
         "lower_feed",
         "gf180mcuD",
@@ -2149,14 +2149,14 @@ fn meet_refuses_nonrectangular_selected_site_and_allows_rectangular_sibling() {
     };
 
     let err =
-        run_meet("arms").expect_err("undesignated nonrectangular U-shaped site in meet must fail");
+        run_meet("arms").expect_err("undesignated nonrectangular U-shaped pin in meet must fail");
     let msg = format!("{err:?}");
     assert!(
         msg.contains("mating offer") && msg.contains("arms") && msg.contains("bottom"),
         "expected missing facing mating-offer refusal naming 'arms', got: {msg}"
     );
     run_meet("center")
-        .unwrap_or_else(|e| panic!("rectangular sibling site 'center' must pass: {e:?}"));
+        .unwrap_or_else(|e| panic!("rectangular sibling pin 'center' must pass: {e:?}"));
 }
 
 #[test]
@@ -2560,7 +2560,7 @@ fn private_subcell_interface_projects_is_subcell_whole_forward_origins_and_landm
     assert!(vdd_aux.optional_site);
     assert!(
         vdd_main.site_origins.is_empty(),
-        "private native site must not fabricate subcell SiteOrigin"
+        "private native pin must not fabricate subcell SiteOrigin"
     );
 }
 
@@ -2967,14 +2967,14 @@ fn align_lines_private_contact_set_respects_optional_sites_and_key() {
     assert_eq!(bus_mid_2, tap_mid_2, "bus midline must match r_tap midline");
 
     // 2. `key = "main"` on `vss` (required `main`, `aux` + optional `probe`)
-    //    chooses the one of two required sites and aligns accurately.
+    //    chooses the one of two required pins and aligns accurately.
     let placed_main = run_align(Pins {
         row: "r_mid".into(),
         half: Half::Whole,
         net: "vss".into(),
         filter: Some(PinFilter::Key("main".into())),
     })
-    .expect("one of two required sites must succeed");
+    .expect("one of two required pins must succeed");
     let tap_row_w = placed_main
         .rows
         .iter()
@@ -2995,27 +2995,27 @@ fn align_lines_private_contact_set_respects_optional_sites_and_key() {
     let main_mid_2 = i128::from(main_pin.shape.rect.y0) + i128::from(main_pin.shape.rect.y1);
     assert_eq!(
         main_mid_2, tap_mid_w_2,
-        "the `main` site midline must match r_tap midline"
+        "the `main` pin midline must match r_tap midline"
     );
 
-    // 3. Unfiltered `contact_set(r_mid, net("vss"))` still fails cleanly when 2 required sites remain.
+    // 3. Unfiltered `contact_set(r_mid, net("vss"))` still fails cleanly when 2 required pins remain.
     let err_multi = run_align(Pins {
         row: "r_mid".into(),
         half: Half::Whole,
         net: "vss".into(),
         filter: None,
     })
-    .expect_err("two required sites without filter must fail");
+    .expect_err("two required pins without filter must fail");
     let msg_multi = format!("{err_multi:?}");
     assert!(
-        msg_multi.contains("matched 2 sites")
+        msg_multi.contains("matched 2 pins")
             && msg_multi.contains("main")
             && msg_multi.contains("aux"),
         "{msg_multi}"
     );
 
     // 5. `inner(...)` and `outer(...)` part slices on a mirrored cell row select
-    //    the axis-nearest or axis-farthest horizontal site, support negative counts,
+    //    the axis-nearest or axis-farthest horizontal pin, support negative counts,
     //    and reject out-of-range counts cleanly.
     let mut mir_sub_insts = BTreeMap::new();
     let mut mir_ifaces = BTreeMap::new();
@@ -3109,7 +3109,7 @@ fn align_lines_private_contact_set_respects_optional_sites_and_key() {
         end: crate::native::PinPartEnd::Inner,
         count: 1,
     }])
-    .expect("inner(contact_set(left(r_mid), net(\"vss\"))) must select single inner site");
+    .expect("inner(contact_set(left(r_mid), net(\"vss\"))) must select single inner pin");
     let tap_y2 = {
         let r = inner_placed
             .rows
@@ -3137,14 +3137,14 @@ fn align_lines_private_contact_set_respects_optional_sites_and_key() {
     };
     assert_eq!(
         main_inner_y2, tap_y2,
-        "inner(left) must align to axis-nearest site (`main`)"
+        "inner(left) must align to axis-nearest pin (`main`)"
     );
 
     let outer_placed = run_mir_align(vec![crate::native::PinPart {
         end: crate::native::PinPartEnd::Outer,
         count: 1,
     }])
-    .expect("outer(contact_set(left(r_mid), net(\"vss\"))) must select single outer site");
+    .expect("outer(contact_set(left(r_mid), net(\"vss\"))) must select single outer pin");
     let tap_outer_y2 = {
         let r = outer_placed
             .rows
@@ -3172,15 +3172,15 @@ fn align_lines_private_contact_set_respects_optional_sites_and_key() {
     };
     assert_eq!(
         aux_outer_y2, tap_outer_y2,
-        "outer(left) must align to axis-farthest site (`aux`)"
+        "outer(left) must align to axis-farthest pin (`aux`)"
     );
 
-    // Negative count `inner(..., -1)` drops the outer site (`aux`), leaving `main`.
+    // Negative count `inner(..., -1)` drops the outer pin (`aux`), leaving `main`.
     let neg_placed = run_mir_align(vec![crate::native::PinPart {
         end: crate::native::PinPartEnd::Inner,
         count: -1,
     }])
-    .expect("inner(contact_set(left(r_mid), net(\"vss\")), -1) must drop outer site");
+    .expect("inner(contact_set(left(r_mid), net(\"vss\")), -1) must drop outer pin");
     let neg_tap_y2 = {
         let r = neg_placed
             .rows
@@ -3213,7 +3213,7 @@ fn align_lines_private_contact_set_respects_optional_sites_and_key() {
         end: crate::native::PinPartEnd::Inner,
         count: 99,
     }])
-    .expect_err("inner(..., 99) with only 2 sites must fail");
+    .expect_err("inner(..., 99) with only 2 pins must fail");
     let msg_count = format!("{err_count:?}");
     assert!(
         msg_count.contains("inner(99)") && msg_count.contains("2 available contact(s)"),
@@ -3426,12 +3426,12 @@ fn private_subcell_disjoint_site_meets_succeed_and_overlapping_site_meets_fail()
             ),
         ],
     )
-    .expect("disjoint private-site meets must succeed");
+    .expect("disjoint private-pin meets must succeed");
     assert_eq!(pairs.len(), 2);
     assert_eq!(pairs[0].len(), 1);
     assert_eq!(pairs[1].len(), 1);
 
-    // 2. A set of every default site and `key = "mid"` overlap on `mid`.
+    // 2. A set of every default pin and `key = "mid"` overlap on `mid`.
     let err = run_meets(
         false,
         vec![
@@ -3443,7 +3443,7 @@ fn private_subcell_disjoint_site_meets_succeed_and_overlapping_site_meets_fail()
             ),
         ],
     )
-    .expect_err("overlapping private-site meets must fail");
+    .expect_err("overlapping private-pin meets must fail");
     let msg = format!("{err:?}");
     assert!(
         msg.contains("already participates in") && msg.contains("mid"),
@@ -3692,9 +3692,9 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
         let strip_w = (min_w + 100) / 10 * 10; // generous legal width >= min_w
 
         // Upper child `up_cell` [0..4000] x [0..2000]:
-        // - Port `sig`: single site with `reaches(port("sig"), to = "bottom")` along vertical strip
+        // - Port `sig`: single pin with `reaches(port("sig"), to = "bottom")` along vertical strip
         //   x = [1000, 1000 + strip_w], y = [0, 2000] (centre x = 1000 + strip_w/2).
-        // - Port `mix`: two sites: `"bot"` reaches bottom, `"top"` reaches top only!
+        // - Port `mix`: two pins: `"bot"` reaches bottom, `"top"` reaches top only!
         let up_outline = Rect::new(0, 0, 5000, 2000);
         let up_sig_strip = Rect::new(1000, 0, 1000 + strip_w, 2000);
         let up_mix_bot = Rect::new(3400, 0, 3400 + strip_w, 1200);
@@ -3778,11 +3778,11 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
             };
 
         // Lower child `lo_cell` [0..4000] x [0..2000]:
-        // - Port `sig`: NONRECTANGULAR U-shaped site spanning x = [400..2600] (bbox centre 1500
+        // - Port `sig`: NONRECTANGULAR U-shaped pin spanning x = [400..2600] (bbox centre 1500
         //   is in EMPTY SPACE!), with `reaches(port("sig"), to = ["top", "bottom"], along = left_arm)`
         //   where `left_arm` is x = [400, 400 + strip_w], y = [0, 2000]!
-        //   (Two-ended site: contributes ONCE on its facing `top` side!)
-        // - Port `mix`: single site reaching `top` at x = [1600, 1600 + strip_w].
+        //   (Two-ended pin: contributes ONCE on its facing `top` side!)
+        // - Port `mix`: single pin reaching `top` at x = [1600, 1600 + strip_w].
         let lo_outline = Rect::new(0, 0, 5000, 2000);
         let u_left_arm = Rect::new(400, 0, 400 + strip_w, 2000);
         let u_bridge = Rect::new(400 + strip_w, 400, 1600, 400 + strip_w);
@@ -4062,7 +4062,7 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
             source: Source::default(),
         };
 
-        // 1. U-shaped site aligns by its designated `left_arm` centre x (NOT its U bbox centre!).
+        // 1. U-shaped pin aligns by its designated `left_arm` centre x (NOT its U bbox centre!).
         let placed = run_meet(&cells_map, &iface_map, std::slice::from_ref(&sig_meet))
             .unwrap_or_else(|e| panic!("{pdk_name}: U-arm meet must succeed: {e:?}"));
         let up_c = placed.rows[0]
@@ -4080,7 +4080,7 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
         assert_eq!(
             up_des.x0 + up_des.x1,
             lo_des.x0 + lo_des.x1,
-            "{pdk_name}: U-shaped site must align left_arm centreline exactly to upper strip"
+            "{pdk_name}: U-shaped pin must align left_arm centreline exactly to upper strip"
         );
         assert_eq!(
             up_des.y0, lo_des.y1,
@@ -4088,7 +4088,7 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
         );
 
         // 2. Mixed-side bulk selection on `mix` MUST fail (NEVER silently filter `"top"`!),
-        //    naming instance `XU`, port `mix`, site `"top"`, and missing `"bottom"` side!
+        //    naming instance `XU`, port `mix`, pin `"top"`, and missing `"bottom"` side!
         let mix_bulk = Meet {
             a: Pins {
                 row: "upper".into(),
@@ -4131,13 +4131,13 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
         run_meet(&cells_map, &iface_map, &[sig_meet.clone(), mix_narrowed])
             .unwrap_or_else(|e| panic!("{pdk_name}: key narrowed meet must pass: {e:?}"));
 
-        // 3. Duplicate site participation across two meets (even whole-row vs identical) fails!
+        // 3. Duplicate pin participation across two meets (even whole-row vs identical) fails!
         let err = run_meet(
             &cells_map,
             &iface_map,
             &[sig_meet.clone(), sig_meet.clone()],
         )
-        .expect_err("duplicate site across two meets must fail");
+        .expect_err("duplicate pin across two meets must fail");
         let msg = format!("{err:?}");
         assert!(msg.contains("more than one `meet`"), "{pdk_name}: {msg}");
 

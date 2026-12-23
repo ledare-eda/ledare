@@ -9,11 +9,11 @@ layout(
         exports = [
             expose(
                 port("vss"),
-                sites = {"left": edge_part(vss_left, "top"), "right": edge_part(vss_right, "top")},
+                pins = {"left": edge_part(vss_left, "top"), "right": edge_part(vss_right, "top")},
             ),
             expose(
                 port("vdd"),
-                sites = {"left": edge_part(vdd_left, "top"), "right": edge_part(vdd_right, "top")},
+                pins = {"left": edge_part(vdd_left, "top"), "right": edge_part(vdd_right, "top")},
             ),
             expose(port("q"), edge_part(q_pin, "top")),
             expose(port("clk"), edge_part(clk_pin, "top")),

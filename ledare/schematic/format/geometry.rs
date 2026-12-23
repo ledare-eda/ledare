@@ -486,7 +486,7 @@ fn reorder_pins(
                     let net = by_pin
                         .get(pin)
                         .copied()
-                        .expect("resolved geometry pins cover every electrical pin of the part");
+                        .expect("resolved geometry connections cover every electrical connection of the part");
                     (pin.to_string(), net.to_string())
                 })
                 .collect()

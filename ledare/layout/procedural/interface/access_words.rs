@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The words that say where a port is met: `site`, `run` and `union`, and how
+//! The words that say where a port is met: `pin`, `run` and `union`, and how
 //! every word that takes an access expression reads one.
 
 use procedural_host::{Call, Keywords, described, known_keywords, no_keywords, str_of};
-use reference_kinds::Kind as Reference;
+use reference_kinds::{Kind as Reference, pin_of_name};
 use rows::declarations::{CellRow, Pins};
 use rows::native::Native;
 use starlark::environment::GlobalsBuilder;
@@ -102,13 +102,13 @@ pub(super) fn unpack_access_leaves(
     if let Some(thing) = thing_of(value) {
         return Err(call.fail(format!(
             "`{argument}` is the {} `{}`: expected a segment, `run(piece)`, a `rail(...)`, a \
-             placed site handle, a route point, or `union(...)`",
+             placed pin handle, a route point, or `union(...)`",
             thing.word(),
             thing.name
         )));
     }
     Err(call.fail(format!(
-        "`{argument}` is {}: expected a segment, `run(piece)`, a `rail(...)`, a placed site \
+        "`{argument}` is {}: expected a segment, `run(piece)`, a `rail(...)`, a placed pin \
          handle, a route point, or `union(...)`",
         described(value)
     )))
@@ -116,27 +116,31 @@ pub(super) fn unpack_access_leaves(
 
 #[starlark_module]
 pub(super) fn access_words(builder: &mut GlobalsBuilder) {
-    /// A site of a placed port, `site(port("X1.vdd"), key = "top")`, for the
+    /// A pin of a placed port, `pin(port("X1.vdd"), key = "top")`, for the
     /// `only` and `without` of `contacts(...)` and `contact_set(...)`: `key` is
     /// the name that the child's author gave it, left out where the port has
-    /// one unnamed site.
-    fn site<'v>(
+    /// one unnamed pin. A name alone is refused with the connections that it may
+    /// be of.
+    fn pin<'v>(
         #[starlark(require = pos)] port: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "site")?;
+        let call = layout_call(eval, "pin")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "site", &keywords, &["key"])?;
-        let name = name_of(&call, "`site`'s `port`", port, Reference::PartPort)?;
+        known_keywords(&call, "pin", &keywords, &["key"])?;
+        if let Some(name) = port.unpack_str() {
+            return Err(call.fail(pin_of_name(name)));
+        }
+        let name = name_of(&call, "`pin`'s `port`", port, Reference::PartPort)?;
         let (device, terminal) = part_and_pin(&name);
         let site = match keywords.given("key") {
             None => None,
             Some(value) => {
-                let key = str_of(&call, "key", value, "a non-empty site identifier, a str")?;
+                let key = str_of(&call, "key", value, "a non-empty pin identifier, a str")?;
                 if key.is_empty() || !file_format::is_identifier(key) {
                     return Err(
-                        call.fail(format!("`site` key {key:?} must be a non-empty identifier"))
+                        call.fail(format!("`pin` key {key:?} must be a non-empty identifier"))
                     );
                 }
                 Some(key.to_string())
@@ -169,7 +173,7 @@ pub(super) fn access_words(builder: &mut GlobalsBuilder) {
         }))
     }
 
-    /// Combine two or more access expressions into one site access region.
+    /// Combine two or more access expressions into one pin access region.
     fn union<'v>(
         #[starlark(require = pos)] first: Value<'v>,
         #[starlark(require = pos)] second: Value<'v>,

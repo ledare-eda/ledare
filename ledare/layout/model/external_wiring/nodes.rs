@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Collecting the nodes of one net's external wiring graph: the parent's
-//! wires, terminals, via pads and cuts, and the sites of its placed children.
+//! wires, terminals, via pads and cuts, and the pins of its placed children.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -29,7 +29,7 @@ pub(super) struct NetNodes {
     pub(super) via_groups: BTreeMap<(String, String), ViaGroup>,
     /// Parent conductor nodes indexed by layer for parent-to-parent connectivity.
     pub(super) parent_conductors_by_layer: BTreeMap<String, Vec<(usize, Rect)>>,
-    /// Parent wire/terminal nodes ONLY (excluding via pads!) for same-layer site joins.
+    /// Parent wire/terminal nodes ONLY (excluding via pads!) for same-layer pin joins.
     pub(super) wire_terminal_by_layer: BTreeMap<String, Vec<(usize, Rect)>>,
     /// Parent cuts for parent-to-parent cut connectivity.
     pub(super) parent_cuts: Vec<(usize, String, Rect)>,
@@ -43,7 +43,7 @@ pub(super) struct NetNodes {
 impl NetNodes {
     /// Collects the nodes of `net`: parent non-excluded wires, terminals, via
     /// pads, and cuts (excluding forwarded copies and finishing shapes), and
-    /// one node per placed checked child site.
+    /// one node per placed checked child pin.
     pub(super) fn collect(net: &str, context: &WiringContext<'_>) -> Self {
         let mut found = Self::default();
         let seen_contrib_shapes = found.add_contributions(net, context);
@@ -176,8 +176,8 @@ impl NetNodes {
     }
 
     /// Creates one node per placed checked child `(instance, port, site_key)`
-    /// connected to `net` (including optional sites; never adding internal
-    /// edges between different sites or pins of the child).
+    /// connected to `net` (including optional pins; never adding internal
+    /// edges between different ports or pins of the child).
     fn add_child_sites(&mut self, net: &str, context: &WiringContext<'_>) {
         for child in context.children_by_inst.values() {
             for cport in &child.interface.ports {

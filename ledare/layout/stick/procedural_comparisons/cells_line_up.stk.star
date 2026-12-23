@@ -29,14 +29,14 @@ def layout():
     [comp_vss] = contacts(comparator, net("vss"))
     return interface(
         exports = [
-            expose(port("topn"), sites = {"array": arr_topn, "comparator": comp_topn}),
-            expose(port("topp"), sites = {"array": arr_topp, "comparator": comp_topp}),
+            expose(port("topn"), pins = {"array": arr_topn, "comparator": comp_topn}),
+            expose(port("topp"), pins = {"array": arr_topp, "comparator": comp_topp}),
             expose(port("vdd"), comp_vdd),
-            expose(port("vss"), sites = {"comparator": comp_vss, "left": left_vss, "right": right_vss}),
+            expose(port("vss"), pins = {"comparator": comp_vss, "left": left_vss, "right": right_vss}),
         ],
         requires_from_parent = [
-            connect(port("topn"), all_sites = True),
-            connect(port("topp"), all_sites = True),
-            connect(port("vss"), all_sites = True),
+            connect(port("topn"), all_pins = True),
+            connect(port("topp"), all_pins = True),
+            connect(port("vss"), all_pins = True),
         ],
     )

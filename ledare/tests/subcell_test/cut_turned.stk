@@ -160,7 +160,7 @@ def second():
 layout(
     interface = interface(
         exports = [
-            expose(port("g"), sites = {"left": g_left, "right": g_right}),
+            expose(port("g"), pins = {"left": g_left, "right": g_right}),
             expose(port("d1"), edge_part(d1_col, "top")),
             expose(port("n"), n_col),
             expose(port("s"), s_col),

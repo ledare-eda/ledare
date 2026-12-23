@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // What a focus lights in every mode: the resolution of a selection, port,
-// port group, net, device or diagnostic into the sites, boxes, lines, nets and
+// port group, net, device or diagnostic into the pins, boxes, lines, nets and
 // devices that the renderers highlight, and the bounds that a reveal frames.
 
 import {
@@ -87,9 +87,9 @@ function choiceDiagnosticNet(diag) {
 // What a diagnostic of one internal choice on the parent's net `net` selects
 // at placed child `cb`: the child's ports that the parent binds to the net,
 // whatever they are called (`parent outp -> XC.outn`), and never a port that
-// only carries the net's name. Of several such ports, those with a site of
+// only carries the net's name. Of several such ports, those with a pin of
 // the diagnostic's key, and of several still, under a failure, those that
-// the parent leaves a branch of unfed. A port's site of the diagnostic's key
+// the parent leaves a branch of unfed. A port's pin of the diagnostic's key
 // stands for the port.
 function choiceDiagnosticChildTargets(diag, net, cb, index) {
   const inst = cb.instance || "";
@@ -121,7 +121,7 @@ function choiceDiagnosticChildTargets(diag, net, cb, index) {
     const sel = site
       ? site.selectionKey || {
           occurrencePath: inst,
-          resourceKind: "site",
+          resourceKind: "pin",
           publicKey: `${cp.childPort}:${site.key}`,
         }
       : cp.selectionKey || {
@@ -137,7 +137,7 @@ function choiceDiagnosticChildTargets(diag, net, cb, index) {
 
 // Resolves a report diagnostic through its check key (`guarantee:line_at:...`,
 // `guarantee:mating_offer:...`, `guarantee:abutment:...`, `external_wiring:...`,
-// policy requirement keys, child site keys) and/or explicit port/site fields
+// policy requirement keys, child pin keys) and/or explicit port/site fields
 // into matching entries in `data.ifaceIndex`.
 function resolveDiagnosticTargets(diag, data) {
   const index = data?.ifaceIndex;
@@ -166,7 +166,7 @@ function resolveDiagnosticTargets(diag, data) {
       "internal_check",
       "requirement",
       "landmark",
-      "site",
+      "pin",
       "port",
       "port_group",
       "continued_route",
@@ -191,7 +191,7 @@ function resolveDiagnosticTargets(diag, data) {
         const siteKey = parts.length >= 3 ? parts[1] : "";
         const sitePub = siteKey ? `${pname}:${siteKey}` : pname;
         for (const o of occCandidates) {
-          addTarget(lookup(o, "site", sitePub));
+          addTarget(lookup(o, "pin", sitePub));
         }
       }
     } else if (key.startsWith("external_wiring:open_pin:")) {
@@ -224,7 +224,7 @@ function resolveDiagnosticTargets(diag, data) {
     }
   }
 
-  // 2. Explicit port / site target fields (preferring the diagnostic's exact
+  // 2. Explicit port / pin target fields (preferring the diagnostic's exact
   //    occurrencePath before falling back to root). A diagnostic of one
   //    internal choice names a net of the parent: at a placed child it is the
   //    child's ports bound to that net, and elsewhere the port of that name.
@@ -246,7 +246,7 @@ function resolveDiagnosticTargets(diag, data) {
   } else if (portName) {
     for (const o of occCandidates) {
       const sitePub = diag.siteKey ? `${portName}:${diag.siteKey}` : "";
-      const siteEntry = sitePub ? lookup(o, "site", sitePub) : null;
+      const siteEntry = sitePub ? lookup(o, "pin", sitePub) : null;
       if (siteEntry) {
         addTarget(siteEntry);
         break;
@@ -390,7 +390,7 @@ function setAnchorL(out, pt) {
   out.targetBoundsL = expandBoundsPoint(out.targetBoundsL, pt);
 }
 
-// Lights a site's metal, a root site's or a placed child's.
+// Lights a pin's metal, a root pin's or a placed child's.
 
 function addRootSiteLoops(out, loops, layer) {
   for (const ring of loops) out.rootSiteLoops.push(ring);
@@ -406,8 +406,8 @@ function addChildSiteLoops(out, loops, layer) {
   }
 }
 
-// The Logical boxes of the routing that a root site's metal is, on the site's
-// net and layer and touching the site: the morph's pairs, or where none fits,
+// The Logical boxes of the routing that a root pin's metal is, on the pin's
+// net and layer and touching the pin: the morph's pairs, or where none fits,
 // the entities.
 function logicalBackingBoxes(data, port, site) {
   const netIdx = data.ifaceIndex.netIdxByName.get(port.name);
@@ -462,15 +462,15 @@ function logicalBackingBoxes(data, port, site) {
 }
 
 // Resolves forwarded/unioned child-site origins so Logical mode highlights
-// and frames the specific originating child site(s) instead of collapsing
-// distinct sites on the same port together. Says whether any origin is a
-// placed child's site.
+// and frames the specific originating child pin(s) instead of collapsing
+// distinct pins on the same port together. Says whether any origin is a
+// placed child's pin.
 function addSiteOrigins({ out, index }, site, loops) {
   let resolvedAnyOrigin = false;
   for (const origin of site.origins || []) {
     const originSel = origin.selectionKey || {
       occurrencePath: origin.instance || "",
-      resourceKind: "site",
+      resourceKind: "pin",
       publicKey: origin.siteKey
         ? `${origin.port}:${origin.siteKey}`
         : origin.port || "",
@@ -504,8 +504,8 @@ function addRootSite(ctx, port, site) {
   if (bounds) growBoundsP(out, bounds);
   if (site.anchor) setAnchorP(out, site.anchor);
 
-  // For own-metal root sites without a resolved child origin (e.g. a parent
-  // bus wire), highlight the site's backing Logical routing geometry directly.
+  // For own-metal root pins without a resolved child origin (e.g. a parent
+  // bus wire), highlight the pin's backing Logical routing geometry directly.
   if (!addSiteOrigins(ctx, site, loops)) {
     for (const lRect of logicalBackingBoxes(data, port, site)) {
       addBoxL(out, lRect, site.layer);
@@ -517,7 +517,7 @@ function addRootSite(ctx, port, site) {
   }
 
   // Softly emphasize any landmark that explicitly shares a source handle
-  // with this site via `DrawingBindings`.
+  // with this pin via `DrawingBindings`.
   for (const lm of data.interface?.landmarks || []) {
     if (
       (lm.sharedSources || []).some(
@@ -541,7 +541,7 @@ function addChildSite(out, site) {
   if (site.lAnchor) setAnchorL(out, site.lAnchor);
 }
 
-// Lights a placed child's port and its sites.
+// Lights a placed child's port and its pins.
 function addChildPort(out, cp) {
   out.selIds.add(selectionKeyId(cp.selectionKey));
   for (const s of cp.sites || []) addChildSite(out, s);
@@ -628,7 +628,7 @@ function resolveLandmark({ index, out }, cur) {
   } else if (Array.isArray(lm.line) && lm.line.length >= 4) {
     setAnchorP(out, middleOf(lm.line));
   }
-  // Highlight shared-source sites strictly from `DrawingBindings`.
+  // Highlight shared-source pins strictly from `DrawingBindings`.
   for (const ss of lm.sharedSources || []) {
     const ssId = selectionKeyId(ss.selectionKey);
     out.secondaryIds.add(ssId);
@@ -712,7 +712,7 @@ function resolveChildPort({ out }, cur) {
   for (const s of cur.port.sites || []) addChildSite(out, s);
 }
 
-// A placed child's site, or a mating end of one.
+// A placed child's pin, or a mating end of one.
 function resolveChildSite({ out }, cur) {
   addNet(out, cur.netIndex);
   addChildSite(out, cur.site);
@@ -754,10 +754,10 @@ function resolveContinuedRoute({ index, out }, cur) {
     addBoxP(out, p.pRect, route.layer);
     if (Array.isArray(p.lRect)) growBoundsL(out, p.lRect);
   }
-  // Also highlight the originating child site.
+  // Also highlight the originating child pin.
   const siteSel = {
     occurrencePath: cur.cb.instance,
-    resourceKind: "site",
+    resourceKind: "pin",
     publicKey: route.siteKey
       ? `${route.childPort}:${route.siteKey}`
       : route.childPort,
@@ -782,7 +782,7 @@ function resolveDetail({ index, out }, cur) {
 const ENTRY_RESOLVERS = {
   port_group: resolvePortGroup,
   port: resolvePort,
-  site: resolveSite,
+  pin: resolveSite,
   mating_end: resolveMatingEnd,
   policy: resolvePolicy,
   landmark: resolveLandmark,
@@ -856,7 +856,7 @@ export function selectionShowsIn(data, res, frame) {
   if (!res || !res.active) return false;
   if (res.netIndices.length > 0 || res.deviceIndices.length > 0) return true;
   if (frame !== "mask") {
-    // Placed children's boundaries, sites and marks, drawn by the routing
+    // Placed children's boundaries, pins and marks, drawn by the routing
     // scene at both of its ends and between them.
     const byId = data.ifaceIndex?.byId;
     if (byId) {

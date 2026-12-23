@@ -46,11 +46,11 @@ layout(
             forward(port("XD.n")),
             expose(
                 port("vss"),
-                sites = {"c": contact_set(c, net("vss")), "k": contact_set(k, net("vss"))},
+                pins = {"c": contact_set(c, net("vss")), "k": contact_set(k, net("vss"))},
             ),
         ],
         requires_from_parent = [
-            connect(port("vss"), all_sites = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [

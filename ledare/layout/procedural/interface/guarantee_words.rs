@@ -78,7 +78,7 @@ fn unpack_to_edges<'v>(
     if has_h && has_v {
         let listed: Vec<String> = edges.iter().map(|e| format!("{e:?}")).collect();
         return Err(call.fail(format!(
-            "`{word}` `to = [{}]` mixes horizontal and vertical outline edges: one site's \
+            "`{word}` `to = [{}]` mixes horizontal and vertical outline edges: one pin's \
              designated strip can only run normal to opposite sides along a single axis",
             listed.join(", ")
         )));
@@ -138,11 +138,11 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
         let site = match keywords.given("key") {
             None => None,
             Some(val) => {
-                let key = str_of(&call, "key", val, "a non-empty site key identifier, a str")?;
+                let key = str_of(&call, "key", val, "a non-empty pin key identifier, a str")?;
                 if key.is_empty() || !file_format::is_identifier(key) {
                     return Err(call.fail(format!(
                         "`continuable`'s `key` {key:?} must be a non-empty identifier; omit \
-                         `key` for a single unnamed site"
+                         `key` for a single unnamed pin"
                     )));
                 }
                 Some(key.to_string())
@@ -173,7 +173,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
                 if UnionAccessValue::from_value(val).is_some() {
                     return Err(call.fail(
                         "`continuable` `along` cannot be a `union(...)`: pass one straight run, \
-                         straight piece, rail, or placed site",
+                         straight piece, rail, or placed pin",
                     ));
                 }
                 let recorder = layout.recorder.borrow();
@@ -181,7 +181,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
                 unpack_access_leaves(&call, "along", val, &recorder, &mut leaves)?;
                 if leaves.len() != 1 {
                     return Err(call.fail(format!(
-                        "`continuable` `along` must select one straight conductor or placed site \
+                        "`continuable` `along` must select one straight conductor or placed pin \
                          (got {})",
                         leaves.len()
                     )));
@@ -212,7 +212,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
 
     /// Mating offer of a port (`reaches(port(...), *, to, key = None, along =
     /// None)`), or of each member of a group of the block's own ports, by its
-    /// one site (`reaches(port_group(...), *, to)`).
+    /// one pin (`reaches(port_group(...), *, to)`).
     fn reaches<'v>(
         #[starlark(require = pos)] port: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -239,7 +239,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
             {
                 return Err(call.fail(format!(
                     "`reaches` of a port group takes no `{given}`: each of its members has one \
-                     site"
+                     pin"
                 )));
             }
             let layout = Layout::of(call.host);
@@ -258,11 +258,11 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
         let site = match keywords.given("key") {
             None => None,
             Some(val) => {
-                let key = str_of(&call, "key", val, "a non-empty site key identifier, a str")?;
+                let key = str_of(&call, "key", val, "a non-empty pin key identifier, a str")?;
                 if key.is_empty() || !file_format::is_identifier(key) {
                     return Err(call.fail(format!(
                         "`reaches`'s `key` {key:?} must be a non-empty identifier; omit `key` for \
-                         a single unnamed site"
+                         a single unnamed pin"
                     )));
                 }
                 Some(key.to_string())
@@ -275,7 +275,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
                 if UnionAccessValue::from_value(val).is_some() {
                     return Err(call.fail(
                         "`reaches` `along` cannot be a `union(...)`: pass one straight run, \
-                         straight piece, rail, or placed site",
+                         straight piece, rail, or placed pin",
                     ));
                 }
                 let recorder = layout.recorder.borrow();
@@ -283,7 +283,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
                 unpack_access_leaves(&call, "along", val, &recorder, &mut leaves)?;
                 if leaves.len() != 1 {
                     return Err(call.fail(format!(
-                        "`reaches` `along` must select one straight conductor or placed site \
+                        "`reaches` `along` must select one straight conductor or placed pin \
                          (got {})",
                         leaves.len()
                     )));

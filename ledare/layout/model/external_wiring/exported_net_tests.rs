@@ -224,7 +224,7 @@ fn can_leave_open_through_two_forwards_stranding_receiver_and_no_connect_enforce
     let pdk = test_pdk();
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
-    // Leaf output `out` has two required sites `a` and `b` connected locally inside
+    // Leaf output `out` has two required pins `a` and `b` connected locally inside
     // leaf -> derived `can_leave_open = true`.
     let mut pb_leaf = ParentBuilder::default();
     pb_leaf.add_terminal("drv", &["M1.d"], "m2", "out", (0, 0, 200, 300));
@@ -399,7 +399,7 @@ fn can_leave_open_through_two_forwards_stranding_receiver_and_no_connect_enforce
     assert_eq!(
         res_w1_rx.derived_can_leave_open.get("out"),
         Some(&false),
-        "adding a local receiver without strapping both sites sets can_leave_open=false"
+        "adding a local receiver without strapping both pins sets can_leave_open=false"
     );
 
     // Leaving that wrapper port (`can_leave_open = false`) open via `no_connect()`
@@ -430,7 +430,7 @@ fn can_leave_open_through_two_forwards_stranding_receiver_and_no_connect_enforce
             && e.diagnostics.iter().any(|d| d.rule == "no_connect")
     }));
 
-    // Conversely, a lone strap joining both sites of `W1` (which has
+    // Conversely, a lone strap joining both pins of `W1` (which has
     // `can_leave_open = false`) on an exported port derives `can_leave_open = true`
     // because the open test deliberately omits the distinct-endpoint test!
     let mut pb_strap = ParentBuilder::default();
@@ -673,7 +673,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
     });
     assert!(
         !res_gp_neither.passed,
-        "grandparent feeding neither site of whole-forwarded any_of must fail"
+        "grandparent feeding neither pin of whole-forwarded any_of must fail"
     );
 
     // 2. Wrapper with local load on `left` and `WholeForward` over `any_of`:
@@ -724,7 +724,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
     );
 
     // 3. Control: `all_of` child forwarded via `WholeForward` STILL requires both
-    //    sites in the grandparent.
+    //    pins in the grandparent.
     let child_all = mk_iface(
         vec![mk_port(
             "y",
@@ -1018,7 +1018,7 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
     let pdk = test_pdk();
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
-    // Child X1 exposes three disconnected M2 sites `a`, `b`, `c`.
+    // Child X1 exposes three disconnected M2 pins `a`, `b`, `c`.
     let mk_three_site_child = |req_keys: &[&str]| {
         mk_iface(
             vec![mk_port(
@@ -1048,8 +1048,8 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
     let module = mk_module(&["p"], &[("X1", &[("p", "p")])]);
     let (tree, db) = ParentBuilder::default().finish();
 
-    // (a) Valid required site `a` forwarded cleanly + invalid optional `extra`
-    //     combining disconnected sites `b` and `c`: `extra` fails `export_union`,
+    // (a) Valid required pin `a` forwarded cleanly + invalid optional `extra`
+    //     combining disconnected pins `b` and `c`: `extra` fails `export_union`,
     //     while required choice `a`'s coverage witness MUST be preserved!
     let child_a_only = mk_three_site_child(&["a"]);
     let parent_opt_bad = mk_iface(
@@ -1093,7 +1093,7 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
         .entries
         .iter()
         .find(|e| e.key == "external_wiring:export:p:extra")
-        .expect("export violation for invalid optional site `extra`");
+        .expect("export violation for invalid optional pin `extra`");
     assert_eq!(
         extra_err.status.as_known(),
         Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
@@ -1112,7 +1112,7 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
         .find(|e| e.key == "external_wiring:coverage:p:0" && e.site_key == "a")
         .unwrap_or_else(|| {
             panic!(
-                "valid coverage witness for required site `a` was suppressed: {:?}",
+                "valid coverage witness for required pin `a` was suppressed: {:?}",
                 res_opt.entries
             )
         });
@@ -1169,7 +1169,7 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
                 && e.status.as_known()
                     == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
         }),
-        "uncovered required site `b` must fail connect_coverage: {:?}",
+        "uncovered required pin `b` must fail connect_coverage: {:?}",
         res_ab.entries
     );
     assert!(

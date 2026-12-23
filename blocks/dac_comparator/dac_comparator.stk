@@ -27,7 +27,7 @@ layout(
                 port("vdd"),
                 union(
                     run_at_end(supply_run, "left"),
-                    site(port("XC.vdd")),
+                    pin(port("XC.vdd")),
                     run_at_end(supply_run, "right"),
                 ),
             ),
@@ -35,7 +35,7 @@ layout(
                 port("vss"),
                 union(
                     run_at_end(ground_run, "left"),
-                    site(port("XC.vss")),
+                    pin(port("XC.vss")),
                     run_at_end(ground_run, "right"),
                 ),
             ),

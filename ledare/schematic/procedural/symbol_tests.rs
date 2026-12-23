@@ -51,7 +51,7 @@ nmos(\"M2\", \"core\", d = net(\"io\"), g = net(\"clk\"), s = net(\"ibias\"), b 
         sym.pins
             .iter()
             .find(|p| p.name == name)
-            .unwrap_or_else(|| panic!("missing pin {name}"))
+            .unwrap_or_else(|| panic!("missing connection {name}"))
             .direction
             .as_known()
     };
@@ -479,11 +479,11 @@ resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"yy\"), body = net(\"vs
         "{lines:?}"
     );
     assert!(
-        lines[1].starts_with("test.schi.star:2:18: the port `y` is on no pin"),
+        lines[1].starts_with("test.schi.star:2:18: the port `y` joins no connection"),
         "{lines:?}"
     );
     assert!(
-        lines[2].starts_with("test.schi.star:3:1: the net `yy` is on one pin"),
+        lines[2].starts_with("test.schi.star:3:1: the net `yy` joins one connection"),
         "{lines:?}"
     );
 }

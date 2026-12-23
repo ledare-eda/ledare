@@ -390,7 +390,7 @@ fn expand_pass(
     expander.check_pinned(rows);
     expander.check_image_heights(rows);
     expander.check_centroids(rows, facts);
-    // The statements that pair no node are refused once exported child sites
+    // The statements that pair no node are refused once exported child pins
     // are listed too, and with any other refusal of the statements, all sorted
     // by place.
     let refused = !expander.diagnostics.is_empty();
@@ -554,7 +554,7 @@ pub(super) fn contact_target(contact: &Contact) -> String {
             format!("`{}.{}`", contact.device, contact.terminal)
         } else {
             format!(
-                "`site(port(\"{}.{}\"), key = {:?})`",
+                "`pin(port(\"{}.{}\"), key = {:?})`",
                 contact.device, contact.terminal, contact.site_key
             )
         }
@@ -642,7 +642,7 @@ pub(super) fn classify_duplicate_contact(
     DuplicateContact::Repeated
 }
 
-/// Returns `(strip_rect, upright)` when `contact` is a checked child site
+/// Returns `(strip_rect, upright)` when `contact` is a checked child pin
 /// offering at least one continuable end on its designated strip.
 pub(super) fn checked_continuable_strip(
     contact: &Contact,
@@ -663,9 +663,9 @@ pub(super) fn checked_continuable_strip(
 }
 
 /// Returns the geometric window of `taken`: for an explicit `continues = True`
-/// request on a checked `continuable` site, this is the offered designated
-/// strip rather than the whole site bounding box (so an orthogonal branch
-/// extending out of the site does not affect facing, ordering, or pairing).
+/// request on a checked `continuable` pin, this is the offered designated
+/// strip rather than the whole pin bounding box (so an orthogonal branch
+/// extending out of the pin does not affect facing, ordering, or pairing).
 fn taken_window(taken: &Taken) -> cell_rust_proto::ledare::Rect {
     if taken.continues
         && let Some((strip, _)) = checked_continuable_strip(taken.contact)

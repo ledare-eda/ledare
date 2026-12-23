@@ -6,7 +6,7 @@
 // stated, each with its place
 // (proposals/done/procedural_schematics.md, "The host"). They hold what the
 // script stated, not what a PDK makes of it: a device's class by its name
-// and its size as given, a preset unexpanded, and a pin left open as its
+// and its size as given, a preset unexpanded, and a connection left open as its
 // net, marked so. The finish makes the circuit from them, the PDK's
 // descriptor and the children's circuits.
 
@@ -22,7 +22,7 @@ message Declarations {
   string module = 1;
   // The script's path, which the places are in: "blocks/cdac/cdac.schi.star".
   string script = 2;
-  // The ports in their stated order, the module's SPICE pins.
+  // The ports in their stated order, the module's own.
   repeated DeclaredPort ports = 3;
   // The call of `ports`.
   Place ports_place = 4;
@@ -74,7 +74,7 @@ message Device {
   Kind kind = 1;
   // The PDK's class, by the name that its descriptor gives it: "core".
   string device_class = 2;
-  // Each of its kind's pins, in their order: d, g, s and b; a, b and body;
+  // Each of its kind's terminals, in their order: d, g, s and b; a, b and body;
   // a and b; a and c.
   repeated Pin pins = 3;
   // Its size as given, in nm. A MOSFET's width is its total width, which
@@ -97,10 +97,10 @@ message Instance {
 }
 
 message Pin {
-  // A device's pin, "d", or a child's port.
+  // A device's terminal, "d", or a child's port.
   string pin = 1;
-  // Its net. A pin left open is on a net of its own: its part's name and
-  // its pin's, "XC.outn", or the name that `no_connect` gave it.
+  // Its net. A connection left open is on a net of its own: its part's name and
+  // its port's, "XC.outn", or the name that `no_connect` gave it.
   string net = 2;
   // Whether `no_connect()` left it open.
   bool open = 3;
@@ -235,7 +235,7 @@ message Span {
 // circuit package (`script_circuit --bindings=<path>`). Carries the elaborated
 // module name, ports in schematic order (with `no_connect` and group
 // membership), ordered port groups, and instances sorted by name (with their
-// child parameter field and explicitly left-open pins). Comment, whitespace,
+// child parameter field and connections explicitly left open). Comment, whitespace,
 // and schematic-layout edits leave these bytes identical.
 message SchematicBindings {
   // Elaborated module name in the package (with content-hash suffix).
@@ -257,12 +257,12 @@ message PortBinding {
 message InstanceBinding {
   string name = 1;
   string child_field = 2;
-  // Pins explicitly left open via `no_connect(...)`, sorted by `pin`.
+  // Ports explicitly left open via `no_connect(...)`, sorted by `pin`.
   repeated OpenPin open_pins = 3;
 }
 
 message OpenPin {
   string pin = 1;
-  // Resolved net name for the open pin (explicit or synthesized `<inst>.<pin>`).
+  // Resolved net name for the open port (explicit or synthesized `<inst>.<pin>`).
   string net = 2;
 }

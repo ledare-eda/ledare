@@ -325,7 +325,7 @@ fn schematic(schematic: &mut Schematic) {
 /// labels, intents, parameter checks, and doc.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Schematic {
-    /// The module's interface, in the order of its SPICE pins: ungrouped ports
+    /// The module's interface, in its order: ungrouped ports
     /// and named `port_group(...)` declarations.
     pub ports: Vec<PortEntry>,
     /// Where `ports`' list stands.
@@ -349,12 +349,12 @@ pub struct Schematic {
 }
 
 impl Schematic {
-    /// Every declared port in flat SPICE pin order, expanding port groups in place.
+    /// Every declared port in flat order, expanding port groups in place.
     pub fn flat_ports(&self) -> impl Iterator<Item = &Port> {
         flat_ports(&self.ports)
     }
 
-    /// Mutable iterator over every declared port in flat SPICE pin order.
+    /// Mutable iterator over every declared port in flat order.
     pub fn flat_ports_mut(&mut self) -> impl Iterator<Item = &mut Port> {
         self.ports.iter_mut().flat_map(|entry| match entry {
             PortEntry::Port(port) => std::slice::from_mut(port).iter_mut(),
@@ -363,7 +363,7 @@ impl Schematic {
     }
 }
 
-/// Every port in `entries` in flat SPICE pin order, expanding port groups in place.
+/// Every port in `entries` in flat order, expanding port groups in place.
 pub fn flat_ports(entries: &[PortEntry]) -> impl Iterator<Item = &Port> {
     entries.iter().flat_map(|entry| match entry {
         PortEntry::Port(port) => std::slice::from_ref(port).iter(),
@@ -487,7 +487,7 @@ pub enum PartKind {
 /// A device: its kind's word, its class and its size.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Device {
-    /// The word, `nmos`, which gives its kind and its pins.
+    /// The word, `nmos`, which gives its kind and its connections.
     pub word: &'static DeviceWord,
     /// The PDK's class, by the name that its descriptor gives it.
     pub class: Spanned<String>,
@@ -547,7 +547,7 @@ pub struct Instance {
 /// One step in a wire's `steps` list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WireStep {
-    /// Start or end at a part's pin, `term("M1.g")`.
+    /// Start or end at a part's connection, `term("M1.g")`.
     Pin(PinRef),
     /// Start or end at a port's flag, `port("a")`.
     Port(Spanned<String>),
@@ -576,10 +576,11 @@ pub struct Wire {
     pub range: Span,
 }
 
-/// Where a label stands: at a pin (`term("MP.b")`) or at a point (`(x, y)`).
+/// Where a label stands: at a connection (`term("MP.b")`) or at a point (`(x,
+/// y)`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LabelAt {
-    /// Attached to a part's pin.
+    /// Attached to a part's connection.
     Pin(PinRef),
     /// Placed at a point on a wire.
     Point(Point),
@@ -626,7 +627,7 @@ impl LabelSide {
 pub struct Label {
     /// Net name.
     pub net: Spanned<String>,
-    /// Placement at a pin or point.
+    /// Placement at a terminal, a port or a point.
     pub at: LabelAt,
     /// Optional explicit side override (`"top"`, `"bottom"`, `"left"`, `"right"`).
     pub side: Option<Spanned<LabelSide>>,

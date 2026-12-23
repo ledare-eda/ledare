@@ -100,8 +100,8 @@ fn a_leaf_of_no_form_is_refused_with_why() {
         ("M1+M2.g", Why::Member("M2.g".to_string())),
         ("M1+d[3]", Why::Member("d[3]".to_string())),
         ("M1.d.x", Why::PinName("d.x".to_string())),
-        // A pin is an identifier of no brackets, as the drawing's pin form
-        // is: a bus's brackets are a net's alone.
+        // A connection is an identifier of no brackets, as the drawing's
+        // connection form is: a bus's brackets are a net's alone.
         ("X1.d[3]", Why::PinName("d[3]".to_string())),
         (".d", Why::Part(String::new())),
         ("d[3].x", Why::Part("d[3]".to_string())),

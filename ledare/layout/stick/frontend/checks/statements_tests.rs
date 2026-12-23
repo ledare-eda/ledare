@@ -21,7 +21,7 @@ fn stick_frontend_allows_disjoint_private_site_meets_and_rejects_duplicate_meet(
     return layout(
         interface = interface(
             exports = [
-                expose(net("vdd"), sites = {{"pos": vdd_pos, "neg": vdd_neg}}),
+                expose(net("vdd"), pins = {{"pos": vdd_pos, "neg": vdd_neg}}),
                 expose(net("vss"), vss_col),
             ],
         ),
@@ -51,7 +51,7 @@ def cut_bot():
     return layout(
         interface = interface(
             exports = [
-                expose(net("vdd"), sites = {{"pos": vdd_pos, "neg": vdd_neg}}),
+                expose(net("vdd"), pins = {{"pos": vdd_pos, "neg": vdd_neg}}),
                 expose(net("vss"), vss_col),
             ],
         ),
@@ -111,16 +111,16 @@ layout(
 "#,
     );
     resolve_text(&disjoint_only, &facts)
-        .unwrap_or_else(|e| panic!("disjoint private-site meets must pass Stick frontend: {e:?}"));
+        .unwrap_or_else(|e| panic!("disjoint private-pin meets must pass Stick frontend: {e:?}"));
 
-    // 2. Exact duplicate private-site `meet` is still rejected immediately at frontend planning.
+    // 2. Exact duplicate private-pin `meet` is still rejected immediately at frontend planning.
     let duplicate = make_doc(
         r#"        meet(contact_set(r_top, net("vdd"), key = "pos"), contact_set(r_bot, net("vdd"), key = "pos")),
         meet(contact_set(r_top, net("vdd"), key = "pos"), contact_set(r_bot, net("vdd"), key = "pos")),
 "#,
     );
     let errs = resolve_text(&duplicate, &facts)
-        .expect_err("identical duplicate private-site meet must be rejected")
+        .expect_err("identical duplicate private-pin meet must be rejected")
         .join("\n");
     assert!(errs.contains("meet others already"), "{errs}");
 }

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A sampling switch with its dummy, holding a child with a pin left open: the intents that the presets and pairs don't state."""
+"""A sampling switch with its dummy, holding a child with a connection left open: the intents that the presets and pairs don't state."""
 
 ports([
     clock("clk", complement = port("clkb")),

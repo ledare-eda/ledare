@@ -138,8 +138,8 @@ A script reads these at its top level and in its functions alike:
   `snap_up(nm)` and `snap_down(nm)`. A layer that the PDK lacks fails at the
   call.
 - **`matched_nets(net)`**, the schematic's pair of `net` and its image, of `a`,
-  `b`, `capacitance` and `resistance`, as routing/assistance.py's `MatchedNets`
-  finds and checks it.
+  `b`, `capacitance` and `resistance`
+  ([lowering.md, Optional schematic assistance](lowering.md#optional-schematic-assistance)).
 - **`port_group(name)`** and **`part(name).port_group(group)`**, the schematic's
   ordered port groups
   ([Naming what the schematic names](#naming-what-the-schematic-names)).
@@ -209,8 +209,8 @@ Both work before `place_rows` too. A group that the block hasn't is refused,
 naming those that it has.
 
 These stay strings: the names that a script gives its own things, a row's
-pattern, the keys of placed metal (`"ground.rail"`, `"m1.d.sd.2"`), and a
-site's, a landmark's or a child's port group's name.
+pattern, the keys of placed metal (`"ground.rail"`, `"m1.d.sd.2"`), and a pin's,
+a landmark's or a child's port group's name.
 
 ## The rows
 
@@ -466,23 +466,23 @@ from each point: each end of a rail that is continued is a route point of its
 own, `route_point(name, source = pin, continues = True)`, as each end of a
 diagram's rail is a node of its own, and a second continuation from one route
 point is refused at its call. Each piece that continues a cell's rail is
-declared in the returned `interface(exports = [...])` as its own site or
-combined with `union(...)` or `expose(port(...), sites = {...})`: the rail is
-its child's metal, which no pin of the block's covers, whereas a tap row's rail
-is the block's own metal and its pieces can be combined into one exported site
-with `union(...)` (or `run(...)`). `gate` refuses a row of cells, which has no
-gate straps. A cell's pin enters the graph with the first thing that meets it,
-so one that nothing meets and nothing exports or forwards in
+declared in the returned `interface(exports = [...])` as its own pin or combined
+with `union(...)` or `expose(port(...), pins = {...})`: the rail is its child's
+metal, which no pin of the block's covers, whereas a tap row's rail is the
+block's own metal and its pieces can be combined into one exported pin with
+`union(...)` (or `run(...)`). `gate` refuses a row of cells, which has no gate
+straps. A cell's pin enters the graph with the first thing that meets it, so one
+that nothing meets and nothing exports or forwards in
 `interface(exports = [...])` is refused after the run, and one that only
 `interface(...)` forwards is no node that an order can name: an order names its
 support, `support(pin)`, the pin's route point as the rows place it, as Stick's
 expansion orders a column against a cell's pin ([Holds](#holds)). Forwarding a
-child port or checked child site in `interface(exports = [...])` (by
-`forward(port("X1.vdd"))`, or by giving a placed site or a contact's route point
+child port or checked child pin in `interface(exports = [...])` (by
+`forward(port("X1.vdd"))`, or by giving a placed pin or a contact's route point
 to `expose(port(...), ...)`) copies its metal as the block's port where the rows
-stand once the graph is lowered, so the script chooses which child sites it
+stand once the graph is lowered, so the script chooses which child pins it
 forwards. `paired` lands each net's pins on m4, X2's routes the image of X1's,
-and exports each child's ground pin as a named site:
+and exports the pin of each child's ground port as a named pin of its own:
 
 ```python
 lands = [land("%s_land%d" % (signal, i), contact, top = "m4") for i, contact in enumerate(left)]
@@ -492,7 +492,7 @@ return interface(
     exports = [
         expose(port("in"), across_in),
         expose(port("out"), across_out),
-        expose(port("vss"), sites = {"pin_0": vss_pins[0], "pin_1": vss_pins[1]}),
+        expose(port("vss"), pins = {"pin_0": vss_pins[0], "pin_1": vss_pins[1]}),
     ],
     requires_from_parent = [
         connect(port("vss"), any_of = ["pin_0", "pin_1"]),
@@ -504,20 +504,19 @@ Every `layout()`, and every subcell that exports, returns its
 `interface(exports = [...], ...)`, whose entries are a diagram's
 ([stick_format.md, What a layout offers and asks](stick_format.md#what-a-layout-offers-and-asks)):
 `expose(port("out"), access)` gives one port its metal, a segment, a route
-point, a placed site, `run(...)` or `union(...)` of several;
-`forward(port("X1.vdd"))` hands on a child's pin as the port of its net; and
-`forward_group(part("X1"), "supply", without = [...])` each pin of a child's
-port group.
+point, a placed pin, `run(...)` or `union(...)` of several;
+`forward(port("X1.vdd"))` hands on a child's port, with its pins, as the port of
+its net; and `forward_group(part("X1"), "supply", without = [...])` each port of
+a child's port group.
 
 A placed cell is looked up by its part or its subcell's call in the value that
-`place_rows` gives. An instance's sites are its ports':
-`placed.cell(part("XC")).port("vdd").site("left")` is the site `left` of the
-child's port `vdd`, `.site()` its only one and `.sites` all of them. A port's
-and a site's names are the child's, strings. A subcell has no ports, and its
-sites are of the block's nets:
-`placed.cell(subcell(pair)).site(net("vdd"), key = "left")`, or without `key`
-its only one there. Each site has its `net`, `layer` and `rect`. A
-`route_point`'s `source` takes one, and so do `expose`, `midline` and the
+`place_rows` gives. An instance's pins are its ports':
+`placed.cell(part("XC")).port("vdd").pin("left")` is the pin `left` of the
+child's port `vdd`, `.pin()` its only one and `.pins` all of them. A port's and
+a pin's names are the child's, strings. A subcell has no ports, and its pins are
+of the block's nets: `placed.cell(subcell(pair)).pin(net("vdd"), key = "left")`,
+or without `key` its only one there. Each pin has its `net`, `layer` and `rect`.
+A `route_point`'s `source` takes one, and so do `expose`, `midline` and the
 interface's guarantees.
 
 Before `place_rows`, which takes every one stated before it, three statements of
@@ -559,13 +558,13 @@ rows:
 - **`contact_set(row, net, only = ..., without = ..., key = ...)`** names the
   pins on `net` of a row of cells (or `left(row)` / `right(row)`). On a row of
   schematic instances (no subcells), `only = [port("X3.y"), ...]` selects only
-  the listed pins and `without = [port("X3.y"), ...]` excludes them, where
-  `site(port("X3.y"), key = "left")` lists one named site of a pin; lists must
-  be non-empty without duplicates, every named pin must belong to an instance in
-  the row or half on `net`, and `without` must leave at least one pin.
-  `key = "left"` takes the site of that name, an optional one too, on every pin
-  of the set, each of which must have it. It is the one filter of a subcell's
-  row, which has no schematic pins to list. A set takes one of the three
+  the pins of the listed ports and `without = [port("X3.y"), ...]` excludes
+  them, where `pin(port("X3.y"), key = "left")` lists one named pin of a port;
+  lists must be non-empty without duplicates, every named port must be on `net`
+  and of an instance in the row or half, and `without` must leave at least one
+  pin. `key = "left"` takes the pin of that name, an optional one too, of every
+  port of the set, each of which must have it. It is the one filter of a
+  subcell's row, which has no ports to list. A set takes one of the three
   keywords at most, and so does `contacts(row, net, ...)`. Displayed sets
   (`str(contact_set(...))`, meet names, and diagnostics) list the filter's pins
   in lexicographical order rather than the order written.
@@ -1152,18 +1151,12 @@ subcells' pins, and whose symmetry test compares them as any wire
 each drawn by a call of `unit` with its index, which a call of `slice` with the
 same index places, three calls at each level, the middle slice mirrored; and
 `sliced_row`, the same slices side by side in one row, the middle one mirrored,
-beside X3, an instance of `drawn`. A tool or a test runs the Rust steps as
-subprocesses through `ScriptLayout(..., subcell_depth = 2)` (below), drawing
-each level's subcells the deepest first and then the block, at the depth that
-the block's reference gives, and each fixture's `_goldens_alike_test` holds its
-drawing there to its build's; `subcells_test` draws `drawn_cut` and
-`drawn_nested` at `drawn`'s schematic and holds the refusal of a depth too
-small. The host's fixtures `subcells_*` hold each plan and each refusal
-(`@ledare//ledare/layout/procedural:fixtures_test`), `subcells_nested_calls` a
-call's part with its arguments, the refusals of a call those of
-`subcells_call_*`, `subcells_row` three calls in one row, and `subcells_row_*`
-the refusals of a row's list, of a subcell with an axis and of one that draws a
-pair's member among other cells; and
+beside X3, an instance of `drawn`. The host's fixtures `subcells_*` hold each
+plan and each refusal (`@ledare//ledare/layout/procedural:fixtures_test`),
+`subcells_nested_calls` a call's part with its arguments, the refusals of a call
+those of `subcells_call_*`, `subcells_row` three calls in one row, and
+`subcells_row_*` the refusals of a row's list, of a subcell with an axis and of
+one that draws a pair's member among other cells; and
 `@ledare//ledare/layout/stick:procedural_comparisons_test` holds a script's
 subcell, `subcells_tail`, to a diagram's: the same parts, byte for byte, though
 each reads the cut by its own rule, and the subcell's rows declared and placed
@@ -1750,21 +1743,12 @@ the plan finds none
    of cells and finishes, and writes what a diagram's drawing writes, which the
    block's checks, golden, tables and parents read.
 
-`bazel build :<block>_<pdk>_layout` draws it. A sweep, a standalone golden test
-or a parent's tool that draws the block at parameters that no target declares
-runs the same two Rust steps as subprocesses through `ScriptLayout`
-(`ledare/layout/drawers/script_drawer.py`), given the block's reference,
-`script:`, and a parent's children's cells, drawn first
-(ledare/layout/child_cells.py), as a diagram's are, after the host's plan, which
-finds a script's subcells, each drawn first, level by level, as
-[Subcells](#subcells) says (`drawn_by_program`); a test draws a script of its
-own so too, as drawers/'s script_drawer_test.py does. A test or a tool that
-reads what the host writes takes it from `ScriptLayout`: `written`, the host's
-run alone, its declarations, statements, rows and `Expanded` read, of a script
-without subcells, whose block's run places no cells that their drawings draw,
-and `drawn`, the drawing with the `Expanded` and what the lowering drew of each
-thing, as the double tail's layout test and inspection read them. To try a piece
-of a script outside its block, run the host as the block's action does:
+`bazel build :<block>_<pdk>_layout` draws it. To draw the block at other
+parameters, declare a [variant](writing_a_block.md#variants), or a
+[sweep](sweeps.md) of many: each point's layout is drawn by the same steps. To
+compare two nets' routes and what is near them, read what the lowering drew
+([lowering.md, Geometric inspection](lowering.md#geometric-inspection)). To try
+a piece of a script outside its block, run the host as the block's action does:
 `bazel aquery 'mnemonic(LedareScriptLayout, //blocks/<block>:<block>_<pdk>_layout)'`
 prints its command line, which takes a script in `scratch/` in place of the
 block's.

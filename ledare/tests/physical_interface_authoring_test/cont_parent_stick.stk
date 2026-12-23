@@ -10,9 +10,9 @@ def inner_buf():
         interface = interface(
             exports = [
                 forward(port("X1.a")),
-                expose(net("y"), site(port("X2.y"))),
-                expose(net("vdd"), union(site(port("X1.vdd")), w_vdd, site(port("X2.vdd")))),
-                expose(net("vss"), union(site(port("X1.vss")), w_vss, site(port("X2.vss")))),
+                expose(net("y"), pin(port("X2.y"))),
+                expose(net("vdd"), union(pin(port("X1.vdd")), w_vdd, pin(port("X2.vdd")))),
+                expose(net("vss"), union(pin(port("X1.vss")), w_vss, pin(port("X2.vss")))),
             ],
             guarantees = [
                 abut("left", "right"),

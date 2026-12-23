@@ -6,7 +6,7 @@ layout(
         exports = [
             expose(port("d"), d_col),
             expose(port("g"), edge_part(w_g, "right")),
-            expose(port("s"), sites = {"col": s_col, "left": edge_part(w_s, "left")}),
+            expose(port("s"), pins = {"col": s_col, "left": edge_part(w_s, "left")}),
         ],
         requires_from_parent = [
             connect(port("s"), any_of = ["col", "left"]),

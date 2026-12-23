@@ -8,7 +8,7 @@ layout(
             expose(port("g"), w_g),
             expose(
                 port("s"),
-                sites = {"top": edge_part(s_col, "top"), "bottom": edge_part(s_col, "bottom")},
+                pins = {"top": edge_part(s_col, "top"), "bottom": edge_part(s_col, "bottom")},
             ),
         ],
         requires_from_parent = [

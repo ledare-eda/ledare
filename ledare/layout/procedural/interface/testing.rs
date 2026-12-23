@@ -136,7 +136,7 @@ fn checked_dac_inputs_on_full(
         ]))
 }
 
-/// The comparator's `vdd` in three sites side by side, the optional `probe`
+/// The comparator's `vdd` in three pins side by side, the optional `probe`
 /// between `left` and `right`. Where `nonrect` is set, `left` is an L, its
 /// upright designated where `designate` is.
 fn split_vdd_sites(layer: &str, r: &ProtoRect, nonrect: bool, designate: bool) -> Vec<Site> {
@@ -391,7 +391,7 @@ fn rect_region(r: &ProtoRect) -> CanonicalRegion {
     region(&[(r.x0, r.y0, r.x1, r.y1)])
 }
 
-/// A horizontal site, `key` "" for a port's single unnamed one.
+/// A horizontal pin, `key` "" for a port's single unnamed one.
 pub(super) fn site(key: &str, layer: &str, region: CanonicalRegion) -> Site {
     Site {
         key: key.into(),
@@ -411,7 +411,7 @@ pub(super) fn named_sites_port(net: String, sites: Vec<Site>) -> InterfacePort {
     }
 }
 
-/// The port `net` whose single unnamed site is `r`.
+/// The port `net` whose single unnamed pin is `r`.
 pub(super) fn unnamed_site_port(net: String, layer: &str, r: &ProtoRect) -> InterfacePort {
     InterfacePort {
         name: net,
@@ -432,7 +432,7 @@ pub(super) fn unnamed_site_ports(lib: &Library) -> Vec<InterfacePort> {
         .collect()
 }
 
-/// The child's own requirement that its parent connect the sites `left` and
+/// The child's own requirement that its parent connect the pins `left` and
 /// `right` of `port`.
 pub(super) fn connect_left_and_right(port: &str) -> Requirement {
     Requirement {

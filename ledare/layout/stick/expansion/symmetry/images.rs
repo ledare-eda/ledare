@@ -3,7 +3,7 @@
 
 //! When two contacts are each other's images as the rows place them: on one
 //! layer, their windows at each other's mirror places ([`Mirror`]), and their
-//! canonical site regions, where either carries one, each the other's exact
+//! canonical pin regions, where either carries one, each the other's exact
 //! reflection ([`images`]).
 
 use std::collections::BTreeMap;
@@ -15,7 +15,7 @@ use stick_frontend::variant::SymmetryKind;
 
 use super::Expander;
 
-/// Validates and decodes a placed contact's canonical site region.
+/// Validates and decodes a placed contact's canonical pin region.
 ///
 /// Any `checked_site` contact must carry a present, valid, non-empty canonical
 /// `site_region`; falling back to its rectangular bounding box is refused.
@@ -25,19 +25,19 @@ pub(super) fn checked_contact_region(
     if contact.checked_site {
         let Some(proto_reg) = contact.site_region.as_option() else {
             return Err(format!(
-                "checked site `{}` is missing its canonical site_region",
+                "checked pin `{}` has no canonical region",
                 contact.name
             ));
         };
         let reg = physical_interface::Region::from_proto_normalized(proto_reg).map_err(|e| {
             format!(
-                "checked site `{}` has malformed canonical site_region: {e}",
+                "checked pin `{}` has a malformed canonical region: {e}",
                 contact.name
             )
         })?;
         if reg.is_empty() {
             return Err(format!(
-                "checked site `{}` has an empty canonical site_region",
+                "checked pin `{}` has an empty canonical region",
                 contact.name
             ));
         }
@@ -51,7 +51,7 @@ pub(super) fn checked_contact_region(
     }
 }
 
-/// Decodes a placed contact's canonical site region when present and nonempty
+/// Decodes a placed contact's canonical pin region when present and nonempty
 /// (caller has already validated all `checked_site` contacts via
 /// [`Expander::validate_checked_site_regions`]).
 pub(super) fn contact_region(contact: &Contact) -> Option<physical_interface::Region> {
@@ -72,10 +72,10 @@ pub(super) struct Mirror {
     pub(super) level: bool,
 }
 
-/// Whether two contacts, their windows `a` and `b`, optional canonical site
+/// Whether two contacts, their windows `a` and `b`, optional canonical pin
 /// regions `a_reg` and `b_reg`, and layers `x` and `y`, are each other's exact
 /// images under `mirror`: on one layer, at each other's mirror places
-/// ([`mirrored`]), and—whenever either carries an authored canonical site
+/// ([`mirrored`]), and—whenever either carries an authored canonical pin
 /// region—identical as transformed canonical slab regions independent of
 /// rectangle subdivision.
 pub(super) fn images(
@@ -91,7 +91,7 @@ pub(super) fn images(
 }
 
 /// Whether two contacts' exact canonical regions reflect onto each other under
-/// `mirror`. When neither contact carries a canonical site region, the
+/// `mirror`. When neither contact carries a canonical pin region, the
 /// rectangular bounding-window check in [`mirrored`] is already exact.
 fn regions_mirror(
     a_win: &Rect,

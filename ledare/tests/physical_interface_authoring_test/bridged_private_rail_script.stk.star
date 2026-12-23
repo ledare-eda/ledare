@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Procedural parent landing on a composite private M1 site bridged across M2."""
+"""Procedural parent landing on a composite private M1 pin bridged across M2."""
 
 def inner():
     """Join `X1.vdd:left` and `X1.vdd:right` with two M1->M2 vias and an off-rail M2 strap.
@@ -12,8 +12,8 @@ def inner():
     stage = cell("stage", part("X1"))
     placed = place_rows([stage])
     x1 = placed.cell(part("X1"))
-    left = route_point("l", source = x1.port("vdd").site("left"))
-    right = route_point("r", source = x1.port("vdd").site("right"))
+    left = route_point("l", source = x1.port("vdd").pin("left"))
+    right = route_point("r", source = x1.port("vdd").pin("right"))
     v1 = land("v1", left, top = "m2")
     v2 = land("v2", right, top = "m2")
     a = junction("a_j", layer = "m2")
@@ -27,15 +27,15 @@ def inner():
     statement(line_at(midline(s), y = {"gf180mcuD": 6800, "sky130A": 6000}[pdk()]))
     return interface(
         exports = [
-            expose(net("a"), x1.port("a").site()),
-            expose(net("y"), x1.port("y").site()),
-            expose(net("vdd"), union(x1.port("vdd").site("left"), x1.port("vdd").site("right"))),
-            expose(net("vss"), x1.port("vss").site()),
+            expose(net("a"), x1.port("a").pin()),
+            expose(net("y"), x1.port("y").pin()),
+            expose(net("vdd"), union(x1.port("vdd").pin("left"), x1.port("vdd").pin("right"))),
+            expose(net("vss"), x1.port("vss").pin()),
         ],
     )
 
 def layout():
-    """Land a centered M2 via on `inner`'s bridged private M1 `vdd` site.
+    """Land a centered M2 via on `inner`'s bridged private M1 `vdd` pin.
 
     Returns:
       The authored physical interface exporting the M2 `vdd` feed.
@@ -43,7 +43,7 @@ def layout():
     stage = cell("stage", subcell(inner))
     placed = place_rows([stage])
     inst = placed.cell(subcell(inner))
-    supply = route_point("vdd_t", source = inst.site(net("vdd")))
+    supply = route_point("vdd_t", source = inst.pin(net("vdd")))
     v = land("v", supply, top = "m2")
     feed = segment(
         "feed",
@@ -55,9 +55,9 @@ def layout():
     statement(line_at(midline(feed), x = 0))
     return interface(
         exports = [
-            expose(port("a"), inst.site(net("a"))),
-            expose(port("y"), inst.site(net("y"))),
+            expose(port("a"), inst.pin(net("a"))),
+            expose(port("y"), inst.pin(net("y"))),
             expose(port("vdd"), run(feed)),
-            expose(port("vss"), inst.site(net("vss"))),
+            expose(port("vss"), inst.pin(net("vss"))),
         ],
     )

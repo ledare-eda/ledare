@@ -97,7 +97,7 @@ message Simulation {
   // inside an instance, each written as a probe names one, `DUT/MNAP1.g`,
   // `DUT/X1.out` (proposals/done/names_and_terminals.md, "A voltage is read
   // where it is named"), each once and none of `probes` or `saves`, which hold
-  // nets: a type's probe that names a terminal or a pin, which its fixture's
+  // nets: a type's probe that names a terminal or a port, which its fixture's
   // view tells, or a look's `v` of one. A compile program resolves each by
   // the reading's walk (ledare/sim/compile/reading.rs), through an extracted
   // block's source schematic, fingers' places, pools and pins' points
@@ -395,6 +395,34 @@ message Condition {
   // stress; a device that it keeps draws, at each seed, the values that the
   // sample without a mask deals it.
   MismatchMask mismatch_mask = 13;
+  // What the simulation leaves out of an extracted block's wiring: unset,
+  // nothing, as every check has it, which changes no request.
+  WiringAblation wiring_ablation = 14;
+}
+
+// What a simulation leaves out of the wiring of one placed extracted block, to
+// learn what that part does. It is taken out before anything else edits the
+// testbench, a drive, a break or a meter, and the block's devices stay as they
+// are. Where the testbench places the block's module again, as a
+// `driver(dut())` does, that instance keeps its wiring. A net that no device is
+// on may lose its last card: a port stays one, and a net inside is gone.
+//
+// Nets are named as the flat schematic names them (`Annotated.schematic`), as
+// `BrokenNet.net` is: `outp`, `XX1.mid`. A list has each net once, and there is
+// each pair once, either way round.
+message WiringAblation {
+  // The block's instance in the testbench, `DUT`.
+  string instance = 1;
+  // The capacitors to take out: each that is between a net of a pair's `a` and
+  // a net of its `b`. A net in both is one whose capacitors to itself go too.
+  repeated Pair capacitance = 2;
+  // The nets to make one node each, with no resistance.
+  repeated string resistance = 3;
+
+  message Pair {
+    repeated string a = 1;
+    repeated string b = 2;
+  }
 }
 
 // Which devices of a Monte Carlo sample draw mismatch, by their paths in the
@@ -421,7 +449,7 @@ message MismatchMask {
 
 // A mask's paths: references from the testbench (circuit_references), each
 // part an instance's name and the leaf a device's or an instance's, `DUT/XC`,
-// `DUT/MFP`, `DUT/XC/MFP`; not a pin's form or a group's. At least one,
+// `DUT/MFP`, `DUT/XC/MFP`; not a connection's form or a group's. At least one,
 // strictly sorted, none under another.
 message PathList {
   repeated string paths = 1;

@@ -14,10 +14,10 @@ def layout():
     x1 = placed.cell(part("X1"))
     return interface(
         exports = [
-            expose(port("al"), x1.port("al").site()),
-            expose(port("yr"), sites = {"left": x1.port("yr").site("left"), "right": x1.port("yr").site("right")}),
-            expose(port("vdd"), x1.port("vdd").site()),
-            expose(port("vss"), x1.port("vss").site()),
+            expose(port("al"), x1.port("al").pin()),
+            expose(port("yr"), pins = {"left": x1.port("yr").pin("left"), "right": x1.port("yr").pin("right")}),
+            expose(port("vdd"), x1.port("vdd").pin()),
+            expose(port("vss"), x1.port("vss").pin()),
         ],
         requires_from_parent = [
             connect(port("yr"), all_of = ["left", "right"]),

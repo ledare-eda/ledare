@@ -21,7 +21,7 @@ def load():
     return layout(
         interface = interface(
             exports = [
-                expose(net("vss"), sites = {"left": vl, "right": vr}),
+                expose(net("vss"), pins = {"left": vl, "right": vr}),
                 expose(net("outn"), n),
                 expose(net("bias"), edge_part(b, "bottom")),
                 expose(net("outp"), p),
@@ -80,7 +80,7 @@ def pair():
     return layout(
         interface = interface(
             exports = [
-                expose(net("vss"), sites = {"left": vl, "right": vr}),
+                expose(net("vss"), pins = {"left": vl, "right": vr}),
                 expose(net("outn"), n),
                 expose(net("inp"), edge_part(i, "bottom")),
                 expose(net("clk"), edge_part(c, "bottom")),
@@ -131,7 +131,7 @@ def pair():
 layout(
     interface = interface(
         exports = [
-            expose(port("vss"), sites = {"left": vl, "right": vr}),
+            expose(port("vss"), pins = {"left": vl, "right": vr}),
             expose(port("outn"), n),
             expose(port("outp"), p),
             expose(port("bias"), contact_set(loads, net("bias"))),

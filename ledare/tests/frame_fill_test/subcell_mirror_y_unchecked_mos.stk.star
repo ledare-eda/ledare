@@ -6,11 +6,11 @@ side-by-side `M1 / M2` with no `|` and no mirror correspondence must receive no
 pair credit from `mirrored_fill` alone and be refused."""
 
 def _port_of(of, pins):
-    """Build a single- or multi-site port from `pins` with any required connection."""
+    """Build a single- or multi-pin port from `pins` with any required connection."""
     if len(pins) == 1:
         return expose(of, pins[0]), []
     keys = ["p%d" % i for i in range(len(pins))]
-    return expose(of, sites = {keys[i]: pins[i] for i in range(len(pins))}), [connect(of, all_of = keys)]
+    return expose(of, pins = {keys[i]: pins[i] for i in range(len(pins))}), [connect(of, all_of = keys)]
 
 def core():
     """Draws M1 / M2 side by side under a rail named as `axis`, with no mirror pairing.

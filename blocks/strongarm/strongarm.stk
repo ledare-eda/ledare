@@ -17,10 +17,7 @@ layout(
             expose(port("clk"), edge_part(clk, "top")),
             expose(
                 port("clkb"),
-                sites = {
-                    "left": edge_part(clkb_left, "top"),
-                    "right": edge_part(clkb_right, "top"),
-                },
+                pins = {"left": edge_part(clkb_left, "top"), "right": edge_part(clkb_right, "top")},
             ),
             expose(port("vdd"), vdd),
             expose(port("vss"), vss),

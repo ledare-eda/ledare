@@ -3,14 +3,14 @@
 
 // Interface-mode Canvas 2D renderer: cell outline, abutting edges (second
 // outline), named axis landmarks, `line_at` ticks, DrawingBindings
-// shared-source highlights, exact seam-free nonrectangular site unions with
+// shared-source highlights, exact seam-free nonrectangular pin unions with
 // cavity-excluding hit testing, required vs optional access, offered mating
 // (`reaches`) and outward-arrow `continuable` ends vs incidental edge metal,
 // a private subcell cut's attachments, per-side coverage badges, private
 // subcell cut indicator, and declaration-only failed-drawing state.
 //
 // The pointer hovers the scene's labels and its `line_at` ticks, and nothing
-// of what is drawn across it: a site's metal, its mating ends and seams, a
+// of what is drawn across it: a pin's metal, its mating ends and seams, a
 // landmark's line and an abutting edge are hit by a click alone (`clickOnly`),
 // which pins what they belong to. A label stands where it stands at rest
 // whatever is focused: the focus changes a label's colours and which is drawn
@@ -99,7 +99,7 @@ function fillSiteLoops(view, ctx, loops, layerStyle, alpha = 0.42) {
   return true;
 }
 
-// A site's extent in square nanometres, by which overlapping sites are told
+// A pin's extent in square nanometres, by which overlapping pins are told
 // apart under the pointer: its slabs' areas, or its bounds' where it has none.
 function siteArea(site, loops) {
   const rects = site.hitRects || [];
@@ -394,11 +394,11 @@ export function syncDeclarationBanner(view) {
   el.textContent = `[${statusLabel}] Declaration-only interface — no drawn geometry (${countSummary})${iface.reportSummary ? `: ${iface.reportSummary}` : ""}`;
 }
 
-// What a focus highlights of the Interface scene: the sites it draws, each
+// What a focus highlights of the Interface scene: the pins it draws, each
 // with whether the focus lights it, and whether the focus lights anything at
 // all. A focus with nothing to show there (a statement, a device, a placed
 // child's internals) leaves the scene undimmed. With `respectVisibility`
-// false, a site on a hidden layer counts as shown: the scene holds it, and
+// false, a pin on a hidden layer counts as shown: the scene holds it, and
 // showing its layer shows it.
 function interfaceFocusState(view, focus, respectVisibility) {
   const data = view.data;
@@ -496,7 +496,7 @@ function interfaceFocusState(view, focus, respectVisibility) {
   };
 }
 
-// Whether Interface mode has anything to show for `focus`: a site, a mating
+// Whether Interface mode has anything to show for `focus`: a pin, a mating
 // end, a landmark, an abutting edge, or a host focus's own markers.
 export function interfaceShowsFocus(view, focus) {
   if (!focus) return false;
@@ -645,14 +645,14 @@ export function drawInterface(view) {
     }
   }
 
-  // 3. Exact-region nonrectangular sites (background & highlighted passes).
+  // 3. Exact-region nonrectangular pins (background & highlighted passes).
   //    The attachment markers that the labels keep clear of are gathered for
-  //    each site and joined in the stack's order below: the focus changes the
-  //    order in which the sites are drawn, and must not change the labels'
+  //    each pin and joined in the stack's order below: the focus changes the
+  //    order in which the pins are drawn, and must not change the labels'
   //    places with it.
   const siteObstacles = new Map();
   const drawsAttachments = interfaceDrawsAttachments(iface);
-  // A seam's marker is wider where its site is focused. The labels keep clear
+  // A seam's marker is wider where its pin is focused. The labels keep clear
   // of the wider one, focused or not.
   const seamCap = 3.5 * r;
 
@@ -766,7 +766,7 @@ export function drawInterface(view) {
                 },
           );
           if (site.selectionKey && isSeam) {
-            // A seam is the attachment of both sites that mate at it: each
+            // A seam is the attachment of both pins that mate at it: each
             // has a target on it, and the one whose own metal the pointer is
             // over is the one hit.
             view.hitTargets.push({
@@ -808,8 +808,8 @@ export function drawInterface(view) {
 
     ctx.restore();
 
-    // Cavity-excluding exact site hit target (never inflates into notches/holes).
-    // Where sites overlap, the smallest is hit, then the one on the later
+    // Cavity-excluding exact pin hit target (never inflates into notches/holes).
+    // Where pins overlap, the smallest is hit, then the one on the later
     // layer: neither depends on which of them is drawn last.
     if (site.selectionKey) {
       view.hitTargets.push({
@@ -827,7 +827,7 @@ export function drawInterface(view) {
     }
   };
 
-  // The sites are drawn from the stack's bottom to its top, so that a higher
+  // The pins are drawn from the stack's bottom to its top, so that a higher
   // layer's metal lies over a lower's whatever the order of their ports.
   const stacked = inLayerStackOrder(data, siteRecords, (rec) => rec.site.layer);
   for (const rec of stacked) {
@@ -1130,9 +1130,9 @@ export function drawInterface(view) {
     }
   }
 
-  // 6. Deconflicted site labels anchored strictly inside metal (never in cavity).
+  // 6. Deconflicted pin labels anchored strictly inside metal (never in cavity).
   //    The labels are placed by what the scene holds alone: their texts, their
-  //    anchors, whether a site is violated, and the attachment markers. The
+  //    anchors, whether a pin is violated, and the attachment markers. The
   //    focus has no part in it, so a label that is hovered, and its
   //    neighbours, stay where they are. Each label is a hover target.
   const labelCandidates = [];
@@ -1163,7 +1163,7 @@ export function drawInterface(view) {
     r,
     attachmentObstacles,
   );
-  // A focused site whose label found no free place among the others is named
+  // A focused pin whose label found no free place among the others is named
   // at its anchor, over them: none of them moves for it.
   const placedSites = new Set(placedLabels.map((lbl) => lbl.site));
   for (const lbl of labelCandidates) {

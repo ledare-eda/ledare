@@ -1,21 +1,21 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Layer-wise parent via landings on child sites.
+//! Layer-wise parent via landings on child pins.
 //!
 //! Evaluated in two stratified passes so verified private-subcell surfaces can
-//! witness genuine cross-layer bridges (e.g., two child M1 sites joined
+//! witness genuine cross-layer bridges (e.g., two child M1 pins joined
 //! through independent M1->M2 vias and an M2 strap inside a private subcell)
 //! without ever letting an unverified via bootstrap its own support:
 //!
-//! - First pass: admit ordinary single-site landings, wire+site composite
+//! - First pass: admit ordinary single-pin landings, wire+pin composite
 //!   landings, pure parent-wire landings, and intermediate pass-through layers
-//!   of multi-layer stacks. Defer any other via layer overlapping child sites
-//!   without adding cut-to-site edges yet.
+//!   of multi-layer stacks. Defer any other via layer overlapping child pins
+//!   without adding cut-to-pin edges yet.
 //! - Second pass: compute baseline external components while excluding every
 //!   pad and cut of all still-deferred via stacks, admit each `PrivateSite` on
 //!   `(net, layer)` wholly backed by non-excluded parent wire/terminal pieces
-//!   and child sites in one baseline component, and evaluate deferred vias
+//!   and child pins in one baseline component, and evaluate deferred vias
 //!   against those verified surfaces (repeating only while strictly more
 //!   nested private landings qualify).
 
@@ -80,21 +80,21 @@ impl ViaGroup {
     }
 }
 
-/// Connected same-layer surface formed by genuine wire-to-site joins or a
-/// verified composite private-subcell site.
+/// Connected same-layer surface formed by genuine wire-to-pin joins or a
+/// verified composite private-subcell pin.
 pub(super) struct CompositeLandingSurface {
     pub(super) region: Region,
     pub(super) site_indices: HashSet<usize>,
 }
 
-/// The metal on one layer that a via may land on besides a single site, as the
+/// The metal on one layer that a via may land on besides a single pin, as the
 /// first pass knows it.
 pub(super) struct LayerSurfaces {
     /// Union of the parent's wires and terminals.
     pub(super) wires: Region,
-    /// Connected same-layer wire+site surfaces formed by genuine same-layer
-    /// wire-to-site joins (strictly excluding via pads, forwarded copies,
-    /// finishing shapes, and unbridged same-instance site pairs). Verified
+    /// Connected same-layer wire+pin surfaces formed by genuine same-layer
+    /// wire-to-pin joins (strictly excluding via pads, forwarded copies,
+    /// finishing shapes, and unbridged same-instance pin pairs). Verified
     /// composite private-subcell surfaces are evaluated in the second pass from
     /// baseline external connectivity (including cross-layer verified bridges)
     /// while excluding all deferred vias so no unverified via can bootstrap its
@@ -108,14 +108,14 @@ pub(super) struct ViaLandings {
     pub(super) attachments: Vec<AttachmentEvent>,
     /// Failed via stacks' nodes, so their cuts and pads stay excluded from the
     /// verified connectivity graph used by policy coverage, `can_leave_open`,
-    /// internal-net checks, private-site support, and witness path
+    /// internal-net checks, private-pin support, and witness path
     /// reconstruction.
     pub(super) rejected_nodes: Vec<bool>,
     pub(super) violations: Vec<InterfaceCheckEntry>,
 }
 
-/// Lands the parent's vias on the child sites of `net`, connecting in `adj` the
-/// cuts to the sites that they attach to.
+/// Lands the parent's vias on the child pins of `net`, connecting in `adj` the
+/// cuts to the pins that they attach to.
 pub(super) fn land_vias(
     net: &str,
     context: &WiringContext<'_>,
@@ -248,13 +248,13 @@ impl<'a> ViaLayer<'a> {
         self.cuts_enclosed_in(&pad_union, rules)
     }
 
-    /// Returns the child site indices belonging to composite surfaces on the
+    /// Returns the child pin indices belonging to composite surfaces on the
     /// layer whose verified single-component region wholly contains all pads
     /// and encloses all cuts of the via on the layer, or `None` if no composite
     /// surface qualifies.
     ///
-    /// Only child sites in the returned set may receive cut attachment edges
-    /// for this via, so incidental overlap with unselected child sites from
+    /// Only child pins in the returned set may receive cut attachment edges
+    /// for this via, so incidental overlap with unselected child pins from
     /// another component neither rejects a valid landing nor falsely bridges
     /// that component.
     fn qualifying_composite_site_indices(
@@ -274,7 +274,7 @@ impl<'a> ViaLayer<'a> {
     }
 }
 
-/// A via layer over child sites that the first pass found no landing for.
+/// A via layer over child pins that the first pass found no landing for.
 struct DeferredVia<'a> {
     via: ViaLayer<'a>,
     overlapped_site_indices: Vec<usize>,
@@ -302,7 +302,7 @@ struct Landing<'a, 'g> {
 
 impl<'a> Landing<'a, '_> {
     /// The first pass on one via layer. Returns the via if it overlaps child
-    /// sites and has to wait for the second pass.
+    /// pins and has to wait for the second pass.
     fn land_directly(
         &mut self,
         via: ViaLayer<'a>,
@@ -391,7 +391,7 @@ impl<'a> Landing<'a, '_> {
         deferred_vias
     }
 
-    /// The private sites on the deferred vias' layers that one component of
+    /// The private pins on the deferred vias' layers that one component of
     /// the baseline connectivity wholly backs.
     fn verified_private_surfaces(
         &self,
@@ -458,11 +458,11 @@ impl<'a> Landing<'a, '_> {
         surfaces
     }
 
-    /// Attaches a qualified composite via landing (wire+site or verified
-    /// private site) to the overlapped child sites that `allowed_sites` holds,
-    /// connecting each site only to the cuts whose own rectangle physically
+    /// Attaches a qualified composite via landing (wire+pin or verified
+    /// private pin) to the overlapped child pins that `allowed_sites` holds,
+    /// connecting each pin only to the cuts whose own rectangle physically
     /// overlaps `site.region` and emitting a cut [`AttachmentEvent`] only for
-    /// sites overlapped by at least one cut.
+    /// pins overlapped by at least one cut.
     fn attach_composite(
         &mut self,
         via: &ViaLayer<'a>,
@@ -515,7 +515,7 @@ impl<'a> Landing<'a, '_> {
         let detail = if via.cuts.is_empty() {
             format!(
                 "parent via pad `{key_scope}` on `{}` (net `{net}`) overlaps \
-                 child site(s) [{}] without an actual cut; a via pad cannot attach \
+                 child pin(s) [{}] without an actual cut; a via pad cannot attach \
                  as a same-layer wire",
                 via.layer,
                 site_names.join(", ")
@@ -523,15 +523,15 @@ impl<'a> Landing<'a, '_> {
         } else if overlapped_sites.len() > 1 {
             format!(
                 "parent via `{key_scope}` on `{}` (net `{net}`) straddles \
-                 multiple child sites [{}] instead of landing wholly inside one site",
+                 multiple child pins [{}] instead of landing wholly inside one pin",
                 via.layer,
                 site_names.join(", ")
             )
         } else {
             format!(
                 "parent via `{key_scope}` on `{}` (net `{net}`) overlaps child \
-                 site `{}` but its required pads or cut enclosures do not lie wholly \
-                 within that site's exact region",
+                 pin `{}` but its required pads or cut enclosures do not lie wholly \
+                 within that pin's exact region",
                 via.layer, site_names[0]
             )
         };

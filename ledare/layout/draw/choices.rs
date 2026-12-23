@@ -305,7 +305,7 @@ pub(crate) fn join(text: &[u8], origin: Option<&Origin>, cuts: &str) -> Result<S
 }
 
 /// Like [`join`], and when `only_items` gives pre-formatted selector items
-/// (`port("X1.y")`, `site(port("X1.y"), key = "top")` or `term("R1.a")`) on a `contacts(...)`
+/// (`port("X1.y")`, `pin(port("X1.y"), key = "top")` or `term("R1.a")`) on a `contacts(...)`
 /// call whose vias
 /// split across multiple cut choices, narrows the suggestion with
 /// `only = [...]` (stripping any existing `only`/`without`/`key` and omitting
@@ -450,8 +450,8 @@ pub fn reported(
     };
     // Spans whose vias split across more than one cut choice (`room.way`), and
     // per-(span, pin, site_key) ways so multi-shape ports, capacitor units, or
-    // checked child sites whose contacts split across ways are narrowed with
-    // the least specific exact filter without reintroducing excluded sites.
+    // checked child pins whose contacts split across ways are narrowed with
+    // the least specific exact filter without reintroducing excluded pins.
     type SpanSiteKey<'a> = ((u32, u32), &'a str, &'a str);
     let mut span_ways: HashMap<(u32, u32), BTreeSet<i32>> = HashMap::new();
     let mut span_site_ways: HashMap<SpanSiteKey<'_>, BTreeSet<i32>> = HashMap::new();
@@ -475,7 +475,7 @@ pub fn reported(
         // Python's arguments are evaluated.
         let choice = place(&room.choice)?;
         let cuts = format!("cuts = \"{}\"", cuts_of(room.way.to_i32()));
-        // Per split span: maps pin -> (pin_default_sites, non_optional site keys, optional site keys).
+        // Per split span: maps pin -> (pin_default_sites, non_optional pin keys, optional pin keys).
         type PinSites<'a> =
             std::collections::BTreeMap<&'a str, (u32, BTreeSet<&'a str>, BTreeSet<&'a str>)>;
         let mut room_sites: HashMap<(u32, u32), Option<PinSites<'_>>> = HashMap::new();
@@ -515,7 +515,7 @@ pub fn reported(
             };
             let mut items: Vec<String> = Vec::new();
             for (pin, (default_count, non_opt, opt)) in by_pin {
-                // A child has a default site or a named one, as every layout
+                // A child has a default pin or a named one, as every layout
                 // that a build places has a checked interface, and a passive
                 // device has neither.
                 let block = default_count > 0
@@ -524,7 +524,7 @@ pub fn reported(
                 let pin = Reference::connection(block).written(pin);
                 let can_collapse_bare = !non_opt.is_empty()
                     && if default_count == 0 {
-                        // Legacy/device pin or single unnamed site.
+                        // Legacy/device pin or single unnamed pin.
                         non_opt.iter().all(|k| k.is_empty())
                     } else {
                         non_opt.len() == default_count as usize
@@ -536,7 +536,7 @@ pub fn reported(
                         if key.is_empty() {
                             items.push(pin.clone());
                         } else {
-                            items.push(format!("site({pin}, key = {key:?})"));
+                            items.push(format!("pin({pin}, key = {key:?})"));
                         }
                     }
                 }
@@ -544,7 +544,7 @@ pub fn reported(
                     if key.is_empty() {
                         items.push(pin.clone());
                     } else {
-                        items.push(format!("site({pin}, key = {key:?})"));
+                        items.push(format!("pin({pin}, key = {key:?})"));
                     }
                 }
             }

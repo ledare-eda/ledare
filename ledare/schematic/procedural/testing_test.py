@@ -225,9 +225,9 @@ class TestingHelperTest(unittest.TestCase):
         line = 'instance("XL", child("left"), a = net("a"), b = net("bb"), vss = net("vss"))'
         self.assertEqual(
             str(raised.exception),
-            "x/mistyped.schi.star:3:1: the net `bb` is on one pin, `b` of `XL`, and a "
-            "net that is no port is on two pins at least; the nearest of the "
-            "module's nets is `b`. A pin left open is `no_connect()`.\n"
+            "x/mistyped.schi.star:3:1: the net `bb` joins one connection, `b` of `XL`, and a "
+            "net that is no port joins two connections at least; the nearest of the "
+            "module's nets is `b`. A connection left open is `no_connect()`.\n"
             f"{line}\n{'^' * len(line)}",
         )
 

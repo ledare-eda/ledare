@@ -823,9 +823,8 @@ impl<'t> Reader<'t> {
         let (kind, argument) = match shape(expr) {
             Shape::Reference(kind, argument) => (kind, argument),
             Shape::Malformed(kind) => return self.fail(expr.range(), malformed(kind)),
-            Shape::Pin(argument) => {
-                let (name, _) = self.string(argument, "`pin`'s name")?;
-                return self.fail(expr.range(), wanted.refusal(Given::Pin(&name)));
+            Shape::Pin(name) => {
+                return self.fail(expr.range(), wanted.refusal(Given::Pin(name)));
             }
             Shape::Str => {
                 let (name, range) = self.string(expr, what)?;
@@ -1407,11 +1406,11 @@ impl<'t> Reader<'t> {
                 .map(|pt| label::At::Point(Box::new(pt))),
             Py::List(_) => self.fail(
                 at_expr.range(),
-                "label's at is a pin, port(\"DUT.vdd\"), or a tuple (x, y), not a list [x, y]",
+                "label's at is a terminal or a port, port(\"DUT.vdd\"), or a tuple (x, y), not a list [x, y]",
             ),
             other => self.fail(
                 other.range(),
-                "label's at is a pin, port(\"DUT.vdd\"), or (x, y)",
+                "label's at is a terminal or a port, port(\"DUT.vdd\"), or (x, y)",
             ),
         };
         let side = match bound.keyword("side") {

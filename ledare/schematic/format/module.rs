@@ -12,8 +12,8 @@ use formulas::Diagnostic;
 use crate::document::*;
 use crate::variant::Present;
 
-/// Each part's pins, each with its net, in the order of its kind's pins or
-/// its child's ports, in the order of the parts that exist.
+/// Each part's connections, each with its net, in the order of its kind's
+/// connections or its child's ports, in the order of the parts that exist.
 pub(crate) type Pins = Vec<Vec<(String, String)>>;
 
 /// `when` as written, `dummies and not wide`.
@@ -120,7 +120,7 @@ pub(crate) fn check_intents(
         .iter()
         .map(|part| part.name.value.as_str())
         .collect();
-    // Each part's pin with its net, the parts in `pins`' order.
+    // Each part's connection with its net, the parts in `pins`' order.
     let module_pins: Vec<(&str, &str, &str)> = present
         .parts
         .iter()
@@ -155,7 +155,7 @@ pub(crate) fn check_intents(
             if connected.contains(name) {
                 continue;
             }
-            // A net is asked for by its one name: another pin on it is
+            // A net is asked for by its one name: another connection on it is
             // refused with the name to write.
             let message = match schematic_words::pin_on_net(name, module_pins.iter().copied()) {
                 Some(net) => format!(

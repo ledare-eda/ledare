@@ -81,7 +81,7 @@ impl Records {
 }
 
 /// A contact `name` of `kind` on a row's own metal: of no device or cell,
-/// and so of no site of a checked child's interface.
+/// and so of no pin of a checked child's interface.
 fn plain_contact(name: String, shape: Shape, region: Rect, kind: &'static str) -> Contact {
     Contact {
         name,

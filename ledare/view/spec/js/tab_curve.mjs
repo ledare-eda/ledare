@@ -1222,7 +1222,7 @@ function curvesTab(row, pick) {
           "select",
           { "data-vec": "1" },
           group("Named by the measurement", own),
-          group("Read at a terminal or a pin", readings),
+          group("Read at a terminal or a port", readings),
           group("Also saved", vectors),
         ),
       ),

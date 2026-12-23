@@ -6,12 +6,12 @@ layout(
         exports = [
             expose(
                 port("vss"),
-                sites = {"c": c, "a": between_joins(s1, a, c), "b": between_joins(s2, a, a)},
+                pins = {"c": c, "a": between_joins(s1, a, c), "b": between_joins(s2, a, a)},
             ),
             expose(port("outp"), s3),
         ],
         requires_from_parent = [
-            connect(port("vss"), all_sites = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [

@@ -1,14 +1,14 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Checked leaf inverter publishing an L-shaped m3 `y` site with a 320 nm arm
-and an unexported same-net m3 extension beyond the site boundary.
+"""Checked leaf inverter publishing an L-shaped m3 `y` pin with a 320 nm arm
+and an unexported same-net m3 extension beyond the pin boundary.
 
 Exercises two access-landing invariants end-to-end:
 - Downward `access()` onto the 320 nm horizontal arm requires retaining and
   choosing the rotated m3 pad (380x280 nm on gf180mcuD, 380x320 nm on sky130A).
 - Cut filling under a wide 400 nm m4 collector must clip every added `via3`
-  cut strictly to the exported L-shaped site and never onto the unexported m3
+  cut strictly to the exported L-shaped pin and never onto the unexported m3
   extension beyond `yn_via`.
 """
 
@@ -16,7 +16,7 @@ PIN_WIDTH = {"gf180mcuD": 400, "sky130A": 400}[pdk()]
 ARM_HEIGHT = 320
 
 def layout():
-    """Draw the leaf inverter with an L-shaped `y` site and unexported backing tail.
+    """Draw the leaf inverter with an L-shaped `y` pin and unexported backing tail.
 
     Returns:
       The authored physical interface with inverted-U `a` and L-shaped `y`.
@@ -64,7 +64,7 @@ def layout():
     a_bar = segment("a_bar", a_tl, a_tr, layer = "m3", direction = "right", min_width = PIN_WIDTH)
     a_leg_r = segment("a_leg_r", a_tr, a_via_r, layer = "m3", direction = "down", min_width = PIN_WIDTH)
 
-    # Output net `y`: L-shaped exported site (`y_vert` 400 nm wide + `y_arm`
+    # Output net `y`: L-shaped exported pin (`y_vert` 400 nm wide + `y_arm`
     # 320 nm tall spanning across the transistor rows to `y_split`), plus an
     # unexported same-net backing stub `y_stub` extending past `a_leg_r` to
     # `yn_via`.

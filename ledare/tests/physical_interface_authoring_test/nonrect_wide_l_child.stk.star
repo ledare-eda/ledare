@@ -59,7 +59,7 @@ def layout():
     a_bar = segment("a_bar", a_tl, a_tr, layer = "m3", direction = "right", min_width = PIN_WIDTH)
     a_leg_r = segment("a_leg_r", a_tr, a_via_r, layer = "m3", direction = "down", min_width = PIN_WIDTH)
 
-    # Output drain net `y`: 700 nm L-shaped m3 site accommodating orthogonal
+    # Output drain net `y`: 700 nm L-shaped m3 pin accommodating orthogonal
     # `two_x` and `two_y` vias sharing one corner terminal while rejecting their
     # combined bounding box.
     [yp_c] = contacts(pmos_row, net("y"))

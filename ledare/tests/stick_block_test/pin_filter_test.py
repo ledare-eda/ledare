@@ -133,7 +133,7 @@ layout(
         exports = [
             expose(
                 port("s"),
-                sites = {
+                pins = {
                     "left": edge_part(w_s, "left"),
                     "mid": between_joins(
                         w_s,
@@ -238,7 +238,7 @@ layout(
         exports = [
             expose(
                 port("s"),
-                sites = {
+                pins = {
                     "left": edge_part(w_s, "left"),
                     "mid": between_joins(
                         w_s,
@@ -311,8 +311,8 @@ layout(
 layout(
     interface = interface(
         exports = [
-            expose(port("s"), sites = {"col": s_col, "left": edge_part(w_s, "left")}),
-            expose(port("d"), sites = {"col": d_col, "top": w_ud}),
+            expose(port("s"), pins = {"col": s_col, "left": edge_part(w_s, "left")}),
+            expose(port("d"), pins = {"col": d_col, "top": w_ud}),
             expose(port("g"), g_col),
         ],
         requires_from_parent = [

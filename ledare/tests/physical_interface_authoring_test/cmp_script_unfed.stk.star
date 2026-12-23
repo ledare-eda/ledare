@@ -1,14 +1,14 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Deliberately unfed procedural parent connecting only one required `vdd` site
+"""Deliberately unfed procedural parent connecting only one required `vdd` pin
 per child while flat connectivity holds through `buf_script`'s internal M4 bus."""
 
 def layout():
     """Draw the unfed parent layout and return its checked physical interface.
 
     Returns:
-      The authored physical interface whose `vdd` leaves child sites unfed.
+      The authored physical interface whose `vdd` leaves child pins unfed.
     """
     left_buf = cell("left_buf", part("XL"))
     right_buf = cell("right_buf", part("XR"))
@@ -30,8 +30,8 @@ def layout():
     vdd_mid = segment("s_vdd_m", a_vdd_l.landing, a_vdd_r.landing, layer = "m4", direction = "right")
     vdd_right = segment("s_vdd_r", a_vdd_r.landing, boundary("b_vdd_r", layer = "m4", side = "right"), layer = "m4", direction = "right")
 
-    [vss_l_c] = contacts(left_buf, net("vss"), only = [site(port("XL.vss"), key = "left")])
-    [vss_r_c] = contacts(right_buf, net("vss"), only = [site(port("XR.vss"), key = "right")])
+    [vss_l_c] = contacts(left_buf, net("vss"), only = [pin(port("XL.vss"), key = "left")])
+    [vss_r_c] = contacts(right_buf, net("vss"), only = [pin(port("XR.vss"), key = "right")])
     a_vss_l = access("a_vss_l", vss_l_c, layer = "m4", side = "down")
     a_vss_r = access("a_vss_r", vss_r_c, layer = "m4", side = "down")
     segment("s_vss_l", boundary("b_vss_l", layer = "m4", side = "left"), a_vss_l.landing, layer = "m4", direction = "right")
@@ -42,10 +42,10 @@ def layout():
 
     return interface(
         exports = [
-            expose(port("al"), xl.port("a").site()),
-            expose(port("ar"), xr.port("a").site()),
-            expose(port("yl"), xl.port("y").site()),
-            expose(port("yr"), xr.port("y").site()),
+            expose(port("al"), xl.port("a").pin()),
+            expose(port("ar"), xr.port("a").pin()),
+            expose(port("yl"), xl.port("y").pin()),
+            expose(port("yr"), xr.port("y").pin()),
             expose(port("vdd"), union(vdd_left, vdd_mid, vdd_right)),
             expose(port("vss"), run(vss_mid)),
         ],

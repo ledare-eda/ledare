@@ -6,11 +6,11 @@ layout(
         exports = [
             expose(
                 port("vss"),
-                sites = {"left_col": left_col, "right_col": right_col, "a": a, "b": b},
+                pins = {"left_col": left_col, "right_col": right_col, "a": a, "b": b},
             ),
         ],
         requires_from_parent = [
-            connect(port("vss"), all_sites = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [

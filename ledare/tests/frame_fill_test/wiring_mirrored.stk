@@ -19,7 +19,7 @@ layout(
             expose(port("outp"), edge_part(outp_pin, "bottom")),
             expose(
                 port("bias"),
-                sites = {
+                pins = {
                     "left": edge_part(bias_left, "bottom"),
                     "right": edge_part(bias_right, "bottom"),
                 },

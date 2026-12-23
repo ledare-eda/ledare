@@ -563,7 +563,7 @@ impl<'a> Expander<'a> {
     /// terminals do; one that holds none, as a transistor's contact window or
     /// sky130A's MIM capacitor's bottom terminal, is refused, and so is a
     /// cell's pin, which draws nothing of the block's own and should be
-    /// exported via `site(...)` / `forward(...)` in `interface(...)`. A layer
+    /// exported via `pin(...)` / `forward(...)` in `interface(...)`. A layer
     /// written otherwise than the terminal's is refused.
     fn lone_pin(&mut self, strap: &Strap) -> Option<Option<String>> {
         let [join] = strap.joins.iter().flat_map(Item::joins).collect::<Vec<_>>()[..] else {
@@ -600,7 +600,7 @@ impl<'a> Expander<'a> {
         let refusal = match &self.variant.thing(of.band).def {
             Def::Cells(_) => Some(format!(
                 "{} are a child's pin, which a strap on it alone draws nothing of the block's own \
-                 around: export it directly with `forward(...)` or `site(...)` in `interface(...)`",
+                 around: export it directly with `forward(...)` or `pin(...)` in `interface(...)`",
                 t.set,
             )),
             // Its metal holds a parent's via from the metal above only where

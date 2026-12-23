@@ -239,8 +239,8 @@ fn the_nets_and_validation_at_no_place() {
     assert_eq!(
         script(&declarations(stated, vec![])),
         format!(
-            "{PATH}: pin b of R3 is connected to nothing else: its net, lone, is no port of \
-             finished and on no other pin; a pin left open on purpose is on no_connect()\n"
+            "{PATH}: connection b of R3 is connected to nothing else: its net, lone, is no port of \
+             finished and on no other connection; a connection left open on purpose is on no_connect()\n"
         )
     );
     let words = script(&declarations(parts(), vec![sensitive("vss")]));

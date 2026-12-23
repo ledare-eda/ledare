@@ -845,7 +845,7 @@ list, each resolved as a probe is, their vectors sorted, each once and only
 where no vector before them saves the node, so that a deck of none is the deck
 that it was and their order, which is the order of a look's columns, changes no
 request; the probes keep their order, which is their type's. The nodes that a
-simulation's readings of a voltage at a terminal or a pin read
+simulation's readings of a voltage at a terminal or a port read
 (`Simulation.readings`; proposals/done/names_and_terminals.md, step 5) are saved
 among a look's saves, each once, so that a deck of no readings is the deck that
 it was, and a reading of a testbench's net or its ground saves nothing more. The
@@ -1335,6 +1335,29 @@ default, in more text); the ordinary models for `none` (their small differences
 from the mismatch models would enter a budget's residual, which the matched
 baseline is subtracted from); a left-out passive's `par` dropped (its card would
 differ from the unmasked one's beyond its draw).
+
+**A wiring ablation edits the fixture before all else, and gives its instance a
+copy of the extracted module** (`Condition.wiring_ablation`, whose contract
+every compile program holds:
+[netlists_and_simulation.md](../../../../docs/internal/decisions/netlists_and_simulation.md#the-simulator),
+"A simulation's condition can leave out part of one extracted block's wiring,
+..."). `ablated` (ablation.rs) makes the fixture that both entries,
+`compile_simulation` and the batch's `compile_stage`, then lower as they lower
+any, so the request and the bindings are those of a circuit whose cards never
+had that wiring (batch_tests.rs), and one without an ablation is what it was.
+The copy is named by its content and carries the module's places, units, stress
+scale, schematic, pools and pins, as a break's and a meter's copies do
+(adapt.rs, `copied_with` and `edited`), its placed blocks' pins read at the
+nodes that it has. A net is made one node by the reducer that `pex` uses
+(`rc_reduction::reduce`), told to keep apart every node of every other net, at
+any resistance; it adds up the capacitors that this makes parallel. The wiring's
+effect on real blocks, held to cards edited by the nodes' names, is
+`//framework_tests/private:wiring_ablation_test`'s. *Rejected:* an edit of the
+deck's text (its saves and its bindings were made for the nodes of the circuit
+as extracted); an edit after the meters' or the break's (each has by then moved
+a terminal of a wire that goes); the reducer's `Source::capacitance`, which
+joins every net but those told (it gives the whole extraction back where a net
+would lose its last card); a join of its own (a second one to keep right).
 
 **Every deck selects the KLU solver, and each analysis its tolerance, which an
 `Op`'s and a `Dc`'s under a gradient tighten further.** ngspice is built with

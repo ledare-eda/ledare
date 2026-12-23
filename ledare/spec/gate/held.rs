@@ -880,7 +880,7 @@ fn checked_bindings(at: &str, bindings: &Bindings, names: &SessionNames) -> Resu
 /// (`sim_names::probed`), `v(x<instance>.….<node>)`, or, where a look's
 /// meter carries the node up as a port of each subcircuit on its way, the
 /// node that the deck's own instances join it to (`Deck::node_vector`); of
-/// each node of a reading of a voltage at a terminal or a pin, by the
+/// each node of a reading of a voltage at a terminal or a port, by the
 /// reading's walk, alike, and named by the table of every analysis's plot
 /// that holds voltages; of a net inside instances `[I…, N]`, `v(x<I>.….N)`;
 /// of a part, the card of its names before layout, and after layout the
@@ -1000,7 +1000,7 @@ fn meant_bindings(
     // testbench's ground bound to none.
     if simulation.readings.len() != bindings.readings.len() {
         return Err(format!(
-            "{at}: it reads {} voltages at terminals or pins, bound as {}",
+            "{at}: it reads {} voltages at terminals or ports, bound as {}",
             simulation.readings.len(),
             bindings.readings.len()
         ));

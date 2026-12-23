@@ -6,14 +6,14 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("a"), site(port("X1.a"))),
-            expose(port("y"), site(port("X2.y"))),
-            expose(port("vdd"), union(site(port("X1.vdd")), col_vdd, site(port("X2.vdd")))),
-            expose(port("vss"), union(site(port("X1.vss")), col_vss, site(port("X2.vss")))),
+            expose(port("a"), pin(port("X1.a"))),
+            expose(port("y"), pin(port("X2.y"))),
+            expose(port("vdd"), union(pin(port("X1.vdd")), col_vdd, pin(port("X2.vdd")))),
+            expose(port("vss"), union(pin(port("X1.vss")), col_vss, pin(port("X2.vss")))),
         ],
         guarantees = [
             continuable(port("vdd")),
-            continuable(port("vss"), along = site(port("X1.vss"))),
+            continuable(port("vss"), along = pin(port("X1.vss"))),
             continuable(port("a")),
             continuable(port("y"), to = "left"),
         ],

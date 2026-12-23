@@ -189,8 +189,8 @@ fn a_wire_pin_must_exist_on_its_element() {
             "wire(net(\"in\"), [term(\"VIN.x\"), port(\"DUT.a\")]),",
         ),
         [
-            "inverter.bench:11:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
-            "inverter.bench:20:9: wire for net `in` names `VIN.x`, but `VIN` has no pin `x` (its pins are `p`, `n`)",
+            "inverter.bench:11:9: connection `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
+            "inverter.bench:20:9: wire for net `in` names `VIN.x`, but `VIN` has no connection `x` (its connections are `p`, `n`)",
         ]
     );
 }

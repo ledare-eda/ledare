@@ -19,8 +19,8 @@ fn single_use_declaration_tracking_and_statement_rules() {
     // 1. Unused `expose(...)` diagnosed at construction line.
     let unused_port = program(&format!(
         "{dac_rows}\
-         dangling = expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\"))\n\
-         return interface(exports = [expose(port(\"vdd\"), xc.port(\"vdd\").site(\"right\")), expose(port(\"vss\"), rvss)])\n"
+         dangling = expose(port(\"vdd\"), xc.port(\"vdd\").pin(\"left\"))\n\
+         return interface(exports = [expose(port(\"vdd\"), xc.port(\"vdd\").pin(\"right\")), expose(port(\"vss\"), rvss)])\n"
     ));
     let err = err_text(&unused_port, &checked_dac_inputs(&unused_port, false));
     assert!(err.contains("unused `expose` declaration"), "{err}");
@@ -28,7 +28,7 @@ fn single_use_declaration_tracking_and_statement_rules() {
     // 2. Duplicate consumption of `expose(...)` diagnosed at both consumer spans.
     let dup_port = program(&format!(
         "{dac_rows}\
-         p1 = expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\"))\n\
+         p1 = expose(port(\"vdd\"), xc.port(\"vdd\").pin(\"left\"))\n\
          return interface(exports = [p1, p1])\n"
     ));
     let err = err_text(&dup_port, &checked_dac_inputs(&dup_port, false));
@@ -53,10 +53,10 @@ fn single_use_declaration_tracking_and_statement_rules() {
          \x20\x20\x20\x20statement(line_at(m, y = 0))\n\
          \x20\x20\x20\x20return interface(\n\
          \x20\x20\x20\x20\x20\x20\x20\x20exports = [\n\
-         \x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20make_port(\"vdd\", xc.port(\"vdd\").site(\"left\")),\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20make_port(\"vdd\", xc.port(\"vdd\").pin(\"left\")),\n\
          \x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20make_port(\"vss\", rvss),\n\
          \x20\x20\x20\x20\x20\x20\x20\x20],\n\
-         \x20\x20\x20\x20\x20\x20\x20\x20landmarks = {\"vss_y\": m, \"mid_y\": midline(xc.port(\"vdd\").site(\"left\"), rvss)},\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20landmarks = {\"vss_y\": m, \"mid_y\": midline(xc.port(\"vdd\").pin(\"left\"), rvss)},\n\
          \x20\x20\x20\x20\x20\x20\x20\x20guarantees = [abut(\"left\", \"right\"), line_at(landmark(\"vss_y\"), y = 0)],\n\
          \x20\x20\x20\x20)\n";
     let out = run(&checked_dac_inputs(helper_ok, false))
@@ -71,7 +71,7 @@ fn single_use_declaration_tracking_and_statement_rules() {
     assert_eq!(authored.abut_edges, vec!["left", "right"]);
     assert_eq!(authored.line_positions.len(), 2);
 
-    // 4. `statement(abut(...))` rejected at call site (`statement` accepts ONLY `line_at`).
+    // 4. `statement(abut(...))` rejected at call pin (`statement` accepts ONLY `line_at`).
     let bad_stmt = program(&format!(
         "{dac_rows}\
          statement(abut(\"left\"))\n\
@@ -87,7 +87,7 @@ fn single_use_declaration_tracking_and_statement_rules() {
     let retired_export = program(&format!(
         "{dac_rows}\
          export(\"vss\", route_point(\"t\", source = \"vss.rail\"))\n\
-         return interface(exports = [expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\")), expose(port(\"vss\"), rvss)])\n"
+         return interface(exports = [expose(port(\"vdd\"), xc.port(\"vdd\").pin(\"left\")), expose(port(\"vss\"), rvss)])\n"
     ));
     let err = err_text(&retired_export, &checked_dac_inputs(&retired_export, false));
     assert!(err.contains("export"), "{err}");

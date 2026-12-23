@@ -44,7 +44,7 @@ _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class SchematicError(ValueError):
-    """A schematic is malformed: unknown parts, unconnected pins, ..."""
+    """A schematic is malformed: unknown parts, a terminal left unconnected, ..."""
 
 
 @dataclass(frozen=True)
@@ -52,9 +52,9 @@ class PortSpec:
     """A port: its name, direction and role. A clock port may state its
     `complement`, the clock port that is high while it is low, which states
     it back, as a dummy switch's gate is on its switch's clock's
-    (`clock`). A port that no pin of its module is on states it with
+    (`clock`). A port that joins no connection of its module states it with
     `no_connect`, as a capacitor array's `vss`, the substrate under it,
-    which no capacitor has a pin on: `ground("vss", no_connect=True)`.
+    which no capacitor joins: `ground("vss", no_connect=True)`.
     The circuit holds no mark of it. `group` names the ordered port group
     the port belongs to (empty when ungrouped), set by `port_group(...)`."""
 
@@ -201,16 +201,16 @@ def _flatten_ports(entries: Sequence[PortSpec | PortGroup]) -> tuple[PortSpec, .
 
 @dataclass(frozen=True)
 class NoConnect:
-    """A pin left open on purpose, in the place of its net (`no_connect`)."""
+    """A connection left open on purpose, in the place of its net (`no_connect`)."""
 
     name: str = ""
 
 
 def no_connect(name: str = "") -> NoConnect:
-    """States, in a pin's place, that the pin is left open on purpose:
-    `netlist.add("XC", comparator, outn=no_connect(), ...)`. The pin is on
-    a net of its own, which no other pin is on, named by the pin as a
-    drawing names a net without a label (`XC.outn`), or `name`. The
+    """States, in a net's place, that the connection is left open on purpose:
+    `netlist.add("XC", comparator, outn=no_connect(), ...)`. The connection
+    is on a net of its own, which no other is on, named by it as a drawing
+    names a net without a label (`XC.outn`), or `name`. The
     circuit holds no mark of it, only the net; a gate so left still fails
     validation's floating gates."""
     return NoConnect(name)
@@ -252,8 +252,8 @@ class Block(Part):
     _no_connect_ports: frozenset[str] = field(
         default_factory=frozenset, compare=False, repr=False
     )
-    # Instance pins explicitly left open via `no_connect(...)`, mapping
-    # instance name -> sorted `(pin, net)` pairs.
+    # Instances' ports explicitly left open via `no_connect(...)`, mapping
+    # instance name -> sorted `(port, net)` pairs.
     _open_pins: Mapping[str, tuple[tuple[str, str], ...]] = field(
         default_factory=dict, compare=False, repr=False
     )
@@ -431,8 +431,8 @@ class Block(Part):
 
     @property
     def open_pins(self) -> Mapping[str, tuple[tuple[str, str], ...]]:
-        """Instance pins explicitly left open via `no_connect(...)`, mapping
-        instance name to sorted `(pin, net)` pairs."""
+        """Instances' ports explicitly left open via `no_connect(...)`, mapping
+        instance name to sorted `(port, net)` pairs."""
         return MappingProxyType(dict(self._open_pins))
 
     @staticmethod
@@ -468,7 +468,7 @@ class Block(Part):
         return next(m for m in self.package.modules if m.name == self.package.top)
 
     @property
-    def pins(self) -> tuple[str, ...]:
+    def connections(self) -> tuple[str, ...]:
         return tuple(port.name for port in self.module.ports)
 
     @property
@@ -498,16 +498,16 @@ class Netlist:
     _intent_sources: list[EffectiveIntent] = field(default_factory=list)
     _names: set[str] = field(default_factory=set)
     _blocks: dict[str, Block] = field(default_factory=dict)
-    # The pins on each net, as (part, pin), in the order placed.
+    # The connections on each net, as (part, connection), in the order placed.
     _pins: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
-    # The nets of the pins left open (`no_connect`): how each was stated,
-    # and its part and pin.
+    # The nets of the connections left open (`no_connect`): how each was
+    # stated, and its part and connection.
     _open: dict[str, tuple[str, str, str]] = field(default_factory=dict)
 
     def net(self, name: str) -> str:
         """Declares a net, as a drawing's label does. Returns `name`. A
-        manufacturable module's net that is no port must still be on two
-        pins at least (`build`)."""
+        manufacturable module's net that is no port must still join two
+        connections at least (`build`)."""
         self._nets.add(name)
         return name
 
@@ -518,26 +518,27 @@ class Netlist:
         return sorted(self._nets)
 
     def add(self, name: str, part: Part, **nets: str | NoConnect) -> None:
-        """Places `part` as `name`, with each pin connected to a net, or
+        """Places `part` as `name`, with each connection on a net, or
         left open (`no_connect()`)."""
         self.place(name, part, nets)
 
     def place(self, name: str, part: Part, nets: Mapping[str, str | NoConnect]) -> None:
-        """Like `add`, with the connections as a mapping from pin to net."""
+        """Like `add`, with the connections as a mapping from each one's
+        name to its net."""
         if not _NAME.match(name):
             raise SchematicError(f"invalid part name {name!r}")
         if name in self._names:
             raise SchematicError(f"part {name} is placed more than once")
-        unknown = sorted(set(nets) - set(part.pins))
+        unknown = sorted(set(nets) - set(part.connections))
         if unknown:
             raise SchematicError(
-                f"part {name} has no pin {', '.join(unknown)} "
-                f"(its pins are {', '.join(part.pins)})"
+                f"part {name} has no connection {', '.join(unknown)} "
+                f"(its connections are {', '.join(part.connections)})"
             )
-        unconnected = [pin for pin in part.pins if not nets.get(pin)]
+        unconnected = [pin for pin in part.connections if not nets.get(pin)]
         if unconnected:
             raise SchematicError(
-                f"pin {', '.join(unconnected)} of part {name} is not connected"
+                f"connection {', '.join(unconnected)} of part {name} is not connected"
             )
         if part.ideal and self.kind == circuit_pb2.Module.MANUFACTURABLE:
             raise SchematicError(
@@ -545,7 +546,7 @@ class Netlist:
                 "manufacturable block"
             )
         resolved: dict[str, str] = {}
-        for pin in part.pins:
+        for pin in part.connections:
             net = nets[pin]
             if isinstance(net, NoConnect):
                 stated = f'no_connect("{net.name}")' if net.name else "no_connect()"
@@ -569,7 +570,7 @@ class Netlist:
                 raise SchematicError(f"two different modules are named {module.name}")
             self._modules[module.name] = module
         instance = circuit_pb2.Instance(name=name, module=block.name)
-        for pin in block.pins:
+        for pin in block.connections:
             instance.connections.add(port=pin, net=nets[pin])
         self._instances.append(instance)
         self._blocks[name] = block
@@ -608,7 +609,7 @@ class Netlist:
         if missing:
             raise SchematicError(
                 f"port {', '.join(missing)} of {base_name} is not connected to "
-                "anything: put a pin on it, or state it no_connect=True"
+                "anything: join a part to it, or state it no_connect=True"
             )
         self._check_nets(base_name, flat_ports)
         module = circuit_pb2.Module(
@@ -649,19 +650,19 @@ class Netlist:
         )
 
     def _check_nets(self, base_name: str, ports: Sequence[PortSpec]) -> None:
-        """Holds the nets to what the module states of them: a pin left
+        """Holds the nets to what the module states of them: a connection left
         open (`no_connect`) is on a net of its own, and a port stated
-        `no_connect` has no pin on it, in every module; and in a
-        manufacturable one, a net that is no port is on two pins at least,
+        `no_connect` joins none, in every module; and in a
+        manufacturable one, a net that is no port joins two connections at least,
         and a port on one, so that a mistyped net's name, a second net,
         fails here."""
 
         def pins(net: str) -> str:
-            """The pins on `net`, and the verb that agrees with them."""
+            """The connections on `net`, and the verb that agrees with them."""
             on = [f"{pin} of {part}" for part, pin in self._pins[net]]
             if len(on) == 1:
-                return f"pin {on[0]} is"
-            return f"pins {', '.join(on[:-1])} and {on[-1]} are"
+                return f"connection {on[0]} is"
+            return f"connections {', '.join(on[:-1])} and {on[-1]} are"
 
         def nearest(net: str) -> str:
             others = sorted((self._nets | {p.name for p in ports}) - {net})
@@ -673,13 +674,13 @@ class Netlist:
         for net, (stated, part, pin) in sorted(self._open.items()):
             if net in named:
                 errors.append(
-                    f"pin {pin} of {part} is left open, {stated}, on {net}, "
+                    f"connection {pin} of {part} is left open, {stated}, on {net}, "
                     f"which is a port of {base_name}"
                 )
             elif len(self._pins[net]) > 1:
                 errors.append(
                     f"{pins(net)} on {net}, which {stated} states open: each "
-                    "pin left open is on a net of its own"
+                    "connection left open is on a net of its own"
                 )
         for port in ports:
             if port.no_connect and self._pins.get(port.name):
@@ -692,21 +693,21 @@ class Netlist:
                 count = len(self._pins.get(net, ()))
                 if count == 0:
                     errors.append(
-                        f"net {net} of {base_name} is no port and connects no "
-                        f"pin{nearest(net)}"
+                        f"net {net} of {base_name} is no port and joins no "
+                        f"connection{nearest(net)}"
                     )
                 elif count == 1:
                     ((part, pin),) = self._pins[net]
                     errors.append(
-                        f"pin {pin} of {part} is connected to nothing else: its "
+                        f"connection {pin} of {part} is connected to nothing else: its "
                         f"net, {net}, is no port of {base_name} and on no other "
-                        f"pin{nearest(net)}; a pin left open on purpose is on "
+                        f"connection{nearest(net)}; a connection left open on purpose is on "
                         "no_connect()"
                     )
             for port in ports:
                 if not port.no_connect and not self._pins.get(port.name):
                     errors.append(
-                        f"port {port.name} of {base_name} connects no pin; a "
+                        f"port {port.name} of {base_name} joins no connection; a "
                         "port that nothing in the module connects is stated "
                         "so, with no_connect=True"
                     )

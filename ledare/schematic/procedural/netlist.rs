@@ -8,14 +8,14 @@
 //! canonical and validated.
 //!
 //! Its words are `Netlist`'s, but for the hint of a drawing's label and the
-//! nearest net that `difflib` finds, which a script meets only in
-//! declarations that aren't the host's, as the host checks the nets' rule
-//! first and names the nearest net itself (proposals/done/procedural_schematics.md,
-//! "Errors in Rust"). A module is always manufacturable, as a script's is,
-//! and nets come only from the pins placed on them: `net()`, by which a
-//! drawing states a net that no pin is on, has no copy, so neither has
-//! `_check_nets`' net that connects no pin, nor its port that connects
-//! none, which `build` refuses before, as connected to nothing.
+//! nearest net that `difflib` finds, which a script meets only in declarations
+//! that aren't the host's, as the host checks the nets' rule first and names
+//! the nearest net itself (proposals/done/procedural_schematics.md, "Errors in
+//! Rust"). A module is always manufacturable, as a script's is, and nets come
+//! only from the connections placed on them: `net()`, by which a drawing states
+//! a net that no connection is on, has no copy, so neither has `_check_nets`'
+//! net that connects no connection, nor its port that connects none, which
+//! `build` refuses before, as connected to nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -53,9 +53,9 @@ impl fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// What a pin is connected to, as `Netlist.place` takes it: a net, or
-/// `no_connect()`, a net of its own, named by the name given, or by its
-/// part and pin, `XL.b`, where the name is empty.
+/// What a connection is connected to, as `Netlist.place` takes it: a net, or
+/// `no_connect()`, a net of its own, named by the name given, or by its part
+/// and connection, `XL.b`, where the name is empty.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Connected {
     /// A net, by its name; an empty name connects nothing.
@@ -64,13 +64,13 @@ pub enum Connected {
     Open(String),
 }
 
-/// The module under construction, as `Netlist` holds it: its nets, its
-/// devices and instances in the order placed, the modules of the children
-/// that it places, by name in the order of their first placing, its
-/// intents in the order added, and the pins on each net.
+/// The module under construction, as `Netlist` holds it: its nets, its devices
+/// and instances in the order placed, the modules of the children that it
+/// places, by name in the order of their first placing, its intents in the
+/// order added, and the connections on each net.
 #[derive(Clone, Debug, Default)]
 pub struct Netlist {
-    /// Every net that a pin is on.
+    /// Every net that a connection is on.
     nets: BTreeSet<String>,
     devices: Vec<Device>,
     instances: Vec<Instance>,
@@ -80,17 +80,18 @@ pub struct Netlist {
     intents: Vec<circuit_rust_proto::ledare::Intent>,
     /// The parts placed, by name.
     names: BTreeSet<String>,
-    /// The pins on each net, as (part, pin), in the order placed.
+    /// The connections on each net, as (part, connection), in the order placed.
     pins: BTreeMap<String, Vec<(String, String)>>,
-    /// The nets of the pins left open: how each was stated, `no_connect()`,
-    /// and its part and pin, the last for a net that several pins open.
+    /// The nets of the connections left open: how each was stated,
+    /// `no_connect()`, and its part and connection, the last for a net that
+    /// several connections open.
     open: BTreeMap<String, (String, String, String)>,
 }
 
 impl Netlist {
     /// Places the device `name` of `kind`, whose terminals' nets
-    /// [`devices::placed`] sets, each pin on its net of `pins`, as `place`
-    /// places a `DevicePart`.
+    /// [`devices::placed`] sets, each connection on its net of `pins`, as
+    /// `place` places a `DevicePart`.
     pub fn place_device(
         &mut self,
         name: &str,
@@ -262,12 +263,12 @@ impl Netlist {
         Ok(())
     }
 
-    /// The part `name`'s pins, `part`, in their order, each on its net of
-    /// `pins`, after `place`'s checks of them, which refuse a pin that the
-    /// part lacks, a pin of the part that `pins` connects to nothing, and
-    /// an ideal part, as this module is manufacturable. Records the part,
-    /// its nets and the pins on them, and each pin left open on its net of
-    /// its own.
+    /// The part `name`'s connections, `part`, in their order, each on its net
+    /// of `pins`, after `place`'s checks of them, which refuse a connection
+    /// that the part lacks, a connection of the part that `pins` connects to
+    /// nothing, and an ideal part, as this module is manufacturable. Records
+    /// the part, its nets and the connections on them, and each connection left
+    /// open on its net of its own.
     fn connect(
         &mut self,
         name: &str,
@@ -282,7 +283,7 @@ impl Netlist {
             .collect();
         if !unknown.is_empty() {
             return Err(Refused::Script(format!(
-                "part {name} has no pin {} (its pins are {})",
+                "part {name} has no connection {} (its connections are {})",
                 unknown.join(", "),
                 part.join(", ")
             )));
@@ -298,7 +299,7 @@ impl Netlist {
         }
         if !unconnected.is_empty() {
             return Err(Refused::Script(format!(
-                "pin {} of part {name} is not connected",
+                "connection {} of part {name} is not connected",
                 unconnected.join(", ")
             )));
         }
@@ -336,10 +337,10 @@ impl Netlist {
         Ok(resolved)
     }
 
-    /// `_check_nets`: a pin left open is on a net of its own, which is no
-    /// port, and a port stated `no_connect` has no pin on it; a net that is
-    /// no port is on two pins at least. Refuses every net that breaks it,
-    /// each on a line of its own.
+    /// `_check_nets`: a connection left open is on a net of its own, which is
+    /// no port, and a port stated `no_connect` has no connection on it; a net
+    /// that is no port joins two connections at least. Refuses every net that
+    /// breaks it, each on a line of its own.
     fn check_nets(&self, base: &str, ports: &[DeclaredPort]) -> Result<(), Refused> {
         let named: BTreeSet<&str> = ports
             .iter()
@@ -350,11 +351,11 @@ impl Netlist {
         for (net, (stated, part, pin)) in &self.open {
             if named.contains(net.as_str()) {
                 errors.push(format!(
-                    "pin {pin} of {part} is left open, {stated}, on {net}, which is a port of {base}"
+                    "connection {pin} of {part} is left open, {stated}, on {net}, which is a port of {base}"
                 ));
             } else if on(net).len() > 1 {
                 errors.push(format!(
-                    "{} on {net}, which {stated} states open: each pin left open is on a net of its \
+                    "{} on {net}, which {stated} states open: each connection left open is on a net of its \
                      own",
                     listed(on(net))
                 ));
@@ -373,11 +374,11 @@ impl Netlist {
             if self.open.contains_key(net) || named.contains(net.as_str()) {
                 continue;
             }
-            // Every net is on a pin at least, as a pin placed it.
+            // Every net is on a connection at least, as a connection placed it.
             if let [(part, pin)] = on(net) {
                 errors.push(format!(
-                    "pin {pin} of {part} is connected to nothing else: its net, {net}, is no port \
-                     of {base} and on no other pin; a pin left open on purpose is on no_connect()"
+                    "connection {pin} of {part} is connected to nothing else: its net, {net}, is no port \
+                     of {base} and on no other connection; a connection left open on purpose is on no_connect()"
                 ));
             }
         }
@@ -388,19 +389,19 @@ impl Netlist {
     }
 }
 
-/// The pins `on` a net and the verb that agrees with them, as
-/// `_check_nets`' `pins` gives them: `pin b of C1 is`, `pins a of C1, a of
-/// C2 and b of C3 are`.
+/// The connections `on` a net and the verb that agrees with them, as
+/// `_check_nets`' `pins` gives them: `connection b of C1 is`,
+/// `connections a of C1, a of C2 and b of C3 are`.
 fn listed(on: &[(String, String)]) -> String {
     let named: Vec<String> = on
         .iter()
         .map(|(part, pin)| format!("{pin} of {part}"))
         .collect();
     match named.split_last() {
-        Some((last, [])) => format!("pin {last} is"),
-        Some((last, rest)) => format!("pins {} and {last} are", rest.join(", ")),
-        // No caller lists a net that no pin is on.
-        None => "no pin is".to_string(),
+        Some((last, [])) => format!("connection {last} is"),
+        Some((last, rest)) => format!("connections {} and {last} are", rest.join(", ")),
+        // No caller lists a net that no connection is on.
+        None => "no connection is".to_string(),
     }
 }
 

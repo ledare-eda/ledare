@@ -14,8 +14,8 @@ def layout():
     x1 = placed.cell(part("X1"))
     return interface(
         exports = [
-            expose(port("a"), x1.port("a").site()),
-            expose(port("vdd"), x1.port("vdd").site()),
-            expose(port("vss"), x1.port("vss").site()),
+            expose(port("a"), x1.port("a").pin()),
+            expose(port("vdd"), x1.port("vdd").pin()),
+            expose(port("vss"), x1.port("vss").pin()),
         ],
     )

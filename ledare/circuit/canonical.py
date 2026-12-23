@@ -5,7 +5,7 @@
 
 A canonical Package has every unordered repeated field sorted, so that two
 packages describing the same circuit serialize to the same bytes. Order that
-carries meaning is kept: the order of a module's ports (the SPICE pin order) and
+carries meaning is kept: the order of a module's ports (its `.subckt` card's) and
 of the points of a piecewise linear waveform.
 """
 

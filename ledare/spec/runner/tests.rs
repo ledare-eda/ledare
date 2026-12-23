@@ -2948,7 +2948,7 @@ spec(
         readings: BTreeMap::from([("own".to_string(), vec!["DUT/XX1.mid".to_string()])]),
         ..own.clone()
     };
-    let errors = plan_kept(&check, &missing).expect_err("no pin");
+    let errors = plan_kept(&check, &missing).expect_err("no connection");
     assert!(
         errors
             .iter()
@@ -3865,7 +3865,7 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
             ("DUT/tail", vec!["DUT"], "tail"),
         ]
     );
-    // A probe of a pin's form is R1's terminal, whose voltage the type's
+    // A probe of a connection's form is R1's terminal, whose voltage the type's
     // simulations read, though the block has a net named `R1.b`
     // (proposals/done/names_and_terminals.md, "Only what an author writes is
     // read so"); one of an identifier is a net.

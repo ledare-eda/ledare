@@ -4,7 +4,8 @@
 """Test helper rules exposing a `spec_simulations` pool's first-round files
 (`RunnerPoolInfo.first`, `first_inputs`, and round 0's `plans[0]`) so
 `framework_tests` can inspect the runner's real schematic and post-layout
-fixtures, views, and round-0 plans without running simulations; the block
+fixtures, views, and round-0 plans without running simulations; the
+simulations that its first stage plans (`pool_first_stage`); the block
 under test that it simulates (`pool_duts`); its
 extractions' and advances' calls (`extractions`, `advances`), which need its
 simulations; and every stage's index, simulations and results
@@ -45,6 +46,19 @@ pool_first_plans = rule(
     implementation = _pool_first_plans_impl,
     attrs = {
         "pool": attr.label(mandatory = True, providers = [RunnerPoolInfo]),
+    },
+)
+
+def _pool_first_stage_impl(ctx):
+    stage = ctx.attr.pool[SimulationsInfo].simulations[0]
+    return [DefaultInfo(files = depset([stage]), runfiles = ctx.runfiles(files = [stage]))]
+
+# The file of the simulations that the pool's first stage plans, which it
+# doesn't run.
+pool_first_stage = rule(
+    implementation = _pool_first_stage_impl,
+    attrs = {
+        "pool": attr.label(mandatory = True, providers = [SimulationsInfo]),
     },
 )
 

@@ -28,7 +28,9 @@ fn a_net_named_by_its_first_pin_is_taken() {
 fn a_net_named_by_another_pin_on_it_is_refused() {
     assert_eq!(
         dotted_net_problem("M3.s", M1_D).as_deref(),
-        Some("net `M3.s` uses pin-name form, but its alphabetically first pin is `M1.d`")
+        Some(
+            "net `M3.s` has a connection's name, but its alphabetically first connection is `M1.d`"
+        )
     );
 }
 
@@ -37,13 +39,13 @@ fn a_net_named_by_a_pin_that_isnt_on_it_is_refused() {
     assert_eq!(
         dotted_net_problem("a.b", M1_D).as_deref(),
         Some(
-            "net `a.b` uses pin-name form, but that pin is not on the net (its alphabetically \
-             first pin is `M1.d`)"
+            "net `a.b` has a connection's name, but that connection is not on the net (its alphabetically \
+             first connection is `M1.d`)"
         )
     );
     assert_eq!(
         dotted_net_problem("a.b", []).as_deref(),
-        Some("net `a.b` uses pin-name form, but that pin is not on the net")
+        Some("net `a.b` has a connection's name, but that connection is not on the net")
     );
 }
 
@@ -53,8 +55,8 @@ fn a_dotted_net_of_no_pins_form_is_refused() {
         assert_eq!(
             dotted_net_problem(net, M1_D),
             Some(format!(
-                "net `{net}` has a dot, which a net's name has only as a pin's: a part, `.` and \
-                 a pin of it that is on the net and is the first of the net's pins in \
+                "net `{net}` has a dot, which a net's name has only as a connection's: a part, `.` and \
+                 a connection of it that is on the net and is the first of the net's connections in \
                  alphabetical order, `M1.d`"
             )),
             "{net}"

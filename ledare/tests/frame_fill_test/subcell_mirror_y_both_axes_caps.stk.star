@@ -206,14 +206,14 @@ def _route_imaged_quad(upper, tie, lower):
             expose(net("bp"), run(bp_right_mid)),
             expose(
                 net("top"),
-                sites = {
+                pins = {
                     "left": run(top_segs[-1]),
                     "right": run(side.counterpart(top_segs[-1])),
                 },
             ),
             expose(
                 net("vss"),
-                sites = {
+                pins = {
                     "left": run(vss_segs[-1]),
                     "right": run(side.counterpart(vss_segs[-1])),
                 },
@@ -261,12 +261,12 @@ def layout():
     vss_pins = contacts(stage, net("vss"))
     return interface(
         exports = [
-            expose(port("top"), sites = {"left": top_pins[0], "right": top_pins[1]}),
+            expose(port("top"), pins = {"left": top_pins[0], "right": top_pins[1]}),
             expose(port("bn"), contacts(stage, net("bn"))[0]),
             expose(port("bp"), contacts(stage, net("bp"))[0]),
             expose(port("cb_a"), contacts(cb, net("cb_a"))[0]),
             expose(port("cb_b"), contacts(cb, net("cb_b"))[0]),
-            expose(port("vss"), sites = {"left": vss_pins[0], "right": vss_pins[1]}),
+            expose(port("vss"), pins = {"left": vss_pins[0], "right": vss_pins[1]}),
         ],
         requires_from_parent = [
             connect(port("top"), any_of = ["left", "right"]),

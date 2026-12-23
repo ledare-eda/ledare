@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Procedural layout wrapping `paired`'s child row and routing inside a private
-subcell `inner`, passing all pins through to verify named forwarded sites,
+subcell `inner`, passing all pins through to verify named forwarded pins,
 clipped regions, and transformed extraction points survive private subcell
 boundaries through post-draw merging."""
 
@@ -51,11 +51,11 @@ def inner():
             expose(net("out"), across_out),
             expose(
                 net("vss"),
-                sites = {
-                    "x1_north": x1.port("vss").site("north"),
-                    "x1_south": x1.port("vss").site("south"),
-                    "x2_north": x2.port("vss").site("north"),
-                    "x2_south": x2.port("vss").site("south"),
+                pins = {
+                    "x1_north": x1.port("vss").pin("north"),
+                    "x1_south": x1.port("vss").pin("south"),
+                    "x2_north": x2.port("vss").pin("north"),
+                    "x2_south": x2.port("vss").pin("south"),
                 },
             ),
         ],
@@ -72,9 +72,9 @@ def layout():
     vss_keys = ["x1_north", "x1_south", "x2_north", "x2_south"]
     return interface(
         exports = [
-            expose(port("in"), wrap.site(net("in"))),
-            expose(port("out"), wrap.site(net("out"))),
-            expose(port("vss"), sites = {k: wrap.site(net("vss"), key = k) for k in vss_keys}),
+            expose(port("in"), wrap.pin(net("in"))),
+            expose(port("out"), wrap.pin(net("out"))),
+            expose(port("vss"), pins = {k: wrap.pin(net("vss"), key = k) for k in vss_keys}),
         ],
         requires_from_parent = [
             connect(port("vss"), all_of = vss_keys),

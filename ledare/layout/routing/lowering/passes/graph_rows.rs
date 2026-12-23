@@ -2028,7 +2028,7 @@ pub fn correspondences<S: Solver + Clone>(
             pin_rows.get(p) == pin_rows.get(q),
         ) {
             return Err(Error::Layout(format!(
-                "{}: about pins {p} and {q} have exact site regions that are not {transform} \
+                "{}: about pins {p} and {q} have exact pin regions that are not {transform} \
                  images of each other",
                 c.name
             )));
@@ -2113,7 +2113,7 @@ pub fn correspondences<S: Solver + Clone>(
                     .collect();
                 if matched.is_empty() && pin_sites.contains_key(pa.as_str()) {
                     return Err(Error::Layout(format!(
-                        "{}: {a} and {b} have exact site regions that are not {transform} images \
+                        "{}: {a} and {b} have exact pin regions that are not {transform} images \
                          of each other",
                         c.name
                     )));
@@ -2134,7 +2134,7 @@ pub fn correspondences<S: Solver + Clone>(
                             .is_some_and(|ta| ta.layer == tb.layer)
                 }) {
                     return Err(Error::Layout(format!(
-                        "{}: {a} and {b} have exact site regions that are not {transform} images \
+                        "{}: {a} and {b} have exact pin regions that are not {transform} images \
                          of each other",
                         c.name
                     )));
@@ -2154,7 +2154,7 @@ pub fn correspondences<S: Solver + Clone>(
                     )
                 {
                     return Err(Error::Layout(format!(
-                        "{}: {a} and {b} have exact site regions that are not {transform} images \
+                        "{}: {a} and {b} have exact pin regions that are not {transform} images \
                          of each other",
                         c.name
                     )));
@@ -2210,7 +2210,7 @@ pub fn correspondences<S: Solver + Clone>(
                 };
                 for (pa, pb) in &site_pairs {
                     // Only nonrectangular checked sites tie the correspondence's
-                    // axis/centre to their exact site regions; rectangular sites
+                    // axis/centre to their exact pin regions; rectangular sites
                     // have no arms or cavities that fix a free symmetry axis, so
                     // routed attachment points stay free to choose an on-grid
                     // centre even when the rectangular pin midpoint is half-grid.
@@ -2259,7 +2259,7 @@ pub fn correspondences<S: Solver + Clone>(
                                 &terms,
                                 total,
                                 &format!(
-                                    "{named}: exact site regions reflected about {whose} free \
+                                    "{named}: exact pin regions reflected about {whose} free \
                                      centre ({axis})"
                                 ),
                                 &[a.to_string(), b.to_string()],
@@ -2288,7 +2288,7 @@ pub fn correspondences<S: Solver + Clone>(
                             let rhs = (wide(a0) + wide(b1) - m_a_at - m_b_at) - *corr_total;
                             if terms.is_empty() && rhs != 0 {
                                 return Err(Error::Layout(format!(
-                                    "{}: {a} and {b} have exact site regions that are not \
+                                    "{}: {a} and {b} have exact pin regions that are not \
                                      {transform} images of each other about {p} and {q}",
                                     c.name
                                 )));
@@ -2298,7 +2298,7 @@ pub fn correspondences<S: Solver + Clone>(
                                     &terms,
                                     rhs,
                                     &format!(
-                                        "{named}: exact site regions reflected about {p}, {q} \
+                                        "{named}: exact pin regions reflected about {p}, {q} \
                                          ({axis})"
                                     ),
                                     &[a, b, p, q].map(String::from),
@@ -2319,7 +2319,7 @@ pub fn correspondences<S: Solver + Clone>(
                                 constraints.summed_sourced(
                                     &terms,
                                     rhs,
-                                    &format!("{named}: exact site regions alike in {axis}"),
+                                    &format!("{named}: exact pin regions alike in {axis}"),
                                     &[a.to_string(), b.to_string()],
                                     &c.name,
                                 )?;

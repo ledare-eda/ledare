@@ -98,11 +98,11 @@ fn a_masks_paths_are_references_of_devices_and_instances_sorted_and_apart() {
         )
     );
 
-    // A pin's form and a group's, in the references' words.
+    // A connection's form and a group's, in the references' words.
     let pin = read(&only(&["DUT/M1.d"])).unwrap_err();
     assert!(
         pin.starts_with(
-            "'DUT/M1.d' is a pin's form, M1.d, which names a terminal, not a device or an \
+            "'DUT/M1.d' has a connection's form, M1.d, which names a terminal or a port, not a device or an \
              instance: a mismatch mask's path is the instances that hold what it names"
         ),
         "{pin}"
@@ -120,7 +120,7 @@ fn a_masks_paths_are_references_of_devices_and_instances_sorted_and_apart() {
         ("DUT//M1", "'' is no instance's name"),
         ("DUT/", "it names nothing after its last /"),
         ("D-UT/M1", "'D-UT' is no instance's name"),
-        ("DUT/M1.d.e", "after the dot is no pin's name"),
+        ("DUT/M1.d.e", "after the dot is no connection's name"),
     ] {
         let refused = read(&only(&[path])).unwrap_err();
         assert!(
@@ -431,6 +431,7 @@ fn a_mask_made_in_rust_is_held_to_the_read_ones_contract() {
         estimated: Vec::new(),
         session_seeds: Vec::new(),
         mismatch_mask: Some(MismatchMask::none()),
+        wiring_ablation: None,
     };
     for (sample, mismatch) in [(0, true), (0, false), (3, false)] {
         assert_eq!(

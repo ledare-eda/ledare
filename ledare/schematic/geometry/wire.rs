@@ -278,7 +278,7 @@ pub(crate) fn resolve_wire_steps(
             WireStep::Pin(pin_ref) => {
                 let (at, dir, is_mosfet) = lookup_pin(pin_ref).ok_or_else(|| {
                     err(format!(
-                        "wire for net `{net}` names unknown pin `{pin_ref}`"
+                        "wire for net `{net}` names unknown connection `{pin_ref}`"
                     ))
                 })?;
                 Ok(Anchor::Pin {
@@ -308,7 +308,7 @@ pub(crate) fn resolve_wire_steps(
                 Ok(Anchor::Point { at: *at })
             }
             WireStep::Track(t) => Err(err(format!(
-                "wire for net `{net}` cannot start on track `{t}`: start at a pin, port flag, or point"
+                "wire for net `{net}` cannot start on track `{t}`: start at a terminal, a port or a point"
             ))),
         }
     };
@@ -330,7 +330,7 @@ pub(crate) fn resolve_wire_steps(
             }
             WireStep::Pin(pin_ref) => {
                 return Err(err(format!(
-                    "wire for net `{net}` places pin `{pin_ref}` in the middle of its steps: only tracks may appear between ends"
+                    "wire for net `{net}` places `{pin_ref}` in the middle of its steps: only tracks may appear between ends"
                 )));
             }
             WireStep::Point(at) => {

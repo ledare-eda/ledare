@@ -2231,10 +2231,10 @@ nodes:
 segments:
 accesses:
 unpaired pins:
-  lone.X7.p under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}), taken at cells_passed.stk:7:47
-  other.X9.p under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}), taken at cells_passed.stk:7:72
-  lone.X7.q under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}), taken at cells_passed.stk:8:47
-  other.X9.q under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}), taken at cells_passed.stk:8:72
+  lone.X7.p under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}), taken at cells_passed.stk:7:46
+  other.X9.p under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}), taken at cells_passed.stk:7:70
+  lone.X7.q under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}), taken at cells_passed.stk:8:46
+  other.X9.q under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}), taken at cells_passed.stk:8:70
   axis.XT.c under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}), taken at cells_passed.stk:11:34
 paired cell pins:
   mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}):
@@ -2271,10 +2271,10 @@ nodes:
 segments:
 accesses:
 unpaired pins:
-  lone.X7.p under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}, within = [lone, other]), taken at cells_passed_within.stk:13:47
-  other.X9.p under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}, within = [lone, other]), taken at cells_passed_within.stk:13:72
-  lone.X7.q under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}, within = [lone, other]), taken at cells_passed_within.stk:14:47
-  other.X9.q under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}, within = [lone, other]), taken at cells_passed_within.stk:14:72
+  lone.X7.p under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}, within = [lone, other]), taken at cells_passed_within.stk:13:46
+  other.X9.p under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}, within = [lone, other]), taken at cells_passed_within.stk:13:70
+  lone.X7.q under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}, within = [lone, other]), taken at cells_passed_within.stk:14:46
+  other.X9.q under mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}, within = [lone, other]), taken at cells_passed_within.stk:14:70
 paired cell pins:
   mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}, within = [lone, other]):
     lone.X7.r ~ lone.X7.l
@@ -2644,9 +2644,9 @@ provenance:
   metal.wide.X5.2: cells_reserved.stk:12:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
 
 == cells_statements.stk
-refused: cells_statements.stk:10:48: port "mid": `site(port("X1.y"))` is ambiguous across 2 sites (<unnamed>, <unnamed>); name one explicitly with `site(port("X1.y"), key = "<site>")`
-            expose(port("mid"), sites = {"x1": site(port("X1.y")), "x2": site(port("X2.a"))}),
-                                               ^^^^^^^^^^^^^^^^^^
+refused: cells_statements.stk:10:47: port "mid": `pin(port("X1.y"))` is ambiguous across 2 pins (<unnamed>, <unnamed>); name one explicitly with `pin(port("X1.y"), key = "<pin>")`
+            expose(port("mid"), pins = {"x1": pin(port("X1.y")), "x2": pin(port("X2.a"))}),
+                                              ^^^^^^^^^^^^^^^^^
 
 == cells_strap_width_rail.stk
 refused: cells_strap_width_rail.stk:15:17: the strap strap.vss.stages is 600 nm wide by its own width, but its piece strap.vss.stages/stages.X1.vss.right_end-stages.X3.vss continues a cell's rail pin, which it takes on as wide as the rail is across: leave the width out, or join the rail by a column
@@ -13530,7 +13530,7 @@ provenance:
   w_vdd/load.vdd.sd.5.via: pin_landings.stk:24:59: the via of the wire of "vdd" on `t_vdd` over one of `load`'s contacts of "vdd"
   a@t_vdd: pin_landings.stk:24:75: the landing of `a` on the wire of "vdd" on `t_vdd` among the sets in its brackets
   b@t_vdd: pin_landings.stk:24:78: the landing of `b` on the wire of "vdd" on `t_vdd` among the sets in its brackets
-  top.pin: pin_landings.stk:7:49: the pin of `top`, exported by `interface`
+  top.pin: pin_landings.stk:7:48: the pin of `top`, exported by `interface`
   a/bottom-t_vdd: pin_landings.stk:17:17: a piece of `a`
   b/bottom-t_vdd: pin_landings.stk:18:17: a piece of `b`
   w_vdd/load.vdd.sd.3.escape: pin_landings.stk:24:59: the escape from one of `load`'s contacts of "vdd" to the wire of "vdd" on `t_vdd`
@@ -14974,7 +14974,7 @@ provenance:
   metal.ground.vss: spacing.stk:17:17: the metal on "vss" of `ground`, as the rows place it
 
 == strap_pin_cell.stk
-refused: strap_pin_cell.stk:16:17: the strap strap.bias.tie takes one terminal alone as its pin, and `tie`'s pins of "bias" are a child's pin, which a strap on it alone draws nothing of the block's own around: export it directly with `forward(...)` or `site(...)` in `interface(...)`
+refused: strap_pin_cell.stk:16:17: the strap strap.bias.tie takes one terminal alone as its pin, and `tie`'s pins of "bias" are a child's pin, which a strap on it alone draws nothing of the block's own around: export it directly with `forward(...)` or `pin(...)` in `interface(...)`
                 s_bias := strap(net("bias"), contacts(tie)),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

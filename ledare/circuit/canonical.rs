@@ -6,7 +6,7 @@
 //! A canonical package has every unordered repeated field sorted, so that
 //! two packages that describe the same circuit encode to the same bytes.
 //! Order that carries meaning is kept: the order of a module's ports (the
-//! SPICE pin order) and of the points of a piecewise linear waveform.
+//! `.subckt` card's) and of the points of a piecewise linear waveform.
 //!
 //! A module's name ends in its hash, so the canonical form is the Python's
 //! byte for byte (proposals/done/procedural_schematics.md, "Byte for byte"): it

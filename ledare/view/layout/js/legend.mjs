@@ -11,7 +11,7 @@ import {
 } from "./interface_geom.mjs";
 import { interfaceDrawsAttachments } from "./interface_model.mjs";
 
-// Whether a drawn site's attachment is drawn: its pad or seam on a shown
+// Whether a drawn pin's attachment is drawn: its pad or seam on a shown
 // layer, or a cut of its on one.
 function attachmentShown(data, site, att) {
   return (
@@ -25,7 +25,7 @@ function attachmentShown(data, site, att) {
 // The routing scene's entries (Logical and Proportional) that the scene
 // holds: a column header's freedom mark, a via and its cut dots, the limits,
 // order and symmetry that a focused item's overlays draw, and the block's
-// attachments onto its placed children's sites on shown layers.
+// attachments onto its placed children's pins on shown layers.
 export function routingLegendKeys(data) {
   const keys = new Set();
   if (!data || (!data.hasLogical && !data.hasProp)) return keys;
@@ -77,7 +77,7 @@ export function routingLegendKeys(data) {
 }
 
 // The Interface scene's entries that the scene draws: abutting edges and
-// landmarks, and of the sites on shown layers their mating ends, optional
+// landmarks, and of the pins on shown layers their mating ends, optional
 // access, incidental edge metal and violations, and a private subcell cut's
 // attachments. A block's own interface draws no attachment (they are its
 // wiring onto its children), so its legend has no entry for one.

@@ -229,7 +229,7 @@ class ProbedNet:
     `ledare.Probe` role binds (`Fixture.probe`), a net, or a device's
     terminal or an instance's port, which a simulation reads where it is
     named (`Fixture.readings`): the instances that hold it, outermost first,
-    and its name inside the innermost, a net's, `mid`, or a pin's form,
+    and its name inside the innermost, a net's, `mid`, or a connection's form,
     `M1.g`, by which a result reads it (`Result.v(net, inside=inside)`)."""
 
     inside: tuple[str, ...]

@@ -193,7 +193,7 @@ impl NetCheck<'_> {
         }
     }
 
-    /// Reports a net that joins the sites of a single child pin and nothing
+    /// Reports a net that joins the pins of a single child port and nothing
     /// else.
     fn report_sole_endpoint(&self, result: &mut ExternalWiringResult) {
         let net = self.net;
@@ -218,7 +218,7 @@ impl NetCheck<'_> {
             .or_else(|| using_loc.clone());
         let msg = format!(
             "internal net `{net}` has only one logical endpoint (`{sole}`); \
-             joining sites of a single child pin without another distinct \
+             joining pins of a single child port without another distinct \
              endpoint does not satisfy its connection requirement"
         );
         result.entries.push(InterfaceCheckEntry {
@@ -316,7 +316,7 @@ impl NetCheck<'_> {
 /// describe it.
 struct MainGroup {
     comp: Option<CompId>,
-    /// Labels of the sites and pieces in `comp`, sorted.
+    /// Labels of the pins and pieces in `comp`, sorted.
     connected_sites: Vec<String>,
     /// Where the first choice that `comp` reaches is used.
     anchor_loc: Option<SourceLocation>,

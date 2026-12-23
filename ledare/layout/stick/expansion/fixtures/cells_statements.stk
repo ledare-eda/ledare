@@ -6,11 +6,11 @@ layout(
         exports = [
             expose(port("vdd"), w_vdd),
             expose(port("vss"), ground),
-            expose(port("bias"), site(port("X1.a"))),
-            expose(port("mid"), sites = {"x1": site(port("X1.y")), "x2": site(port("X2.a"))}),
+            expose(port("bias"), pin(port("X1.a"))),
+            expose(port("mid"), pins = {"x1": pin(port("X1.y")), "x2": pin(port("X2.a"))}),
         ],
         requires_from_parent = [
-            connect(port("mid"), all_sites = True),
+            connect(port("mid"), all_pins = True),
         ],
     ),
     frames = [

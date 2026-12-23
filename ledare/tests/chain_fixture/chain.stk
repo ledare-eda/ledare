@@ -8,7 +8,7 @@ layout(
             expose(port("a"), w_a),
             expose(
                 port("vss"),
-                sites = {
+                pins = {
                     "left": edge_part(w_vss, "left"),
                     "mid": between_joins(
                         w_vss,

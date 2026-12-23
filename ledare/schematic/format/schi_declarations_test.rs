@@ -388,13 +388,13 @@ fn main() {
     let out = String::from_utf8_lossy(&fails.stdout);
     assert_eq!(fails.status.code(), Some(1), "{out}");
     assert!(
-        out.starts_with("blocks/x/x.schi:8:9: port `z` is on no pin: "),
+        out.starts_with("blocks/x/x.schi:8:9: port `z` joins no connection: "),
         "{out}"
     );
     assert!(
         out.contains(
-            "blocks/x/x.schi:15:9: net `vs` is on one pin, `b` of `M2`, and a net that is no \
-             port must be on two pins at least; the nearest net is `vss`\n"
+            "blocks/x/x.schi:15:9: net `vs` joins one connection, `b` of `M2`, and a net that is no \
+             port must join two connections at least; the nearest net is `vss`\n"
         ),
         "{out}"
     );

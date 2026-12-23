@@ -139,8 +139,8 @@ impl<'a> Placed<'a> {
             .unwrap_or_default()
     }
 
-    /// Like [`Self::select`], enforcing full pin and site filter semantics
-    /// (default exclusion of `optional_sites`, `site(pin, key = key)` resolution,
+    /// Like [`Self::select`], enforcing the filters' full semantics
+    /// (default exclusion of `optional_pins`, `pin(port, key = key)` resolution,
     /// `key` expansion, stale-key/optional-in-without/
     /// overlap/empty-result diagnostics) and returning `Err(message)` on
     /// filter violations.
@@ -174,8 +174,8 @@ impl<'a> Placed<'a> {
         if raw.is_empty() {
             return Ok(Vec::new());
         }
-        // Fast path for legacy device/unchecked contacts with no site-level
-        // filtering and no checked optional sites: preserve exact behavior.
+        // Fast path for legacy device/unchecked contacts with no pin-level
+        // filtering and no checked optional pins: preserve exact behavior.
         let has_checked = raw.iter().any(|c| c.checked_site);
         if !has_checked && !pins.is_some_and(PinFilter::uses_sites) {
             if let Some(f) = pins {
@@ -207,7 +207,7 @@ impl<'a> Placed<'a> {
         Ok(indices.into_iter().map(|i| raw[i]).collect())
     }
 
-    /// Number of default (non-optional) checked sites on `(device, terminal)`
+    /// Number of default (non-optional) checked pins on `(device, terminal)`
     /// in `row` (and `half`, if given), or `0` if unchecked/device contacts.
     pub fn default_site_count(
         &self,
@@ -264,7 +264,7 @@ impl<'a> Placed<'a> {
             .find(|r| r.contacts.iter().any(|c| c.device == instance))
     }
 
-    /// Select one placed contact for `site(port("X1.vdd"))` or `site(port("X1.vdd"), key = "key")`
+    /// Select one placed contact for `pin(port("X1.vdd"))` or `pin(port("X1.vdd"), key = "key")`
     /// on `row`.
     pub fn select_child_site(
         &self,
@@ -313,12 +313,12 @@ impl<'a> Placed<'a> {
                 match exact.as_slice() {
                     [only] => Ok(*only),
                     [] => Err(format!(
-                        "{context}: `site(port(\"{device}.{terminal}\"), key = {key:?})` names unknown site \
-                         {key:?} on `{device}.{terminal}` (available sites: {})",
+                        "{context}: `pin(port(\"{device}.{terminal}\"), key = {key:?})` names unknown pin \
+                         {key:?} on `{device}.{terminal}` (available pins: {})",
                         available()
                     )),
                     _ => Err(format!(
-                        "{context}: `site(port(\"{device}.{terminal}\"), key = {key:?})` matched multiple \
+                        "{context}: `pin(port(\"{device}.{terminal}\"), key = {key:?})` matched multiple \
                          contacts"
                     )),
                 }
@@ -326,14 +326,14 @@ impl<'a> Placed<'a> {
             None => match matches.as_slice() {
                 [only] if only.site_key.is_empty() || !only.checked_site => Ok(*only),
                 [only] => Err(format!(
-                    "{context}: `site(port(\"{device}.{terminal}\"))` expects an unnamed site, but \
-                     `{device}.{terminal}` has named site {:?}: write \
-                     `site(port(\"{device}.{terminal}\"), key = {:?})`",
+                    "{context}: `pin(port(\"{device}.{terminal}\"))` expects an unnamed pin, but \
+                     `{device}.{terminal}` has named pin {:?}: write \
+                     `pin(port(\"{device}.{terminal}\"), key = {:?})`",
                     only.site_key, only.site_key
                 )),
                 _ => Err(format!(
-                    "{context}: `site(port(\"{device}.{terminal}\"))` is ambiguous across {} sites ({}); \
-                     name one explicitly with `site(port(\"{device}.{terminal}\"), key = \"<site>\")`",
+                    "{context}: `pin(port(\"{device}.{terminal}\"))` is ambiguous across {} pins ({}); \
+                     name one explicitly with `pin(port(\"{device}.{terminal}\"), key = \"<pin>\")`",
                     matches.len(),
                     available()
                 )),

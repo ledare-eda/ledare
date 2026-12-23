@@ -4830,10 +4830,10 @@ fn filtered_pin_sets_narrow_line_up_and_meet_and_refuse_invalid_filters() {
 
     // Refusals for malformed or mismatched filters.
     for (filter, expected) in [
-        (PinFilter::Only(vec![]), "only names no pin"),
+        (PinFilter::Only(vec![]), "only names nothing"),
         (
             PinFilter::Only(vec![pin_ref("", "vss")]),
-            "a pin is its part, a dot and its name",
+            "a port or a terminal is its part, a dot and its name",
         ),
         (
             PinFilter::Only(vec![pin_ref("X1", "vss"), pin_ref("X1", "vss")]),
@@ -4845,7 +4845,7 @@ fn filtered_pin_sets_narrow_line_up_and_meet_and_refuse_invalid_filters() {
         ),
         (
             PinFilter::Only(vec![pin_ref("X1", "nope")]),
-            "X1 has no pin 'nope'",
+            "X1 has no port or terminal 'nope'",
         ),
         (
             PinFilter::Only(vec![pin_ref("X1", "y")]),

@@ -260,7 +260,7 @@ pub fn render(scene: &Scene, has_mask: bool) -> String {
                 .collect();
             let _ = writeln!(
                 out,
-                "  - Port {} ({} site(s), status={}, full-cover sides=[{}])",
+                "  - Port {} ({} pin(s), status={}, full-cover sides=[{}])",
                 port.name,
                 port.sites.len(),
                 port.status,

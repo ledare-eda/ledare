@@ -1812,7 +1812,7 @@ fn repeated_placements_distinct_variants_and_forwarded_named_site_copy() {
         placed: Some(placed_rows.encode_to_vec().into()),
     });
 
-    // Forward X1's pin `a` (named site "west") as parent port `in_a` via `applied::said`,
+    // Forward X1's pin `a` (named pin "west") as parent port `in_a` via `applied::said`,
     // alongside SourceHandles in `Expanded`.
     let expanded = Expanded {
         frames: vec![FrameIndex {
@@ -1890,7 +1890,7 @@ fn repeated_placements_distinct_variants_and_forwarded_named_site_copy() {
     assert_eq!(fwd.parent_port, "in_a");
     assert_eq!(fwd.pin_index, 0);
 
-    // SiteBacking preserves the unambiguous forwarded site key `"west"`.
+    // SiteBacking preserves the unambiguous forwarded pin key `"west"`.
     assert_eq!(bindings.site_backings.len(), 1);
     assert_eq!(bindings.site_backings[0].port, "in_a");
     assert_eq!(bindings.site_backings[0].site_key, "west");
@@ -2076,7 +2076,7 @@ fn forwarded_pin_covering_multiple_named_sites_is_order_independent_and_splits_s
         };
         let mut drawing = Drawing {
             cell: Geometry {
-                // Separate side wires overlapping ONLY south vs ONLY north verify per-site
+                // Separate side wires overlapping ONLY south vs ONLY north verify per-pin
                 // shape and contribution attribution stays strictly scoped.
                 shapes: vec![
                     make_shape("m1", "vss", -300, 0, 100, 300, ""),
@@ -2124,7 +2124,7 @@ fn forwarded_pin_covering_multiple_named_sites_is_order_independent_and_splits_s
     let bindings_sn = run_with_order(vec![("south", south_rect), ("north", north_rect)]);
     let bindings_ns = run_with_order(vec![("north", north_rect), ("south", south_rect)]);
 
-    // Both declaration orders produce the exact same forwarded copies and site backings.
+    // Both declaration orders produce the exact same forwarded copies and pin backings.
     assert_eq!(bindings_sn.forwarded_copies, bindings_ns.forwarded_copies);
     assert_eq!(bindings_sn.site_backings, bindings_ns.site_backings);
 
@@ -2165,7 +2165,7 @@ fn forwarded_pin_covering_multiple_named_sites_is_order_independent_and_splits_s
     assert_eq!(south_sb.representative_points[0].x_nm, 200);
     assert_eq!(south_sb.representative_points[0].y_nm, 150);
 
-    // Partial single-site coverage clips ForwardedCopy.rect strictly to the covered site.
+    // Partial single-pin coverage clips ForwardedCopy.rect strictly to the covered pin.
     let partial = run_with_order(vec![("south", south_rect)]);
     assert_eq!(partial.forwarded_copies.len(), 1);
     assert_eq!(partial.forwarded_copies[0].child_site_key, "south");
@@ -2481,7 +2481,7 @@ fn l_shaped_site_forwarding_preserves_exact_region_and_excludes_notch_shapes_and
         cell: Geometry {
             shapes: vec![
                 // Shape 0 sits strictly inside the empty notch (4000, 500)-(4195, 3645):
-                // must NOT be attributed to the L-shaped site backing!
+                // must NOT be attributed to the L-shaped pin backing!
                 make_shape("m3", "vss", 4020, 1000, 4180, 2000, ""),
                 // Shape 1 overlaps the vertical leg (3915, 40)-(4000, 3645): MUST be attributed.
                 make_shape("m3", "vss", 3800, 1000, 3960, 2000, ""),
@@ -3544,7 +3544,7 @@ fn private_subcell_flattening_preserves_schematic_child_port_and_site_origin() {
     assert_eq!(
         origins,
         vec![(0, "X1", "outn", "pin_1"), (1, "X1", "outp", "")],
-        "flattening must preserve direct schematic child instance, port, and site key"
+        "flattening must preserve direct schematic child instance, port, and pin key"
     );
 
     let q_backings: Vec<_> = merged
@@ -4667,14 +4667,14 @@ fn multi_pin_site_preserves_representative_points_across_checked_wrappers() {
     assert_eq!(
         leaf_pts,
         BTreeSet::from([(4055, 4080), (4055, 4240)]),
-        "checked multi-pin leaf site must use per-pin clipped extraction points"
+        "checked multi-pin leaf pin must use per-pin clipped extraction points"
     );
 
     // Wrapper 1: translate leaf by (-475, 0) and pass both pins through.
     let tf_w1 = Transform::checked(-475, 0, 0, false).expect("tf_w1");
     let w1_lower = tf_w1.rect(&lower_pin);
     let w1_upper = tf_w1.rect(&upper_pin);
-    let w1_site_reg = combined_site_reg.transform(&tf_w1).expect("w1 site region");
+    let w1_site_reg = combined_site_reg.transform(&tf_w1).expect("w1 pin region");
     let leaf_mod = Module {
         name: "stacked_leaf".to_string(),
         ports: vec![Port {
@@ -5281,7 +5281,7 @@ fn checked_pin_outside_declared_sites_omits_fictitious_unnamed_forwarded_copy() 
         assert_eq!(
             w_bound.forwarded_copies.len(),
             1,
-            "{case_name}: bound forwarded_copies must retain only declared upper site: {:?}",
+            "{case_name}: bound forwarded_copies must retain only declared upper pin: {:?}",
             w_bound.forwarded_copies
         );
         assert_eq!(w_bound.forwarded_copies[0].parent_site_key, "upper");
@@ -5307,8 +5307,8 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
     let (tech_inner, pdk_digest) = load_tech("GF180MCUD");
     let pdk = tech_inner.pdk().name.clone();
 
-    // Checked child exposes ONLY an M1 `vss` site (`rail`); its physical M3
-    // `vss` pin lies outside every declared site (connected to M1 via M2/vias
+    // Checked child exposes ONLY an M1 `vss` pin (`rail`); its physical M3
+    // `vss` pin lies outside every declared pin (connected to M1 via M2/vias
     // inside the leaf so net `vss` forms a single connected component).
     let m1_rail = Rect::new(3915, 40, 4195, 1000);
     let m3_pin = Rect::new(3915, 40, 4195, 3645);
@@ -5380,7 +5380,7 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
     let leaf_expected = expected_identity_of(&leaf_iface).expect("leaf expected");
 
     // Private subcell `inner` places `X1`, copies its M3 pin (outside every
-    // declared site on `m1_only_leaf`), AND draws an overlapping local M3 via
+    // declared pin on `m1_only_leaf`), AND draws an overlapping local M3 via
     // pad on that same pin.
     let inner_pkg = Package {
         top: "inner_sub".to_string(),
@@ -5751,7 +5751,7 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
         "merged outer must transform unattributed copied pin extraction point with 0 nm error"
     );
 
-    // Binding the identical M3 rectangle as an authored site on `top_wrap`
+    // Binding the identical M3 rectangle as an authored pin on `top_wrap`
     // must agree on `(945, 2158)`.
     let moved_m3_reg = Region::from_rects([moved_m3]).expect("moved m3 region");
     let top_iface = physical_interface::normalize(&PhysicalInterface {
@@ -5797,7 +5797,7 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
     assert_eq!(
         (bound_ep.x_nm, bound_ep.y_nm),
         (945, 2158),
-        "bound authored site must match merged extraction point with 0 nm discrepancy"
+        "bound authored pin must match merged extraction point with 0 nm discrepancy"
     );
 }
 
@@ -5810,7 +5810,7 @@ fn private_subcell_flattening_does_not_leak_boundary_representative_points_acros
         DrawingBindings, FlattenedSubcell, ForwardedCopy, InterfaceIdentity, SiteBacking, SitePoint,
     };
 
-    // Two adjacent named sites sharing the horizontal boundary y = 2000 on one
+    // Two adjacent named pins sharing the horizontal boundary y = 2000 on one
     // forwarded pin: `south` = [3915, 4195] x [40, 2000] (midpoint (4055, 1020))
     // and `north` = [3915, 4195] x [2000, 2001] (1 nm tall, extraction point
     // (4055, 2000) lies on the shared boundary y = 2000).
@@ -5994,19 +5994,19 @@ fn private_subcell_flattening_does_not_leak_boundary_representative_points_acros
             assert_eq!(name, "inner_adj");
             Ok(inner_bindings.clone())
         })
-        .expect("merge adjacent sites");
+        .expect("merge adjacent pins");
         validate_drawing_bindings(&merged, &top_tree).expect("merged validates");
 
         let north_sb = merged
             .site_backings
             .iter()
             .find(|sb| sb.port == "vss" && sb.site_key == "north")
-            .expect("north site backing");
+            .expect("north pin backing");
         let south_sb = merged
             .site_backings
             .iter()
             .find(|sb| sb.port == "vss" && sb.site_key == "south")
-            .expect("south site backing");
+            .expect("south pin backing");
 
         let north_pts: Vec<(i64, i64)> = north_sb
             .representative_points
@@ -6246,7 +6246,7 @@ fn forwarded_child_site_copies_exact_canonical_slabs_of_checked_l_site_without_n
     };
     assert!(
         draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said_ctx).is_ok(),
-        "forwarded child site on checked L site must succeed"
+        "forwarded child pin on checked L pin must succeed"
     );
 
     let copied_pin_rects: Vec<Rect> = drawing
@@ -6291,7 +6291,7 @@ fn copying_grouped_multi_pin_checked_child_site_preserves_backing_pins_and_scope
 
     let (tech, pdk_digest) = load_tech("GF180MCUD");
     // Child has two overlapping physical pins on `y`/`m3` (like a three-stop
-    // column exported between outer stops) grouped into ONE rectangular site.
+    // column exported between outer stops) grouped into ONE rectangular pin.
     let pin0 = Rect::new(400, 100, 700, 1400);
     let pin1 = Rect::new(400, 1100, 700, 2500);
     let site_region = Region::from_rects([pin0, pin1]).unwrap();
@@ -6526,7 +6526,7 @@ fn copying_grouped_multi_pin_checked_child_site_preserves_backing_pins_and_scope
                 name: "y".to_string(),
                 sites: vec![AuthoredSite {
                     leaves: vec![AuthoredAccessLeaf {
-                        label: "site(port(\"X1.y\"))".to_string(),
+                        label: "pin(port(\"X1.y\"))".to_string(),
                         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
                             AuthoredChildSite {
                                 contact: "cells.X1.y".to_string(),
@@ -6554,7 +6554,7 @@ fn copying_grouped_multi_pin_checked_child_site_preserves_backing_pins_and_scope
     };
     assert!(
         draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said_ctx).is_ok(),
-        "copying grouped child site must succeed"
+        "copying grouped child pin must succeed"
     );
 
     let copied_pins: Vec<(Rect, &str)> = drawing
@@ -6932,7 +6932,7 @@ fn private_cut_l_shaped_site_quarter_turn_and_mirror_turn_forward_cleanly() {
         };
         assert!(
             draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said_ctx).is_ok(),
-            "{label}: copying rotated L-shaped private site must succeed"
+            "{label}: copying rotated L-shaped private pin must succeed"
         );
         let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
         assert!(failure.is_none(), "{label}: {failure:?}");
@@ -7009,7 +7009,7 @@ fn private_cut_l_shaped_site_quarter_turn_and_mirror_turn_forward_cleanly() {
         actual_pts.sort();
         assert_eq!(
             actual_pts, expected_pts,
-            "{label}: quarter-turned L-shaped forwarded site must preserve exact transformed \
+            "{label}: quarter-turned L-shaped forwarded pin must preserve exact transformed \
              representative points"
         );
     }

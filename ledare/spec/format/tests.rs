@@ -1355,7 +1355,7 @@ fn a_fixture_resolves_its_elements_pins_and_ground() {
             "wire(net(\"out\"), [port(\"DUT.out\"), term(\"C2.a\")]),",
         ),
         [
-            "bench:7:9: pin `a` of `CL` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:7:9: connection `a` of `CL` is on no net: connect it with a wire, a label, or a port flag",
             "bench:11:9: wire for net `out` names `C2.a`, but `C2` is no part of the module",
         ]
     );
@@ -1366,16 +1366,16 @@ fn a_fixture_resolves_its_elements_pins_and_ground() {
         ),
         [
             "bench:5:9: a fixture places the block under test once",
-            "bench:5:9: pin `inp` of `DUT2` is on no net: connect it with a wire, a label, or a port flag",
-            "bench:5:9: pin `out` of `DUT2` is on no net: connect it with a wire, a label, or a port flag",
-            "bench:5:9: pin `vdd` of `DUT2` is on no net: connect it with a wire, a label, or a port flag",
-            "bench:5:9: pin `vss` of `DUT2` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:5:9: connection `inp` of `DUT2` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:5:9: connection `out` of `DUT2` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:5:9: connection `vdd` of `DUT2` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:5:9: connection `vss` of `DUT2` is on no net: connect it with a wire, a label, or a port flag",
         ]
     );
     assert_eq!(
         bench_with("        label(net(\"vss\"), at = port(\"DUT.vss\")),\n", ""),
         [
-            "bench:4:9: pin `vss` of `DUT` is on no net: connect it with a wire, a label, or a port flag"
+            "bench:4:9: connection `vss` of `DUT` is on no net: connect it with a wire, a label, or a port flag"
         ]
     );
     assert_eq!(
@@ -1384,7 +1384,7 @@ fn a_fixture_resolves_its_elements_pins_and_ground() {
             "        label(net(\"vss\"), at = port(\"DUT.vss\")),\n        label(net(\"ibias\"), at = port(\"DUT.ibias\")),",
         ),
         [
-            "bench:19:9: label for net `ibias` names `DUT.ibias`, but `DUT` has no pin `ibias` (its pins are `inp`, `out`, `vdd`, `vss`)"
+            "bench:19:9: label for net `ibias` names `DUT.ibias`, but `DUT` has no connection `ibias` (its connections are `inp`, `out`, `vdd`, `vss`)"
         ]
     );
     assert_eq!(
@@ -3284,11 +3284,11 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
     assert_eq!(
         rendered(&check_bench(&bench, &schema()), &text, ""),
         [
-            "bench:4:9: pin `inp` of `DUT` is on no net: connect it with a wire, a label, or a port flag",
-            "bench:4:9: pin `out` of `DUT` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:4:9: connection `inp` of `DUT` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:4:9: connection `out` of `DUT` is on no net: connect it with a wire, a label, or a port flag",
             "bench:5:9: XDRIVER chains copies of the block under test by a logic gate's ports, its inputs, y, vdd and vss, and the block's are inp, out, vdd and vss",
-            "bench:11:9: wire for net `a` names `DUT.a`, but `DUT` has no pin `a` (its pins are `inp`, `out`, `vdd`, `vss`)",
-            "bench:21:9: label for net `y` names `DUT.y`, but `DUT` has no pin `y` (its pins are `inp`, `out`, `vdd`, `vss`)",
+            "bench:11:9: wire for net `a` names `DUT.a`, but `DUT` has no connection `a` (its connections are `inp`, `out`, `vdd`, `vss`)",
+            "bench:21:9: label for net `y` names `DUT.y`, but `DUT` has no connection `y` (its connections are `inp`, `out`, `vdd`, `vss`)",
         ]
     );
     // A child of the block under test, by its instance's name, of a schema
@@ -3475,7 +3475,7 @@ fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
             ""
         ),
         [
-            "bench:5:9: pin `b` of `XDRIVER` is on no net: connect it with a wire, a label, or a port flag"
+            "bench:5:9: connection `b` of `XDRIVER` is on no net: connect it with a wire, a label, or a port flag"
         ]
     );
     // Refused: no input named of a gate of two; one that the gate lacks;
@@ -5894,8 +5894,8 @@ fn a_model_edited_as_a_proto_is_held_to_the_readers_rules() {
         [
             format!("bench:1:1: {blank}"),
             "bench:7:9: \"Cl\" is no name of elements: a name is an element's name in the drawing: an upper-case letter, then upper-case letters and digits, as \"VDD\"".to_string(),
-            "bench:7:9: pin `a` of `Cl` is on no net: connect it with a wire, a label, or a port flag".to_string(),
-            "bench:7:9: pin `b` of `Cl` is on no net: connect it with a wire, a label, or a port flag".to_string(),
+            "bench:7:9: connection `a` of `Cl` is on no net: connect it with a wire, a label, or a port flag".to_string(),
+            "bench:7:9: connection `b` of `Cl` is on no net: connect it with a wire, a label, or a port flag".to_string(),
             "bench:11:9: wire for net `out` names `CL.a`, but `CL` is no part of the module".to_string(),
             "bench:19:9: label for net `vss` names `CL.b`, but `CL` is no part of the module".to_string(),
             "bench:23:1: fixtures has biased twice".to_string(),
@@ -7651,8 +7651,8 @@ fn a_switch_and_the_controlled_sources_pins_are_named() {
             SPEC
         ),
         [
-            "bench:8:9: pin `cp` of `SW` is on no net: connect it with a wire, a label, or a port flag",
-            "bench:25:9: label for net `vdd` names `SW.g`, but `SW` has no pin `g` (its pins are `a`, `b`, `cp`, `cn`)"
+            "bench:8:9: connection `cp` of `SW` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:25:9: label for net `vdd` names `SW.g`, but `SW` has no connection `g` (its connections are `a`, `b`, `cp`, `cn`)"
         ]
     );
     assert_eq!(crate::ElementKind::Switch.pins(), ["a", "b", "cp", "cn"]);

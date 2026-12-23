@@ -172,7 +172,7 @@ fn images(
     x == y && across && level
 }
 
-/// Exact canonical-region symmetry check for checked access sites, matching
+/// Exact canonical-region symmetry check for checked access pins, matching
 /// Stick's `regions_mirror` (expansion/symmetry/images.rs):
 /// - `MirrorX`: equal width, exact reflection about `four_x` (when fixed),
 ///   identical y-intervals.
@@ -337,7 +337,7 @@ fn window_words((rect, layer): (&Rect, &str)) -> String {
 
 /// Refuses `about` where its two route points aren't each other's images under
 /// `transform`, and each pair of `pairs` of two route points (or vias standing on
-/// checked site route points) that aren't images about its centre, as the rows fix
+/// checked pin route points) that aren't images about its centre, as the rows fix
 /// where each stands, so that the lowering would find the correspondence
 /// contradictory.
 fn check_images(
@@ -399,7 +399,7 @@ fn check_images(
             && !terminals_match(ta, tb, transform, four, free)
         {
             return Err(call.fail(format!(
-                "`pairs` pairs `{}` and `{}`, whose checked access sites ({} and {}) aren't \
+                "`pairs` pairs `{}` and `{}`, whose checked access pins ({} and {}) aren't \
                  each other's exact {kind} images about `{}` and `{}`",
                 p.name,
                 q.name,
@@ -413,8 +413,8 @@ fn check_images(
     Ok(())
 }
 
-/// Validates checked child access-site geometry for `image(..., about = ..., attach = ...)`
-/// so paired checked sites satisfy exact transformed-region symmetry just like
+/// Validates checked child access-pin geometry for `image(..., about = ..., attach = ...)`
+/// so paired checked pins satisfy exact transformed-region symmetry just like
 /// `correspondence` and Stick symmetry.
 pub(crate) fn check_checked_images(
     call: &Call,
@@ -436,7 +436,7 @@ pub(crate) fn check_checked_images(
     {
         return Err(call.fail(format!(
             "`about` is `{}`, at {}, and `{}`, at {}, which aren't each other's images under \
-             {kind}: paired checked access sites must have equal transformed geometry on one layer",
+             {kind}: paired checked access pins must have equal transformed geometry on one layer",
             about.0.name,
             window_words((&a.rect, a.layer.as_str())),
             about.1.name,
@@ -452,7 +452,7 @@ pub(crate) fn check_checked_images(
         {
             return Err(call.fail(format!(
                 "`attach` pairs `{}` at {} with `{}` at {}, which aren't each other's images \
-                 under {kind} about `{}` and `{}`: paired checked access sites must have equal \
+                 under {kind} about `{}` and `{}`: paired checked access pins must have equal \
                  transformed geometry on one layer",
                 p.name,
                 window_words((&x.rect, x.layer.as_str())),

@@ -151,7 +151,7 @@ def _pair(devices, gates, drains):
             expose(net(gate_image), side.counterpart(gate_column)),
             expose(net(drain_net), drain_column),
             expose(net(drain_image), side.counterpart(drain_column)),
-            expose(net("vss"), sites = {"left": ground, "right": side.counterpart(ground)}),
+            expose(net("vss"), pins = {"left": ground, "right": side.counterpart(ground)}),
         ],
     )
 
@@ -226,7 +226,7 @@ def layout():
         exports = [
             expose(port("inp"), contacts(top_row, net("inp"))[0]),
             expose(port("inn"), contacts(top_row, net("inn"))[0]),
-            expose(port("vss"), sites = {"left": vss_pins[0], "right": vss_pins[1]}),
+            expose(port("vss"), pins = {"left": vss_pins[0], "right": vss_pins[1]}),
             expose(port("outn"), contacts(bottom_row, net("outn"))[0]),
             expose(port("outp"), contacts(bottom_row, net("outp"))[0]),
         ],

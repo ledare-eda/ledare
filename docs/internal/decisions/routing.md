@@ -9398,7 +9398,7 @@ once the graph is lowered, where the rows stand then, placed again, checks that
 each pin of a meet's set touches one of the other's on its layer, on the meet's
 net, refused at the meet's place where it doesn't, and states each exclusion,
 which `finish` holds. Legacy `pass_through` and `Expanded.passed` (now reserved)
-have been retired: forwarding child pins and sites is declared explicitly in
+have been retired: forwarding a child's ports and pins is declared in
 `layout(interface = interface(exports = [...]))` via `forward(...)` and
 `contact_set(..., key = ...)` (and schematic `Port.edge` was retired in
 layout_library.md, "**Where a parent joins a port belongs to the layout's
@@ -10771,7 +10771,7 @@ schematics' (schematics.md, "What a schematic names of its circuit is a
 reference that says its kind, ..."). A diagram's own names, of columns, rows and
 formulas, stay bare, so a column `inp` and `net("inp")` never read as one thing.
 A pattern stays a string, as a small language of its own, and so do layers,
-edges, site and landmark names. A path into a placed block, `part("X1/M1")`, is
+edges, pin and landmark names. A path into a placed block, `part("X1/M1")`, is
 taken only by the statements of matched groups, which already named devices so.
 
 - **`expose(port("inp"), access)` gives a port its metal.** The schematic
@@ -10789,16 +10789,30 @@ taken only by the statements of matched groups, which already named devices so.
 - **The interface's list is `exports`.** An entry gives a port or a net its
   metal, forwards a child's port or forwards a group of them. *Rejected:*
   `ports` (the schematic declares those, and a subcell has none).
-- **`key = "upper"` takes the site of that name on each pin of a set,** the word
-  and the string of `site(port("X3.vdd"), key = "upper")`, in `contacts` and
-  `contact_set`; `reaches` and `continuable` choose a site by it too.
-  *Rejected:* lists of names to take or to leave out, `only_sites` and
-  `without_sites` (no block needed two names of one set, or all but one, which
-  two sets say); an entry `site(key = "upper")` of `only` (it names no site, and
-  reads as one).
-- **A site's name is a keyword, `site(port("X3.vdd"), key = "left")`.** Most are
+- **`key = "upper"` takes the pin of that name of each port of a set,** the word
+  and the string of `pin(port("X3.vdd"), key = "upper")`, in `contacts` and
+  `contact_set`; `reaches` and `continuable` choose a pin by it too. *Rejected:*
+  lists of names to take or to leave out, `only_sites` and `without_sites` (no
+  block needed two names of one set, or all but one, which two sets say); an
+  entry `pin(key = "upper")` of `only` (it names no pin, and reads as one).
+- **A piece of a port's metal is a pin, `pin(port("X3.vdd"))`,** which
+  `expose(port("vdd"), pins = {"left": a, "right": b})` gives and
+  `connect(port("vdd"), all_pins = True)` asks for. A port is what a parent
+  connects to, and a pin is where it connects to it, as in a layout editor,
+  where a terminal's pins are its shapes. The other use of the word, for a
+  connection itself, has words of its own, `port` and `term` (schematics.md, "A
+  block's connections are ports, ..."), so `pin` is free for the metal. **A pin
+  belongs to a port, and in a subcell to a net, never to a part,** in what an
+  author writes and in what the guides and messages say: "the pins of X1's port
+  `vdd`", not "X1's pins", which would read as its ports. `pin("M1.g")` is
+  refused with the connection to write. *Rejected:* `site` (a word of Ledare's
+  own, for what every layout tool calls a pin, and the word of the places where
+  the lowering chooses a construction); LEF's words, whose `PIN` is the
+  connection and whose `PORT` is a piece of its metal (the reverse of Verilog's
+  `port`, which a schematic takes).
+- **A pin's name is a keyword, `pin(port("X3.vdd"), key = "left")`.** Most are
   `left` or `right` and read as directions, which they aren't: a mirrored cell's
-  site `left` stands on the right. `edge_part(run, "left")` has the same shape
+  pin `left` stands on the right. `edge_part(run, "left")` has the same shape
   and does name an edge.
 - **`reaches(port_group("bits"), to = ...)` promises each member of a group,**
   whose word was `reaches_group`: its argument says which it is of.
@@ -13702,12 +13716,13 @@ drawn before it", a port that the schematic hasn't, and the nets of a drawn
 schematic's intents, which the schematic's own checks read. Python's
 `MatchedNets`, the routing inspection's, still finds such a net no distinct
 counterpart: it is no front end's, and Python reaches `net_problem` through no
-binding. A net that the schematic has, asked for by another pin on it, a
-device's terminal or an instance's port by a pin's form, is refused in the words
-of a net's one name, "'M3.s' is on the net 'M1.d'; write 'M1.d'" (schematics.md,
-"A net's name is an identifier or the pin that names it, ..."), at the same
-steps, `net_problem` finding the pin among the module's devices and instances.
-Tests: the statements' `a_net_is_the_blocks_or_none`,
+binding. A net that the schematic has, asked for by another connection on it, a
+device's terminal or an instance's port by a connection's form, is refused in
+the words of a net's one name, "'M3.s' is on the net 'M1.d'; write 'M1.d'"
+(schematics.md, "A net's name is an identifier or the connection that names it,
+..."), at the same steps, `net_problem` finding the connection among the
+module's devices and instances. Tests: the statements'
+`a_net_is_the_blocks_or_none`,
 `a_net_asked_for_by_another_pin_on_it_is_told_the_name_to_write`,
 `a_statements_nets_are_each_refused_in_a_nets_words` and
 `a_shield_and_the_net_that_it_shields_are_the_schematics`, and the statements'
@@ -15267,10 +15282,19 @@ changing geometry. Unmapped neighbors are reported, and unsupported hierarchy or
 partial intent selection raises an error. The report uses a package-owned proto;
 normalized runs retain every contributing segment name as candidate provenance,
 not exact per-segment attribution. Native row shapes use geometric owner names.
-*Rejected:* summing overlapping rectangles; choosing a physical frame from
-circuit symmetry; presenting equal geometry as matching/signoff; calling the
-viewing radius a coupling cutoff; requiring a persistent routing schema or
-Python source round-trip to provide useful inspection.
+What a target's layout drew comes from the layout target's output group
+`lowered`, the lowering's `Drawn`, its rows and the circuit, which
+`open_lowered` reads, so that another repository can inspect its own blocks.
+They are the block's own drawing's, so rows that place a subcell are refused:
+its metal is in neither, the schematic is flat all the same, and the routes
+outside it could agree where those inside don't. *Rejected:* making the drawers
+public for it, which draw in a tool's process and would be an API to keep, where
+the build has drawn the layout already; a target of the files for each block,
+where a `filegroup` of the output group serves the few that want them; summing
+overlapping rectangles; choosing a physical frame from circuit symmetry;
+presenting equal geometry as matching/signoff; calling the viewing radius a
+coupling cutoff; requiring a persistent routing schema or Python source
+round-trip to provide useful inspection.
 
 **Separate assistance integration from further block adoption.** A complete
 native-row specimen checks inspection and DRC/LVS on both PDKs, its graph in

@@ -4,8 +4,8 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("d"), sites = {"left": d_left, "right": d_right}),
-            expose(port("g"), sites = {"left": g_left, "right": g_right}),
+            expose(port("d"), pins = {"left": d_left, "right": d_right}),
+            expose(port("g"), pins = {"left": g_left, "right": g_right}),
             expose(port("s"), s_col),
         ],
         requires_from_parent = [

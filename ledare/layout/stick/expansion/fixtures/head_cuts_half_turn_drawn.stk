@@ -4,10 +4,10 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("vss"), sites = {"left": vss_left, "right": vss_right}),
+            expose(port("vss"), pins = {"left": vss_left, "right": vss_right}),
             expose(
                 port("bias"),
-                sites = {
+                pins = {
                     "top": edge_part(bias_left, "top"),
                     "bottom": edge_part(bias_right, "bottom"),
                 },

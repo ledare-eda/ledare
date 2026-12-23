@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The placed contacts by name, by band and by net, with the child sites that
+//! The placed contacts by name, by band and by net, with the child pins that
 //! `interface(...)` exports, as the symmetry statements look them up
 //! ([`SymmetrySiteTable`]).
 
@@ -17,8 +17,8 @@ use super::cell_pins::CellPinCandidate;
 use super::images::{Mirror, checked_contact_region, images};
 use crate::contacts::{self, window};
 
-/// Pre-indexed placed contact with its decoded exact canonical site region for
-/// symmetry pairing and unpaired-site reporting.
+/// Pre-indexed placed contact with its decoded exact canonical pin region for
+/// symmetry pairing and unpaired-pin reporting.
 pub(super) struct SymmetrySite<'a> {
     pub(super) contact: &'a Contact,
     window: Rect,
@@ -38,7 +38,7 @@ impl<'a> SymmetrySite<'a> {
     }
 }
 
-/// An actively exported child site from `Variant.interface`, resolved once in
+/// An actively exported child pin from `Variant.interface`, resolved once in
 /// [`SymmetrySiteTable`].
 pub(super) struct ExportedSite<'a> {
     pub(super) contact: &'a Contact,
@@ -47,8 +47,8 @@ pub(super) struct ExportedSite<'a> {
     pub(super) range: Span,
 }
 
-/// Unified table of placed sites (with pre-decoded exact canonical regions) and
-/// authored `interface(...)` child-site exports for Stick symmetry expansion.
+/// Unified table of placed pins (with pre-decoded exact canonical regions) and
+/// authored `interface(...)` child-pin exports for Stick symmetry expansion.
 pub(in crate::expand) struct SymmetrySiteTable<'a> {
     by_name: BTreeMap<&'a str, SymmetrySite<'a>>,
     by_band: BTreeMap<Id, Vec<&'a str>>,
@@ -60,7 +60,7 @@ pub(in crate::expand) struct SymmetrySiteTable<'a> {
 
 impl<'a> SymmetrySiteTable<'a> {
     /// Builds the table once from `expander` and `rows`, decoding every placed
-    /// canonical site region and resolving every `interface(...)` child-site
+    /// canonical pin region and resolving every `interface(...)` child-pin
     /// export into one unified lookup structure.
     fn build(expander: &mut Expander<'a>, rows: &'a Rows) -> Self {
         let variant = expander.variant;

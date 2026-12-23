@@ -16,7 +16,7 @@ fn resistor() -> device::Kind {
     .into()
 }
 
-/// Each pin on its net.
+/// Each connection on its net.
 fn on(pins: &[(&str, &str)]) -> BTreeMap<String, Connected> {
     pins.iter()
         .map(|(pin, net)| (pin.to_string(), Connected::Net(net.to_string())))
@@ -160,19 +160,19 @@ fn the_pins_checks_in_their_order() {
     let pins = on(&[("a", "a"), ("x", "x"), ("c", "c")]);
     assert_eq!(
         script(netlist.place_device("R1", resistor(), &pins)),
-        "part R1 has no pin c, x (its pins are a, b, body)"
+        "part R1 has no connection c, x (its connections are a, b, body)"
     );
     let pins = on(&[("a", ""), ("body", "vss")]);
     assert_eq!(
         script(netlist.place_device("R1", resistor(), &pins)),
-        "pin a, b of part R1 is not connected"
+        "connection a, b of part R1 is not connected"
     );
     let leaf = child(module::Kind::TESTBENCH);
     assert_eq!(
         script(netlist.place_instance("XL", &leaf, &on(&[("a", "a"), ("b", "b"), ("vss", "v")]))),
         "part XL is ideal (a testbench element) but this is a manufacturable block"
     );
-    // A pin left open is connected.
+    // A connection left open is connected.
     let mut pins = on(&[("a", "a"), ("body", "vss")]);
     pins.insert("b".to_string(), Connected::Open(String::new()));
     netlist
@@ -218,8 +218,8 @@ fn the_nets_rule_each_failure_on_a_line() {
         pins.insert("b".to_string(), Connected::Open(name.to_string()));
         pins
     };
-    // Open on a port; two pins on one open net; a no_connect port with a
-    // pin; and a net on one pin.
+    // Open on a port; two connections on one open net; a no_connect port with a
+    // connection; and a net on one connection.
     netlist
         .place_device("R1", resistor(), &open("b"))
         .expect("placed");
@@ -238,12 +238,12 @@ fn the_nets_rule_each_failure_on_a_line() {
     assert_eq!(
         script(netlist.build("chain", &stated)),
         [
-            "pin b of R1 is left open, no_connect(\"b\"), on b, which is a port of chain",
-            "pins b of R2 and a of R3 are on spare, which no_connect(\"spare\") states open: each \
-             pin left open is on a net of its own",
-            "port nc of chain is stated no_connect, but pin body of R3 is on it",
-            "pin b of R3 is connected to nothing else: its net, lone, is no port of chain and on \
-             no other pin; a pin left open on purpose is on no_connect()",
+            "connection b of R1 is left open, no_connect(\"b\"), on b, which is a port of chain",
+            "connections b of R2 and a of R3 are on spare, which no_connect(\"spare\") states open: each \
+             connection left open is on a net of its own",
+            "port nc of chain is stated no_connect, but connection body of R3 is on it",
+            "connection b of R3 is connected to nothing else: its net, lone, is no port of chain and on \
+             no other connection; a connection left open on purpose is on no_connect()",
         ]
         .join("\n")
     );

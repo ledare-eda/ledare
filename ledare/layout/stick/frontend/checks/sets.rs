@@ -162,8 +162,8 @@ impl<'a> Checker<'a> {
                 self.fail(
                     filter.range,
                     format!(
-                        "`{keyword}` selects a named site of a row of cells, not a device row: \
-                         {} has no block layout sites",
+                        "`{keyword}` selects a named pin of a row of cells, not a device row: \
+                         {} has no block layout pins",
                         self.name(of.band)
                     ),
                 );
@@ -174,7 +174,7 @@ impl<'a> Checker<'a> {
                     entry.range,
                     format!(
                         "`{keyword}` uses {}, but {} is a device row and schematic device \
-                         terminals have no named sites",
+                         terminals have no named pins",
                         entry.code(),
                         self.name(of.band)
                     ),
@@ -197,13 +197,13 @@ impl<'a> Checker<'a> {
                     let sub = c.subcell.as_deref().unwrap_or_default();
                     let site_hint = self
                         .subcell_site_keys_hint(sub, net)
-                        .map(|keys| format!(" (available site keys on {net:?}: {keys})"))
+                        .map(|keys| format!(" (available pin keys on {net:?}: {keys})"))
                         .unwrap_or_default();
                     self.fail(
                         filter.range,
                         format!(
-                            "`{keyword}` filters schematic instance pins, not a subcell's row: {} \
-                             places private subcell `{sub}`; choose one of its sites by `key` on {} \
+                            "`{keyword}` filters schematic instances' ports, not a subcell's row: {} \
+                             places private subcell `{sub}`; choose one of its pins by `key` on {} \
                              instead{site_hint}",
                             self.name(of.band),
                             self.name(of.band),
@@ -271,11 +271,11 @@ impl<'a> Checker<'a> {
                 {
                     let keys_hint = self
                         .subcell_site_keys_hint(sub, net)
-                        .map(|keys| format!(" with site keys {keys}"))
+                        .map(|keys| format!(" with pin keys {keys}"))
                         .unwrap_or_default();
                     format!(
                         " (instance {:?} is inside private subcell `{sub}` placed in {}; \
-                         choose one of that subcell's sites by `key` on {}{keys_hint})",
+                         choose one of that subcell's pins by `key` on {}{keys_hint})",
                         entry.device,
                         self.name(row_id),
                         self.name(row_id)
@@ -481,7 +481,7 @@ impl<'a> Checker<'a> {
                     c.range,
                     format!(
                         "this wire mixes `inner`/`outer` and `only`/`without` on {}'s contacts \
-                         of {:?}: split one set by position (`inner`/`outer`) or by pin name \
+                         of {:?}: split one set by position (`inner`/`outer`) or by name \
                          (`only`/`without`), not both",
                         self.whose(c.of),
                         c.net

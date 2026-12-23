@@ -340,6 +340,7 @@ fn simulator_config_maps_params_and_monte_carlo_sessions_on_both_pdks() {
             }],
             session_seeds: vec![],
             mismatch_mask: None,
+            wiring_ablation: None,
         };
         assert_eq!(nom.monte_carlo_session(&pdk).unwrap(), (0, 0));
         let cfg = nom.simulator_config(&pdk).unwrap();

@@ -62,17 +62,17 @@ pub const STATED_FILL: &str = "no_notch_fill";
 pub const IMAGE_FILL: &str = "its mirror image's pad isn't filled alike";
 pub const MATCHED_FILL: &str = "its matched group's pads aren't filled alike";
 pub const MATCHED_PAD: &str = "its matched group's pads aren't drawn alike";
-pub const CHECKED_SITE: &str = "checked child access site boundary";
+pub const CHECKED_SITE: &str = "the edge of a checked child's pin";
 const CORNER_NECK: &str = "same-net corner neck";
 const SPACING: &str = "metal or cut spacing, or abutment";
 
 /// Whether `shape` (a candidate pad or notch fill) at `cut` exits the exact
-/// rectilinear region of any nonrectangular checked child access site that
+/// rectilinear region of any nonrectangular pin of a checked child that
 /// `cut` lands on.
 ///
-/// Rectangular sites retain standard G13 relaxed enclosures (required
+/// Rectangular pins retain standard G13 relaxed enclosures (required
 /// pre-finishing pad containment is enforced during lowering and external
-/// wiring). Nonrectangular sites matching `(shape.layer, shape.net)` whose
+/// wiring). Nonrectangular pins matching `(shape.layer, shape.net)` whose
 /// exact region contains `cut.rect` constrain `shape` so finishing metal never
 /// spills outside the exact region or into a notch/cavity.
 pub fn checked_site_blocks(room: &Room, cut: &Kept, shape: &Kept) -> bool {

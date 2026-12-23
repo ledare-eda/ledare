@@ -14,14 +14,8 @@ def X1():
             exports = [
                 forward(port("X1.a")),
                 forward(port("X2.y")),
-                expose(
-                    net("vdd"),
-                    sites = {"x1": site(port("X1.vdd")), "x2": site(port("X2.vdd"))},
-                ),
-                expose(
-                    net("vss"),
-                    sites = {"x1": site(port("X1.vss")), "x2": site(port("X2.vss"))},
-                ),
+                expose(net("vdd"), pins = {"x1": pin(port("X1.vdd")), "x2": pin(port("X2.vdd"))}),
+                expose(net("vss"), pins = {"x1": pin(port("X1.vss")), "x2": pin(port("X2.vss"))}),
             ],
         ),
         frames = [

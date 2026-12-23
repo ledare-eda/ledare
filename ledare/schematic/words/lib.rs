@@ -22,23 +22,22 @@
 //!   a matched group, each a word of its own, with its class's name and its
 //!   property, the geometric first ([`GEOMETRIC`]). Each keyword says what a
 //!   call that leaves it out gives ([`Keyword`], [`SizeKeyword`]).
-//! - **The constructors,** from plain values to the declarations' messages:
-//!   a port ([`PortWord::port`]), a pin ([`pin`], [`open_pin`]), a device
+//! - **The constructors,** from plain values to the declarations' messages: a
+//!   port ([`PortWord::port`]), a connection ([`pin`], [`open_pin`]), a device
 //!   ([`DeviceWord::device`]), an instance ([`instance`]) and each intent
 //!   ([`PresetWord::intent`], [`PairWord::intent`], [`NetWord::intent`],
 //!   [`GroupWord::intent`], [`parasitic_symmetry`], [`aging_critical`],
-//!   [`forward_biased`], [`dummy_switch`]). Each gives what a call leaves
-//!   out, `None`, its table's default. With them, the checks that don't
-//!   depend on a file's syntax: a name's and a net's form ([`Name`],
-//!   [`Net`]), a ratio whose denominator is 0 as written ([`Ratio::new`])
-//!   or isn't positive as read from the parameters ([`Ratio::read`]), a
-//!   `ledare.MosfetSize` as the four sizes ([`MosfetSize`]) and its
-//!   `copies` ([`MosfetSize::copies`]), and a dummy switch's size from its
-//!   switch's ([`dummy_switch_size`]). Once a module's pins are on their
-//!   nets, a net's one name: a dotted name a pin's, the first of its net's
-//!   ([`dotted_net_problem`]), and a net asked for by another pin on it
-//!   refused with the name to write ([`pin_on_net`],
-//!   [`on_the_net`]).
+//!   [`forward_biased`], [`dummy_switch`]). Each gives what a call leaves out,
+//!   `None`, its table's default. With them, the checks that don't depend on a
+//!   file's syntax: a name's and a net's form ([`Name`], [`Net`]), a ratio
+//!   whose denominator is 0 as written ([`Ratio::new`]) or isn't positive as
+//!   read from the parameters ([`Ratio::read`]), a `ledare.MosfetSize` as the
+//!   four sizes ([`MosfetSize`]) and its `copies` ([`MosfetSize::copies`]), and
+//!   a dummy switch's size from its switch's ([`dummy_switch_size`]). Once a
+//!   module's connections are on their nets, a net's one name: a dotted name a
+//!   connection's, the first of its net's ([`dotted_net_problem`]), and a net
+//!   asked for by another connection on it refused with the name to write
+//!   ([`pin_on_net`], [`on_the_net`]).
 //! - **The matches** over the declarations' intents ([`word_of`]) and over
 //!   the devices' kinds ([`DeviceWord::of`]), with an arm for each and no
 //!   `_`, which give each its word: a case or a kind that

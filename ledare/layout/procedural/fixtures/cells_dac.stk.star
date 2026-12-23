@@ -48,11 +48,11 @@ def layout():
     topp = route_point("topp_pin", source = "arrays.XP.top")
     return interface(
         exports = [
-            expose(port("vss"), sites = {"left": fall, "right": side.counterpart(fall)}),
+            expose(port("vss"), pins = {"left": fall, "right": side.counterpart(fall)}),
             expose(port("vdd"), vdd),
             expose(port("topp"), topp),
         ],
         requires_from_parent = [
-            connect(port("vss"), all_sites = True),
+            connect(port("vss"), all_pins = True),
         ],
     )

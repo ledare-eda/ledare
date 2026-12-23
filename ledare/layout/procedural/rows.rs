@@ -459,7 +459,7 @@ impl FilterScope for ScriptRowScope<'_> {
 
 /// Resolves the placed contacts of `set` in left-to-right order, returning the
 /// row and selected contacts (omitting `optional_site` contacts by default and
-/// applying any pin/site filter).
+/// applying any pin filter).
 pub(crate) fn resolve_pin_set_contacts<'a>(
     rows: &'a Rows,
     declared_rows: &[Declared],
@@ -547,7 +547,7 @@ fn resolve_set_contacts_with_declared<'a>(
 /// The names of the pins of `set` as `rows` place them, left to right: of
 /// its row's cells, or of its half's, those on its net, the cells'
 /// terminals and rails, omitting `optional_site` contacts by default and
-/// resolving any pin/site filter.
+/// resolving any pin filter.
 fn set_pins(
     rows: &Rows,
     all_rows: &[(String, String, Native)],

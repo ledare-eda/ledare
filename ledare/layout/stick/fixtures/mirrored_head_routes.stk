@@ -6,7 +6,7 @@ layout(
         exports = [
             expose(
                 port("g"),
-                sites = {"left": edge_part(g_left, "bottom"), "right": edge_part(g_col, "bottom")},
+                pins = {"left": edge_part(g_left, "bottom"), "right": edge_part(g_col, "bottom")},
             ),
             expose(port("d"), edge_part(d_col, "top")),
             expose(port("s"), s_col),

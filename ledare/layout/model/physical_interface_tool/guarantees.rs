@@ -225,7 +225,7 @@ pub(super) fn check_local_guarantees(
                                 if 2 * depth < across {
                                     ok = false;
                                     failure_reason = Some(format!(
-                                        "continuable offer on port `{}` site `{}` (layer {:?}) \
+                                        "continuable offer on port `{}` pin `{}` (layer {:?}) \
                                          strip is {across} nm wide but only {depth} nm deep; \
                                          continuation anchoring requires full-width depth of at \
                                          least half its width",
@@ -239,7 +239,7 @@ pub(super) fn check_local_guarantees(
                                 {
                                     ok = false;
                                     failure_reason = Some(format!(
-                                        "continuable offer on port `{}` site `{}` (layer {:?}) \
+                                        "continuable offer on port `{}` pin `{}` (layer {:?}) \
                                          has off-grid strip bounds [{}, {}, {}, {}] on a {grid} nm \
                                          grid",
                                         offer.port, offer.site_key, s.layer, d.x0, d.y0, d.x1, d.y1
@@ -247,7 +247,7 @@ pub(super) fn check_local_guarantees(
                                 } else if grid > 0 && across % (2 * grid) != 0 {
                                     ok = false;
                                     failure_reason = Some(format!(
-                                        "continuable offer on port `{}` site `{}` (layer {:?}) \
+                                        "continuable offer on port `{}` pin `{}` (layer {:?}) \
                                          strip is {across} nm wide on a {grid} nm grid (an odd \
                                          number of grid steps across); continuation centre \
                                          placement requires an even number of grid steps",
@@ -259,7 +259,7 @@ pub(super) fn check_local_guarantees(
                                 {
                                     ok = false;
                                     failure_reason = Some(format!(
-                                        "continuable offer on port `{}` site `{}` (layer {:?}) \
+                                        "continuable offer on port `{}` pin `{}` (layer {:?}) \
                                          strip is {across} nm wide, narrower than {layer} minimum \
                                          width {min_w} nm",
                                         offer.port,
@@ -297,7 +297,7 @@ pub(super) fn check_local_guarantees(
                         vec![InterfaceDiagnostic {
                             message: failure_reason.unwrap_or_else(|| {
                                 format!(
-                                    "mating offer on `{}` site `{}` is not backed by drawn \
+                                    "mating offer on `{}` pin `{}` is not backed by drawn \
                                      same-net metal on a matching designated conductor end \
                                      reaching cell outline {bounds}",
                                     offer.port, offer.site_key

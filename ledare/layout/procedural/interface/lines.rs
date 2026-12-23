@@ -624,7 +624,7 @@ fn resolve_child_site_midline(
     let Some(placed) = recorder.placed.as_ref() else {
         errors.push(Diagnostic::at(
             place,
-            "`midline` on a placed site requires `place_rows`",
+            "`midline` on a placed pin requires `place_rows`",
         ));
         return None;
     };
@@ -655,7 +655,7 @@ fn resolve_child_site_midline(
         errors.push(Diagnostic::at(
             place,
             format!(
-                "`midline({site})` cannot derive a centreline from an undirected or bent site: \
+                "`midline({site})` cannot derive a centreline from an undirected or bent pin: \
                  publish a named landmark on `{}` and reference it with \
                  `landmark_of(..., \"<landmark>\")`",
                 site.instance

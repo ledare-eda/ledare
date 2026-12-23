@@ -4,8 +4,8 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("tail"), sites = {"left": a_pin, "right": b_pin}),
-            expose(port("vss"), sites = {"left": v_pin, "right": w_pin}),
+            expose(port("tail"), pins = {"left": a_pin, "right": b_pin}),
+            expose(port("vss"), pins = {"left": v_pin, "right": w_pin}),
             expose(port("ibias"), s_ibias),
         ],
         requires_from_parent = [

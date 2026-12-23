@@ -733,7 +733,7 @@ fn flat_shapes(drawing: &Drawing, name: &str) -> Result<Vec<(String, Rect, Strin
 
 /// What the expansion says of the diagram's rows of cells, done once its
 /// graph is lowered, where the rows stand then (as the Python drawing's `cells` did):
-/// each forwarded child site in `authored_interface` drawn and pinned as the port's
+/// each forwarded child pin in `authored_interface` drawn and pinned as the port's
 /// own; each `meet` checked on the drawn cell (`met`); and each
 /// `exclude_fill` stated.
 fn cells(
@@ -894,17 +894,14 @@ fn checked_contact_site_region(
     let proto_reg = found.site_region.as_option().ok_or_else(|| {
         Refusal::raised_as(
             "RowsError",
-            format!(
-                "checked site `{}` is missing its canonical site_region",
-                found.name
-            ),
+            format!("checked pin `{}` has no canonical region", found.name),
         )
     })?;
     let reg = physical_interface::Region::from_proto_normalized(proto_reg).map_err(|e| {
         Refusal::raised_as(
             "RowsError",
             format!(
-                "checked site `{}` has malformed canonical site_region: {e}",
+                "checked pin `{}` has a malformed canonical region: {e}",
                 found.name
             ),
         )
@@ -912,19 +909,16 @@ fn checked_contact_site_region(
     if reg.is_empty() {
         return Err(Refusal::raised_as(
             "RowsError",
-            format!(
-                "checked site `{}` has an empty canonical site_region",
-                found.name
-            ),
+            format!("checked pin `{}` has an empty canonical region", found.name),
         ));
     }
     Ok(reg)
 }
 
 /// Expands a placed contact's exact canonical `site_region` slabs when present
-/// and non-empty so nonrectangular checked sites never expose excluded notch
+/// and non-empty so nonrectangular checked pins never expose excluded notch
 /// metal via their bounding box; refuses missing/malformed/empty regions on
-/// checked sites and falls back to `base_shape.rect` only for unchecked
+/// checked pins and falls back to `base_shape.rect` only for unchecked
 /// synthetic/external rectangular pins.
 fn contact_site_rects(
     found: &placed_rust_proto::ledare::rows::Contact,
@@ -945,10 +939,10 @@ fn contact_site_rects(
 /// Returns the individual `(parent_rect, child_pin_scope, subcell_pin_index)`
 /// records to copy for `found`.
 ///
-/// For both checked schematic child sites and checked private subcell sites,
+/// For both checked schematic child pins and checked private subcell pins,
 /// preserves the callee's individual backing `Cell.pins` records (clipped to
-/// the site's exact canonical `site_region` in the callee's local frame so
-/// nonrectangular sites never leak excluded notch metal) and each pin's own
+/// the pin's exact canonical `site_region` in the callee's local frame so
+/// nonrectangular pins never leak excluded notch metal) and each pin's own
 /// `scope`. Each clipped local rectangle is transformed individually by `tf`
 /// rather than re-canonicalized in parent coordinates, so quarter-turns and
 /// mirrors never re-subdivide backing pins or displace geometric representative
@@ -1178,7 +1172,7 @@ fn resolve_subcell_pin_index(
     u32::try_from(pin_idx).ok()
 }
 
-/// Resolves all child site attributions and transformed extraction points for a
+/// Resolves all child pin attributions and transformed extraction points for a
 /// forwarded child or subcell pin.
 ///
 /// When `is_subcell` is true, returns a placeholder `ForwardedSite` covering
@@ -1187,9 +1181,9 @@ fn resolve_subcell_pin_index(
 /// only the originating pin's resolved `SiteBacking`s without coupling ancestor
 /// `draw` actions to subcell `DrawingBindings`.
 ///
-/// When `instance` is a checked schematic child with sites on
+/// When `instance` is a checked schematic child with pins on
 /// `(child_port, layer)` whose exact intersection with `pin_rect` in
-/// child-local coordinates is non-empty, every matching site is emitted with
+/// child-local coordinates is non-empty, every matching pin is emitted with
 /// its exact clipped canonical `Region` (preserving L/U and other
 /// nonrectangular shapes), bounding box, and transformed interior extraction
 /// point, sorted deterministically by `(child_site_key, rect)` independent of
@@ -1338,9 +1332,9 @@ fn forwarded_child_sites(
             };
         }
         if iface.identity.as_option().is_some_and(|id| !id.unchecked) {
-            // A checked child's public access sites are exclusively those
+            // A checked child's public access pins are exclusively those
             // declared on its `PhysicalInterface`. A copied physical pin
-            // outside every declared site keeps its physical shape provenance
+            // outside every declared pin keeps its physical shape provenance
             // (`RunContribution` and `LayerOwnership`) and transformed
             // geometric representative point without fabricating an unnamed
             // `ForwardedCopy`.
@@ -1583,7 +1577,7 @@ fn met(
                 wrong.join("; ")
             )));
         }
-        // Independent offered-end seam check for checked sites: extra metal on
+        // Independent offered-end seam check for checked pins: extra metal on
         // the net cannot rescue a short or missing offered-end overlap.
         let contact_info = |name: &str| contacts_by_name.get(name).copied();
         let has_checked = meet
@@ -1610,7 +1604,7 @@ fn met(
                         if c.site_key.is_empty() {
                             format!("{}.{}", c.device, c.terminal)
                         } else {
-                            format!("{}.{} (site {:?})", c.device, c.terminal, c.site_key)
+                            format!("{}.{} (pin {:?})", c.device, c.terminal, c.site_key)
                         }
                     }
                     _ => name.to_string(),

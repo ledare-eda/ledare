@@ -1774,7 +1774,7 @@ py_test(
 )
 
 # Checked child variants and parent fixtures exercising exact nonrectangular
-# site forwarding, named site survival across private subcell cuts, and
+# pin forwarding, named pin survival across private subcell cuts, and
 # collision-free `SiteBacking` key allocation.
 binary_proto(
     name = "checked_drawn_l_gf180mcuD_interface_declarations",

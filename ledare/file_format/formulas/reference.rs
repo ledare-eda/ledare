@@ -48,9 +48,8 @@ pub enum Shape<'e> {
     Reference(Kind, &'e Py),
     /// A kind's word around something else.
     Malformed(Kind),
-    /// `pin` around one argument, which is no kind's word
-    /// ([`Given::Pin`]).
-    Pin(&'e Py),
+    /// `pin` around one string, which is no kind's word ([`Given::Pin`]).
+    Pin(&'e str),
     /// A string literal.
     Str,
     /// Anything else, as a message names it.
@@ -78,7 +77,8 @@ pub fn shape(expr: &Py) -> Shape<'_> {
     match (word.and_then(|word| Kind::named(word, name)), argument) {
         (Some(kind), Some(argument)) => Shape::Reference(kind, argument),
         (Some(kind), None) => Shape::Malformed(kind),
-        (None, Some(argument)) if word == Some("pin") => Shape::Pin(argument),
+        (None, Some(Py::StringLiteral(_))) if word == Some("pin") => Shape::Pin(name),
+        (None, _) if word == Some("pin") => Shape::Other("a pin"),
         (None, _) => Shape::Other(described(expr)),
     }
 }
@@ -108,10 +108,7 @@ pub fn reference(
             let name = host.string_literal(expr, wanted.what)?;
             return fail(host, range, wanted.refusal(Given::Str(&name.value)));
         }
-        Shape::Pin(argument) => {
-            let name = host.string_literal(argument, "`pin`'s name")?;
-            return fail(host, range, wanted.refusal(Given::Pin(&name.value)));
-        }
+        Shape::Pin(name) => return fail(host, range, wanted.refusal(Given::Pin(name))),
         Shape::Other(other) => return fail(host, range, wanted.refusal(Given::Other(other))),
     };
     if !wanted.kinds.contains(&kind) {

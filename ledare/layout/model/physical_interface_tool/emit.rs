@@ -145,7 +145,7 @@ pub(super) struct Parent<'a> {
     pub(super) package_top: &'a str,
     pub(super) module: &'a Module,
     pub(super) circuit: CircuitInstances<'a>,
-    /// The port groups and ports of `module`, with a site for each drawn pin.
+    /// The port groups and ports of `module`, with a pin for each drawn pin.
     pub(super) groups: Vec<PortGroup>,
     ports: Vec<InterfacePort>,
 }
@@ -175,7 +175,7 @@ impl<'a> Parent<'a> {
     }
 
     /// The interface that the drawing and the circuit alone give, unchecked: a
-    /// site for each drawn pin and no policy.
+    /// pin for each drawn pin and no policy.
     fn unchecked_interface(&self, identity: &InterfaceIdentity) -> PhysicalInterface {
         let mut identity = identity.clone();
         identity.unchecked = true;
@@ -472,7 +472,7 @@ fn structured_candidate(
 }
 
 /// Checks what the candidate says of the placed children, its ports that forward
-/// a child's whole, and the origins of its sites and requirements, and fills in
+/// a child's whole, and the origins of its pins and requirements, and fills in
 /// the `connect` choices that it inherits where the former and its structure are
 /// valid.
 fn check_child_references(
@@ -640,7 +640,7 @@ fn legacy_candidate(
 }
 
 /// Writes `--bound-drawing-bindings`, if asked for: the drawing bindings with
-/// the candidate's authored sites on a checked interface, and as given on an
+/// the candidate's authored pins on a checked interface, and as given on an
 /// unchecked one or where they don't fit the drawn cell.
 fn write_bound_drawing_bindings(
     inputs: &EmitInputs,

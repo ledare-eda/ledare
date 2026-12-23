@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Where a parent via may land: inside one site, on wire and site joined, or on
-//! a verified private site; and what a rejected via takes with it.
+//! Where a parent via may land: inside one pin, on wire and pin joined, or on
+//! a verified private pin; and what a rejected via takes with it.
 
 use std::collections::BTreeSet;
 
@@ -22,7 +22,7 @@ fn via_landing_single_site_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
     let pdk = test_pdk();
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
-    // (a) Single site on m2 [0, 300]x[0, 300], valid via2 landing (cut [100, 200]^2,
+    // (a) Single pin on m2 [0, 300]x[0, 300], valid via2 landing (cut [100, 200]^2,
     //     m2 pad [50, 250]x[80, 220], m3 pad + m3 export wire).
     let child_one = mk_iface(
         vec![mk_port(
@@ -63,7 +63,7 @@ fn via_landing_single_site_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
     });
     assert!(res.passed, "valid via landing must pass: {:?}", res.entries);
 
-    // (b) Via landing straddling TWO adjacent m2 sites (`left` [0, 200]x[0, 300],
+    // (b) Via landing straddling TWO adjacent m2 pins (`left` [0, 200]x[0, 300],
     //     `right` [200, 400]x[0, 300]) MUST fail even though their union covers it.
     let child_two = mk_iface(
         vec![mk_port(
@@ -107,8 +107,8 @@ fn via_landing_single_site_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
                 .any(|d| d.rule == "via_landing" && d.message.contains("straddles"))
     }));
 
-    // (c) Via landing spanning a notch of an L-shaped site (overlapping both arms)
-    //     MUST fail even when another valid route feeds the site!
+    // (c) Via landing spanning a notch of an L-shaped pin (overlapping both arms)
+    //     MUST fail even when another valid route feeds the pin!
     let child_l = mk_iface(
         vec![mk_port(
             "a",
@@ -157,15 +157,15 @@ fn via_landing_single_site_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
     });
     assert!(
         !res.passed,
-        "failed requested notch landing must be reported even when another route feeds the site"
+        "failed requested notch landing must be reported even when another route feeds the pin"
     );
     assert!(res.entries.iter().any(|e| {
         e.key.contains("v_notch")
             && e.status == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
     }));
 
-    // (d) Valid m2-m3 bridge via one parent via2 connecting child's m2 site and
-    //     overlying m3 site of the SAME pin (`all_of = ["low", "high"]`), exported
+    // (d) Valid m2-m3 bridge via one parent via2 connecting child's m2 pin and
+    //     overlying m3 pin of the SAME pin (`all_of = ["low", "high"]`), exported
     //     only via `low` (or parent wire on m3)!
     let child_stacked = mk_iface(
         vec![mk_port(
@@ -240,7 +240,7 @@ fn via_landing_single_site_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
             interface: &child_stacked,
         }],
     });
-    assert!(!res.passed, "missing cut between m2 and m3 sites must fail");
+    assert!(!res.passed, "missing cut between m2 and m3 pins must fail");
     assert_eq!(res.derived_can_leave_open.get("a"), Some(&false));
 }
 
@@ -256,7 +256,7 @@ fn composite_wire_site_and_private_site_via_landings_require_genuine_join_suppor
         mirror: false,
     };
 
-    // (a) Child site X1.vdd [0, 600]x[0, 300] plus genuinely joined parent/private
+    // (a) Child pin X1.vdd [0, 600]x[0, 300] plus genuinely joined parent/private
     //     extension w_ext [-300, 100]x[0, 300]. Via pad [-200, 200]x[50, 250] and
     //     cut [-50, 50]x[100, 200] straddle the join wholly inside w_ext ∪ X1.vdd -> PASS.
     let child_x1 = mk_iface(
@@ -299,7 +299,7 @@ fn composite_wire_site_and_private_site_via_landings_require_genuine_join_suppor
     });
     assert!(
         res_ok.passed,
-        "via landing across genuine wire+site join must pass: {:?}",
+        "via landing across genuine wire+pin join must pass: {:?}",
         res_ok.entries
     );
 
@@ -355,7 +355,7 @@ fn composite_wire_site_and_private_site_via_landings_require_genuine_join_suppor
         "composite landing over non-qualifying narrow join must fail"
     );
 
-    // (d) Direct abutting distinct-instance sites X1.vdd [-300, 0] and X2.vdd [0, 300]
+    // (d) Direct abutting distinct-instance pins X1.vdd [-300, 0] and X2.vdd [0, 300]
     //     with NO wire bridge: fails without PrivateSite, PASSES with verified PrivateSite.
     let child_l = mk_iface(
         vec![mk_port(
@@ -405,7 +405,7 @@ fn composite_wire_site_and_private_site_via_landings_require_genuine_join_suppor
     });
     assert!(
         !res_no_priv.passed,
-        "straddling two direct children without a private site or wire must fail"
+        "straddling two direct children without a private pin or wire must fail"
     );
     db_abut.private_sites.push(PrivateSite {
         scope: "r_buf".to_string(),
@@ -437,11 +437,11 @@ fn composite_wire_site_and_private_site_via_landings_require_genuine_join_suppor
     });
     assert!(
         res_with_priv.passed,
-        "verified composite private site across genuine mating seam must pass: {:?}",
+        "verified composite private pin across genuine mating seam must pass: {:?}",
         res_with_priv.entries
     );
 
-    // (e) Even with a PrivateSite entry, two adjacent sites of the SAME instance X1
+    // (e) Even with a PrivateSite entry, two adjacent pins of the SAME instance X1
     //     without a wire bridge must STILL be rejected.
     let child_same_inst = mk_iface(
         vec![mk_port(
@@ -473,7 +473,7 @@ fn composite_wire_site_and_private_site_via_landings_require_genuine_join_suppor
     });
     assert!(
         !res_same_inst.passed,
-        "private site must not bypass same-instance unbridged site straddle refusal"
+        "private pin must not bypass same-instance unbridged pin straddle refusal"
     );
 }
 
@@ -499,10 +499,10 @@ fn a_landed_vias_pad_is_no_support_for_another_via_on_a_private_site() {
         )],
         vec![],
     );
-    // `v_site` lands inside the site, and `v_beside` stands beside it, its pad
+    // `v_site` lands inside the pin, and `v_beside` stands beside it, its pad
     // on m1 abutting it, both under one m2 wire and so of one component.
-    // `v_across` straddles the site's edge onto that pad. The private site
-    // spans the pad and the site, so the pad alone would complete it.
+    // `v_across` straddles the pin's edge onto that pad. The private pin
+    // spans the pad and the pin, so the pad alone would complete it.
     let check = |pad_is_wire: bool| {
         let mut pb = ParentBuilder::default();
         pb.add_wire("m2", "vdd", (-300, 0, 600, 300));
@@ -603,7 +603,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
     );
 
     let push_m2_bridge = |pb: &mut ParentBuilder| {
-        // Independent single-site vias v1 on `left` and v2 on `right`, joined
+        // Independent single-pin vias v1 on `left` and v2 on `right`, joined
         // by an off-rail U-shaped M2 strap (distinct from the parent feed at y in [50, 250]).
         pb.add_scoped_via_pad("inner", "inner/v1", "m1", "vdd", (-550, 50, -350, 250));
         pb.add_scoped_via_cut("inner", "inner/v1", "via1", "vdd", (-500, 100, -400, 200));
@@ -629,7 +629,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
         });
     };
 
-    // (a) Cross-layer M2-bridged private M1 site: parent via `v` centered over
+    // (a) Cross-layer M2-bridged private M1 pin: parent via `v` centered over
     //     the seam between X1.vdd:left and X1.vdd:right PASSES.
     let mut pb_ok = ParentBuilder::default();
     push_m2_bridge(&mut pb_ok);
@@ -654,12 +654,12 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
     });
     assert!(
         res_ok.passed,
-        "M2-bridged private M1 site via landing must pass: {:?}",
+        "M2-bridged private M1 pin via landing must pass: {:?}",
         res_ok.entries
     );
     assert_eq!(res_ok.derived_can_leave_open.get("vdd"), Some(&true));
 
-    // (b) Same private site WITHOUT the M2 strap joining v1 and v2 -> FAILS.
+    // (b) Same private pin WITHOUT the M2 strap joining v1 and v2 -> FAILS.
     let mut pb_unbridged = ParentBuilder::default();
     pb_unbridged.add_scoped_via_pad("inner", "inner/v1", "m1", "vdd", (-550, 50, -350, 250));
     pb_unbridged.add_scoped_via_cut("inner", "inner/v1", "via1", "vdd", (-500, 100, -400, 200));
@@ -688,7 +688,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
     });
     assert!(
         !res_ub.passed,
-        "unbridged private M1 site must still be rejected"
+        "unbridged private M1 pin must still be rejected"
     );
     assert!(res_ub.entries.iter().any(|e| {
         e.key == "external_wiring:via_landing:vdd:m1:v"
@@ -779,7 +779,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
     });
     assert!(
         !res_self.passed,
-        "deferred via must not bootstrap its own private-site support through its own pads/cuts"
+        "deferred via must not bootstrap its own private-pin support through its own pads/cuts"
     );
     assert!(
         res_self
@@ -804,7 +804,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
     );
 
     // (e) Overhang, pad-only overlap, finishing strip, and forwarded copy
-    //     remain strictly rejected even when the underlying sites are M2-bridged.
+    //     remain strictly rejected even when the underlying pins are M2-bridged.
     // Overhang past y = 300:
     let mut pb_overhang = ParentBuilder::default();
     push_m2_bridge(&mut pb_overhang);
@@ -829,7 +829,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
     });
     assert!(
         !res_oh.passed,
-        "overhanging via on bridged private site must fail"
+        "overhanging via on bridged private pin must fail"
     );
 
     // Pad-only overlap (no cut on `v_pad_only`):
@@ -854,10 +854,10 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
     });
     assert!(
         !res_po.passed,
-        "pad-only overlap on bridged private site must fail"
+        "pad-only overlap on bridged private pin must fail"
     );
 
-    // Gap between M2-bridged sites filled only by a finishing strip or forwarded copy:
+    // Gap between M2-bridged pins filled only by a finishing strip or forwarded copy:
     let child_gap = mk_iface(
         vec![mk_port(
             "vdd",
@@ -908,7 +908,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
         });
         assert!(
             !res_gap.passed,
-            "same-layer gap filled only by {} must not verify a private site",
+            "same-layer gap filled only by {} must not verify a private pin",
             if use_finishing {
                 "finishing strip"
             } else {
@@ -925,7 +925,7 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
     let pdk = test_pdk(); // m1 min_width_nm = 200, via1 enc sides=20 ends=50.
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
-    // (a) Abutting distinct-instance sites X1 [-600, 0]x[0, 300] and X2 [0, 600]x[0, 300]
+    // (a) Abutting distinct-instance pins X1 [-600, 0]x[0, 300] and X2 [0, 600]x[0, 300]
     //     (no wire), verified PrivateSite [-600, 600]x[0, 300]. Via pad [-50, 450]x[50, 250]
     //     overhangs onto X1 while BOTH via1 cuts lie strictly inside X2.
     let child_l = mk_iface(
@@ -1045,7 +1045,7 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
         "shortest path to X1 must traverse X2 -> mating seam -> X1"
     );
 
-    // (b) Wire+site composite landing where via pad overhangs onto X1 while ALL
+    // (b) Wire+pin composite landing where via pad overhangs onto X1 while ALL
     //     cuts lie strictly inside parent wire `w_vdd`: X1 receives no cut event
     //     and shortest_path traverses `via_cut -> wire:w_vdd:m1 -> site:X1.vdd@m1`.
     let mod_one = mk_module(&["vdd"], &[("X1", &[("vdd", "vdd")])]);
@@ -1081,7 +1081,7 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
     });
     assert!(
         res_w.passed,
-        "wire+site composite landing with cut strictly on w_vdd must pass: {:?}",
+        "wire+pin composite landing with cut strictly on w_vdd must pass: {:?}",
         res_w.entries
     );
     let wire_entry = res_w
@@ -1161,7 +1161,7 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
     });
     assert!(
         res_st.passed,
-        "seam-straddling cut on verified private site must pass: {:?}",
+        "seam-straddling cut on verified private pin must pass: {:?}",
         res_st.entries
     );
     let st_entry = res_st

@@ -292,7 +292,7 @@ fn port_access_rejects_device_row_contact_set_bare_and_in_union() {
         .expect_err("bare device-row contact_set in port access must fail");
     let msg_bare = errs_bare.join("\n");
     assert!(
-        msg_bare.contains("`pmos`") && msg_bare.contains("placed block or private subcell site"),
+        msg_bare.contains("`pmos`") && msg_bare.contains("placed block or private subcell pin"),
         "{msg_bare}"
     );
 
@@ -304,7 +304,7 @@ fn port_access_rejects_device_row_contact_set_bare_and_in_union() {
     .expect_err("device-row contact_set inside union in port access must fail");
     let msg_union = errs_union.join("\n");
     assert!(
-        msg_union.contains("`pmos`") && msg_union.contains("placed block or private subcell site"),
+        msg_union.contains("`pmos`") && msg_union.contains("placed block or private subcell pin"),
         "{msg_union}"
     );
 

@@ -8,11 +8,11 @@ Inheriting `Part.axis = True` without mirroring `M1` and `M2` must be refused
 rather than crediting `M1` and `M2` or turning on left-to-right fill."""
 
 def _port_of(of, pins):
-    """Build a single- or multi-site port from `pins` with any required connection."""
+    """Build a single- or multi-pin port from `pins` with any required connection."""
     if len(pins) == 1:
         return expose(of, pins[0]), []
     keys = ["p%d" % i for i in range(len(pins))]
-    return expose(of, sites = {keys[i]: pins[i] for i in range(len(pins))}), [connect(of, all_of = keys)]
+    return expose(of, pins = {keys[i]: pins[i] for i in range(len(pins))}), [connect(of, all_of = keys)]
 
 def tie():
     """Unpaired M5 mirrored across `|`, supplying `axis = True` with no pair credits.

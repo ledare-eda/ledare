@@ -4,17 +4,14 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("a"), site(port("X1.a"))),
-            expose(port("y"), site(port("X2.y"))),
+            expose(port("a"), pin(port("X1.a"))),
+            expose(port("y"), pin(port("X2.y"))),
             expose(
                 port("vdd"),
-                sites = {"left": site(port("X1.vdd")), "right": site(port("X2.vdd")), "bus": w_vdd},
-                optional_sites = ["bus"],
+                pins = {"left": pin(port("X1.vdd")), "right": pin(port("X2.vdd")), "bus": w_vdd},
+                optional_pins = ["bus"],
             ),
-            expose(
-                port("vss"),
-                sites = {"left": site(port("X1.vss")), "right": site(port("X2.vss"))},
-            ),
+            expose(port("vss"), pins = {"left": pin(port("X1.vss")), "right": pin(port("X2.vss"))}),
         ],
         landmarks = {"rails_mid": landmark_of(part("X1"), "rails_mid"), "vdd_bus": midline(w_vdd)},
         requires_from_parent = [

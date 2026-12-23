@@ -18,12 +18,7 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare.circuit.circuit_pb2 import Package
-from ledare.layout.routing.inspection import Frame, describe, inspect
-from ledare.layout.routing.lowering import lowering_pb2
-from ledare.layout.routing.lowering.messages import drawn_of_message
-from ledare.layout.rows.placed_pb2 import Rows
-from ledare.schematic.schematic import Block
+from ledare.layout.routing.inspection import Frame, describe, inspect, open_lowered
 
 
 def main() -> None:
@@ -40,20 +35,11 @@ def main() -> None:
         parser.error("--out must be absolute")
     files = runfiles.Create()
     assert files is not None
-    found = {
-        Path(str(files.Rlocation(path))).name: Path(str(files.Rlocation(path)))
-        for path in built
-    }
     prefix = f"assisted_pair_{args.pdk}"
-    drawn = drawn_of_message(
-        lowering_pb2.Drawn.FromString(found[prefix + "_stick_drawn.binpb"].read_bytes())
-    )
-    rows = Rows.FromString(found[prefix + "_stick_lowered_rows.binpb"].read_bytes())
-    block = Block.of_package(
-        Package.FromString(found[prefix + "_circuit.binpb"].read_bytes())
-    )
+    block, drawn, rows = open_lowered([path for path in built if prefix + "_" in path])
     args.out.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(found[prefix + ".gds"], args.out / "layout.gds")
+    gds = next(path for path in built if path.endswith(prefix + ".gds"))
+    shutil.copyfile(str(files.Rlocation(gds)), args.out / "layout.gds")
     # The pair's row mirrors about x = 0, its axis, which its diagram's
     # `mirror_x` states. Schematic intent does not choose this frame or
     # the layers and radius to inspect.
