@@ -556,7 +556,7 @@ impl<'a> Component<'a> {
         drawn: &Drawn<'_>,
         found: &mut Witnesses<'_>,
     ) {
-        let witness = self.witness(cluster);
+        let mut witness = self.witness(cluster);
         let mut uses_always = self.uses_always(cluster);
         let near = self.neighbours(cluster, drawn);
         // The neighbors that the state draws, their cuts by via name, and by
@@ -583,6 +583,9 @@ impl<'a> Component<'a> {
                 }
             }
         }
+        // What follows counts the cuts of all of `in_state`, so it holds only
+        // where the alternatives that draw them are taken too.
+        witness.extend(in_state.iter().filter_map(|&u| self.vias[u].owner_alt));
         uses_always |= in_state.iter().any(|&u| self.vias[u].always_site());
         if cuts + in_state_caps.values().sum::<i128>() >= self.layer.full {
             self.record_with(cluster, (&near, &in_state), &witness, uses_always, found);

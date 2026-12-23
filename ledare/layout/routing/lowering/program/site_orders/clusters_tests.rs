@@ -69,6 +69,29 @@ fn cuts_2x2(owner: &str, vx: &str, vy: &str) -> Vec<Footprint> {
     out
 }
 
+/// `cols` by `rows` cuts of 260 nm, 260 nm apart, from the corner `vx`, `vy`.
+fn grid_cuts(owner: &str, vx: &str, vy: &str, cols: i128, rows: i128) -> Vec<Footprint> {
+    let mut out = Vec::new();
+    for c in 0..cols {
+        for r in 0..rows {
+            let x = c * 520;
+            let y = r * 520;
+            out.push(Footprint {
+                owner: owner.into(),
+                layer: "via2".into(),
+                net: "n".into(),
+                x0: Expr::new(vx, x),
+                y0: Expr::new(vy, y),
+                x1: Expr::new(vx, x + 260),
+                y1: Expr::new(vy, y + 260),
+                joins: BTreeSet::from([owner.into()]),
+                of: Vec::new(),
+            });
+        }
+    }
+    out
+}
+
 fn minimal_local(
     orbit: usize,
     guard: &str,
@@ -253,27 +276,6 @@ fn cross_clusters_selects_single_column_and_rectangular_arrays_across_orbits() {
     // `is_block` admits single-column multi-cut arrays, `cross_clusters` must
     // select and guard their pair across orbits.
     let tech = synthetic_arrayed_cut_tech();
-    let grid_cuts = |owner: &str, vx: &str, vy: &str, cols: i128, rows: i128| -> Vec<Footprint> {
-        let mut out = Vec::new();
-        for c in 0..cols {
-            for r in 0..rows {
-                let x = c * 520;
-                let y = r * 520;
-                out.push(Footprint {
-                    owner: owner.into(),
-                    layer: "via2".into(),
-                    net: "n".into(),
-                    x0: Expr::new(vx, x),
-                    y0: Expr::new(vy, y),
-                    x1: Expr::new(vx, x + 260),
-                    y1: Expr::new(vy, y + 260),
-                    joins: BTreeSet::from([owner.into()]),
-                    of: Vec::new(),
-                });
-            }
-        }
-        out
-    };
     let mut constraints =
         Constraints::new(5, &[("w.x", 0), ("w.y", 0), ("s.y", 0)], metric::Native);
     // `s.x` can move freely in [1580, 2100] (gap from `w`'s right edge 1300 is
@@ -355,27 +357,6 @@ fn cross_clusters_selects_mixed_block_component_near_completion_with_single_cut(
     // orbit 1 (total 16 cuts). Near-completion discovery in `cross_clusters`
     // must select and project both `(w, m)` and `(m, s)`.
     let tech = synthetic_arrayed_cut_tech();
-    let grid_cuts = |owner: &str, vx: &str, vy: &str, cols: i128, rows: i128| -> Vec<Footprint> {
-        let mut out = Vec::new();
-        for c in 0..cols {
-            for r in 0..rows {
-                let x = c * 520;
-                let y = r * 520;
-                out.push(Footprint {
-                    owner: owner.into(),
-                    layer: "via2".into(),
-                    net: "n".into(),
-                    x0: Expr::new(vx, x),
-                    y0: Expr::new(vy, y),
-                    x1: Expr::new(vx, x + 260),
-                    y1: Expr::new(vy, y + 260),
-                    joins: BTreeSet::from([owner.into()]),
-                    of: Vec::new(),
-                });
-            }
-        }
-        out
-    };
     let mut constraints = Constraints::new(
         5,
         &[("w.x", 0), ("w.y", 0), ("m.y", 0), ("s.y", 0)],
@@ -466,27 +447,6 @@ fn cross_clusters_selects_single_cut_bridging_two_orbit_blocks() {
     // them within reach of both (3x4 + 1x1 + 1x3 = 16 cuts). `cross_clusters`
     // must discover the single-cut bridge and project both `(w, b)` and `(m, b)`.
     let tech = synthetic_arrayed_cut_tech();
-    let grid_cuts = |owner: &str, vx: &str, vy: &str, cols: i128, rows: i128| -> Vec<Footprint> {
-        let mut out = Vec::new();
-        for c in 0..cols {
-            for r in 0..rows {
-                let x = c * 520;
-                let y = r * 520;
-                out.push(Footprint {
-                    owner: owner.into(),
-                    layer: "via2".into(),
-                    net: "n".into(),
-                    x0: Expr::new(vx, x),
-                    y0: Expr::new(vy, y),
-                    x1: Expr::new(vx, x + 260),
-                    y1: Expr::new(vy, y + 260),
-                    joins: BTreeSet::from([owner.into()]),
-                    of: Vec::new(),
-                });
-            }
-        }
-        out
-    };
     // `w` right edge is 1300; `b` sits at x=1700 (cut [1700, 1960], grown
     // [1440, 2220], within 400 of `w`); `m` sits at x=2360 (gap from `w` =
     // 1060 > 405, gap from `b` = 400 <= reach, within bridge_space = 1585).
@@ -563,6 +523,150 @@ fn cross_clusters_selects_single_cut_bridging_two_orbit_blocks() {
         projected.pairs.contains(&wb) && projected.pairs.contains(&mb),
         "single-cut bridge between orbit blocks must project both (w, b) and (m, b): {:?}",
         projected.pairs
+    );
+}
+
+/// `cross_clusters` among `base_footprints` and `locals`, all live, where a
+/// block of 3 by 4 cuts, `w`, one of 1 by 3, `m`, and a single cut, `s`, are
+/// pinned nearer each other than the array's space: 15 cuts, which make no
+/// array of 16, but with `s`.
+fn cross_clusters_of_pinned_blocks(
+    base_footprints: &[Footprint],
+    locals: &[Local<metric::Native>],
+) -> (
+    Result<CrossClusters, Error>,
+    Constraints<metric::Native>,
+    Ordering,
+) {
+    // `w` stands at x in [0, 1300] and y in [0, 1820], `m` 300 nm right of it
+    // up to y = 1300, and `s` 300 nm above `m`.
+    let mut constraints = Constraints::new(
+        5,
+        &[
+            ("w.x", 0),
+            ("w.y", 0),
+            ("m.x", 1600),
+            ("m.y", 0),
+            ("s.x", 1600),
+            ("s.y", 1600),
+        ],
+        metric::Native,
+    );
+    let live: Vec<usize> = (0..locals.len()).collect();
+    let mut uncond = constraints.copy_of_differences();
+    let mut each: Vec<_> = live
+        .iter()
+        .map(|_| constraints.copy_of_differences())
+        .collect();
+    let probe_of = live.iter().map(|&n| (n, n)).collect();
+    let mut ordering = Ordering::default();
+    let found = cross_clusters(
+        &Among {
+            tech: &synthetic_arrayed_cut_tech(),
+            rows_at: &Ordered::new(),
+            base_footprints,
+            base_before: &[],
+            base_clusters: &Clusters::default(),
+            locals,
+            live: &live,
+            all_choices: &[],
+        },
+        &mut constraints,
+        &mut Probes {
+            uncond: &mut uncond,
+            each: &mut each,
+            probe_of: &probe_of,
+        },
+        &mut ordering,
+    );
+    (found, constraints, ordering)
+}
+
+/// The pairs of vias that `found` holds apart where `taken` are.
+fn pairs_where(found: &CrossClusters, taken: &[usize]) -> Vec<Vec<String>> {
+    let mut projected = Clusters::default();
+    found.project(&taken.iter().copied().collect(), &mut projected);
+    projected
+        .pairs
+        .into_iter()
+        .map(|(_, pair)| pair.into_iter().collect())
+        .collect()
+}
+
+#[test]
+fn cross_clusters_holds_a_near_complete_cluster_only_where_its_neighbour_is_drawn() {
+    // `m` is one site's alternative, and `s` one of another's, whose sibling
+    // `t` draws nothing here: `m` and `s` together are refused, and `m` with
+    // `t` is not.
+    let locals = [
+        minimal_local(
+            0,
+            "$alt.m",
+            "s0",
+            "mid",
+            "m",
+            grid_cuts("m", "m.x", "m.y", 1, 3),
+        ),
+        minimal_local(
+            1,
+            "$alt.s",
+            "s1",
+            "single",
+            "s",
+            grid_cuts("s", "s.x", "s.y", 1, 1),
+        ),
+        minimal_local(1, "$alt.t", "s1", "none", "t", Vec::new()),
+    ];
+    let base = grid_cuts("w", "w.x", "w.y", 3, 4);
+    let (found, constraints, ordering) = cross_clusters_of_pinned_blocks(&base, &locals);
+    let found = found.expect("cross_clusters");
+    assert_eq!(pairs_where(&found, &[0, 2]), Vec::<Vec<String>>::new());
+    assert_eq!(
+        pairs_where(&found, &[0, 1]),
+        [["m", "s"], ["m", "w"], ["s", "w"]]
+    );
+    // The rows that keep a binary at 0 keep that of both alternatives there.
+    let both = ordering
+        .boths
+        .get(&("$alt.m".to_string(), "$alt.s".to_string()))
+        .expect("a binary of both");
+    let refused: BTreeSet<_> = constraints
+        .sums()
+        .iter()
+        .filter(|r| r.terms.len() == 1 && r.upper == Some(0))
+        .map(|r| r.terms[0].0.clone())
+        .collect();
+    assert_eq!(refused, BTreeSet::from([both.clone()]));
+}
+
+#[test]
+fn cross_clusters_refuses_no_always_drawn_cluster_that_an_alternative_completes() {
+    // `w` has its 12 cuts in every alternative of its site, and `m` is the
+    // base's, so the 15 cuts are drawn whatever is taken. Only `s` completes
+    // them, and its sibling `t` leaves a layout to draw.
+    let mut wide = minimal_local(0, "$alt.w", "s0", "wide", "own", Vec::new());
+    wide.changed_base_cuts
+        .insert("w".into(), grid_cuts("w", "w.x", "w.y", 3, 4));
+    let locals = [
+        wide,
+        minimal_local(
+            1,
+            "$alt.s",
+            "s1",
+            "single",
+            "s",
+            grid_cuts("s", "s.x", "s.y", 1, 1),
+        ),
+        minimal_local(1, "$alt.t", "s1", "none", "t", Vec::new()),
+    ];
+    let mut base = grid_cuts("w", "w.x", "w.y", 1, 1);
+    base.extend(grid_cuts("m", "m.x", "m.y", 1, 3));
+    let (found, _, _) = cross_clusters_of_pinned_blocks(&base, &locals);
+    let found = found.expect("a layout with `t`");
+    assert_eq!(pairs_where(&found, &[0, 2]), Vec::<Vec<String>>::new());
+    assert_eq!(
+        pairs_where(&found, &[0, 1]),
+        [["m", "s"], ["m", "w"], ["s", "w"]]
     );
 }
 
