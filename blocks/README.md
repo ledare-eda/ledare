@@ -76,7 +76,8 @@ its wiring.
 | -- | -- |
 | `inverter`, `inverter_x3`, `buffer`, `ota`, `cdac` | `"full"`, all of the wiring |
 | `power_switch`, `buck_stage`, `mirror_bank` | `"reduced"`, as they are about their wires' resistance or their outputs' matching |
-| `current_dac`, `strongarm`, `strongarm_four_tracks`, `resistor_preamp` | `"aggressively_reduced"`, as their specs rest on the wiring's resistance |
+| `current_dac`, `resistor_preamp` | `"aggressively_reduced"`, as their specs rest on the wiring's resistance |
+| `strongarm`, `strongarm_four_tracks` | `"aggressively_reduced"`, as their energy rested on the wiring's resistance until it left out the undamped edges' numerical ringing |
 | The others with a spec | `"capacitance_only"` |
 
 The three reduced levels are named in [pdks.bzl](pdks.bzl). The figures after

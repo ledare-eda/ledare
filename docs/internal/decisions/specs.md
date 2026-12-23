@@ -2311,7 +2311,7 @@ clock a pulse that rises half a period into each period: ComparatorCycles,
 ComparatorOffset and RegenerationOffset, in the library, the StrongARM's and the
 double tail's, and DecisionThreshold, the StrongARM's own; each reads the
 inputs' difference at the clock's rising edge, gives both outputs' reset levels,
-and integrates a cycle's supply and clocks' currents summed.** The two benches
+and adds up a cycle's charge from its supply and its clocks.** The two benches
 stepped their inputs alike, a quarter of a period into each period over an edge,
 and read each decision, its time and its window alike; where they differed, the
 types unify each difference, moving only the StrongARM's figures, by rounding
@@ -2324,8 +2324,10 @@ types"):
   `reset_low`, and each spec reads its own: no flag, and no figure moves.
 - *The energy:* the StrongARM integrated its supply's current and its clocks'
   each apart and added them, the double tail added the currents and integrated
-  them once, which the type does, so that the StrongARM's energies move by the
-  two sums' rounding, 2.1e-16 of them at most at the nominal condition.
+  them once, which the type did at its port, moving the StrongARM's energies by
+  the two sums' rounding, 2.1e-16 of them at most at the nominal condition. The
+  type has since counted each clock's charge a time step at a time ("The charge
+  that a source drives into a circuit is counted by the time step, ...", below).
 - *The input:* the double tail's inputs are a DAC's top plates, which a step of
   its sources reaches only in part, so it read the inputs' difference at the
   clock's edge; the StrongARM's sources drive its inputs, and it read their
@@ -2412,6 +2414,40 @@ which makes another type, "A measurement type measures one thing of one kind of
 fixture; ..."); one warm-up for both (wrong for one comparator, above); the
 clock's period and edges as parameters (stated twice, the fixture's pulse's and
 the instance's, with nothing to hold them alike).
+
+**The charge that a source drives into a circuit is counted by the time step: a
+step's charge where it is more than 0, never the samples of its current that
+are.** A source that stands for a driver returns charge to ground that its
+supply gets no credit for, so the energy that a comparator's clocks and the
+current DAC's controls take (ComparatorCycles, CodeTransition) counts what they
+drive in and leaves out what they take back. Which is which is read of each time
+step's charge, by the trapezoidal rule (`analysis.driven_charges`). The running
+energy that `show` draws adds up the same charges, so that it ends at the
+figure. After an ideal edge, a transient that the trapezoidal rule integrates
+may ring: a current alternates about its value from step to step. That cancels
+within each step's charge, where the samples more than 0 alone would add half of
+the ringing's amplitude, as the types' readings did at first. Before layout,
+nothing damps the StrongARM's clock edges, and `clkb`'s source's current
+alternates by about ±95 µA through the evaluation: its worst energy per decision
+on sky130A read 490.9 fJ by the samples, 2.6 % within its 503.75 fJ limit and at
+a condition that isn't the worst, and reads 381.3 fJ by the time step, as Gear
+and a tenth of the step give it (the StrongARM's README, "Dummy switches",
+compares them). The two readings are one in the limit of short steps, and of a
+smooth current they differ only in the steps in which it changes sign: the
+current DAC's energies, integrated by Gear, moved by 0.42 % at most.
+EnergyPerCycle and the supply of ComparatorCycles count their source's net
+charge, in which the ringing cancels as it is. The function is `analysis`'s,
+beside `integral`, as a block's own type calls it too. *Rejected:* a spec that
+recomputes its worst condition by Gear and reports both figures (a second
+simulation, for a difference that the reading needn't have, at a condition that
+the ringing chose); Gear for the comparators' transients (it moves every figure
+of their waveforms, and is no nearer the refined energy); a resistance in the
+clocks' sources (200 Ω or more hides the ringing, but the comparators' clocks
+keep their ideal edges, as no use states what drives them: "A logic block's
+activity drives its input from gates, ..."); shorter steps for the samples'
+reading (at 1600 a period, four times the spec's, it is still about 2.5 % high);
+the clocks' net charge over the cycle (it credits a driver with what it returns
+to ground).
 
 **OutputNoise integrates each noise spectrum as a piecewise power law over its
 band `[start, stop]` and reads each `spot` density from the same segments.** Its
@@ -11280,42 +11316,42 @@ bench reads the current of its testbench's `VDD` source, which also feeds the
 bias current, and a comparator's depends on its clock and on each cycle's
 inputs. A bench integrates a switching block's supply current over a cycle of a
 transient (`analysis.integral`), and a clocked block's clocks' too: the charge
-that a clock's source drives into the block, which a driver takes from its
-supply and returns to ground. The clocks take a sixth to a quarter of the
-comparators' energy per decision, and a larger tail would move more of it there.
-A block without a supply costs what drives it: the current that it draws through
-its ports (the mirrors, the divider), or the capacitance that it presents (the
-capacitor array, the RC filter). So the framework adds nothing for power but the
-integral: a bench measures it, and the spec limits it, as `ota_fast`'s
-`supply_current_budget` does. A limit relative to the parameters, such as the
-OTA's supply current within 20 % of its bias current times 1 + `tail_ratio`,
-checks that the bias works, not what it costs: a variant that doubles the bias
-current passes it. A spec keeps such a check for what it checks, and bounds the
-supply current besides. A budget bounds a measurement from above only, so a
-measurement that a bench gets wrong, with the sign of a source's current flipped
-or an integral's window cut short, passes it, and silently disables the limit;
-so where a bench's cost measurement has no other check, the spec bounds it from
-below too, by what physics gives: a gate's cycle takes at least its load's C V²,
-as the supply charges the load once; a comparator's decision more than its
-output's load's C V², which it charges or recharges; the RC filter's input at
-least its capacitor's plates' capacitance at the PDK's density. A floor catches
-a flipped sign, and a window that loses the load's charge, as a gate's cut short
-does; the comparators' floor is less than a tenth of a decision's energy, so a
-window that misses one of their phases can still clear it. *Rejected:* the
-framework measuring the current into the block's supply ports in every
-simulation (it would need a source in series with every supply port of every
-testbench, and a clocked block's power is over cycles that only its bench
-knows); a power limit relative to the parameters (it moves with the variant it
-should bound); a clocked block's energy from its supply alone (a variant would
-move its cost onto its clocks' drivers, which nothing bounds); a charge per
-cycle rather than an energy (the supply's and the clocks' charges add only where
-both swing to one voltage, and an energy reads alike for an inverter and a
-comparator); for the floors, a unit test of each bench against an ideal device
-(a gate or a comparator has no ideal stand-in that its bench's netlist accepts,
-and the spec's floor checks the measurement at every condition, after layout
-too), or a two-sided limit on the budget's label (a value's margin is to the
-nearer end, so where a block takes little its margin would be to the floor, and
-a search would read less energy as less margin).
+that a clock's source drives into the block (`analysis.driven_charges`), which a
+driver takes from its supply and returns to ground. The clocks take a sixth to a
+quarter of the comparators' energy per decision, and a larger tail would move
+more of it there. A block without a supply costs what drives it: the current
+that it draws through its ports (the mirrors, the divider), or the capacitance
+that it presents (the capacitor array, the RC filter). So the framework adds
+nothing for power but the integral: a bench measures it, and the spec limits it,
+as `ota_fast`'s `supply_current_budget` does. A limit relative to the
+parameters, such as the OTA's supply current within 20 % of its bias current
+times 1 + `tail_ratio`, checks that the bias works, not what it costs: a variant
+that doubles the bias current passes it. A spec keeps such a check for what it
+checks, and bounds the supply current besides. A budget bounds a measurement
+from above only, so a measurement that a bench gets wrong, with the sign of a
+source's current flipped or an integral's window cut short, passes it, and
+silently disables the limit; so where a bench's cost measurement has no other
+check, the spec bounds it from below too, by what physics gives: a gate's cycle
+takes at least its load's C V², as the supply charges the load once; a
+comparator's decision more than its output's load's C V², which it charges or
+recharges; the RC filter's input at least its capacitor's plates' capacitance at
+the PDK's density. A floor catches a flipped sign, and a window that loses the
+load's charge, as a gate's cut short does; the comparators' floor is less than a
+tenth of a decision's energy, so a window that misses one of their phases can
+still clear it. *Rejected:* the framework measuring the current into the block's
+supply ports in every simulation (it would need a source in series with every
+supply port of every testbench, and a clocked block's power is over cycles that
+only its bench knows); a power limit relative to the parameters (it moves with
+the variant it should bound); a clocked block's energy from its supply alone (a
+variant would move its cost onto its clocks' drivers, which nothing bounds); a
+charge per cycle rather than an energy (the supply's and the clocks' charges add
+only where both swing to one voltage, and an energy reads alike for an inverter
+and a comparator); for the floors, a unit test of each bench against an ideal
+device (a gate or a comparator has no ideal stand-in that its bench's netlist
+accepts, and the spec's floor checks the measurement at every condition, after
+layout too), or a two-sided limit on the budget's label (a value's margin is to
+the nearer end, so where a block takes little its margin would be to the floor,
+and a search would read less energy as less margin).
 
 **A block's costs are found by their labels.** A spec labels the limit on its
 layout's area `area`, and on its width `width` where a floorplan gives it room;

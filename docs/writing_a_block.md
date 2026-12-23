@@ -914,12 +914,12 @@ voltage drops along a wire and no signal is delayed by its resistance, so a
 layout usually looks better than it is: one charge pump that lost too much
 voltage, 39.6 mV, passed at 26.3 mV. Resistance also damps, so a figure can look
 worse too: an amplifier's phase margin fell from 69° to 65°, and a clocked
-comparator failed its energy limit, as its edges rang under the trapezoidal
-rule. Use the level where the wiring's resistance isn't in question, as when
-trying out a schematic's sizes or testing a flow. Don't use it to judge a
-layout, to size a switch or a supply's wires, or for a tapeout: a guideline on a
-supply's wiring that a limit of the spec holds is Unchecked with it. A wire that
-a loop break cuts keeps its resistance.
+comparator's edges, undamped, rang under the trapezoidal rule, which a figure
+that rectifies or squares a current takes in. Use the level where the wiring's
+resistance isn't in question, as when trying out a schematic's sizes or testing
+a flow. Don't use it to judge a layout, to size a switch or a supply's wires, or
+for a tapeout: a guideline on a supply's wiring that a limit of the spec holds
+is Unchecked with it. A wire that a loop break cuts keeps its resistance.
 
 What a level leaves as it is:
 
@@ -1073,13 +1073,14 @@ block's limits and where they come from.
   supply, its current (`result.i("VDD")`) over the cycle of a transient
   (`analysis.integral`) at the supply's voltage, and for a clocked block from
   its clocks' drivers too, the charge that each clock's source drives in
-  (ComparatorCycles' `other_clocks`); and for a block without a supply, what it
-  costs what drives it, the current that it draws through its ports or the
-  capacitance that it presents. A limit relative to the parameters, such as the
-  OTA's supply current within 20 % of its bias current times 1 + `tail_ratio`,
-  checks that the bias works, but a variant with twice the bias passes it; keep
-  it for that, and add the budget, as the OTA's spec does, 33 µA in its
-  requirement files ([ota.spec](../blocks/ota/ota.spec)):
+  (ComparatorCycles' `clock` and `other_clocks`; in a type of your own,
+  `analysis.driven_charges`); and for a block without a supply, what it costs
+  what drives it, the current that it draws through its ports or the capacitance
+  that it presents. A limit relative to the parameters, such as the OTA's supply
+  current within 20 % of its bias current times 1 + `tail_ratio`, checks that
+  the bias works, but a variant with twice the bias passes it; keep it for that,
+  and add the budget, as the OTA's spec does, 33 µA in its requirement files
+  ([ota.spec](../blocks/ota/ota.spec)):
 
   ```python
   at_most(

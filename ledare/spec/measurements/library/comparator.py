@@ -21,11 +21,12 @@ or a test that measures beyond a spec does.
 
 Each reading takes what it reads from the fixture's own values, the
 clock's pulse and the supply's DC value, through the types' roles, and its
-arithmetic is the double tail's Python bench's, operation for operation, as
-its port holds it; the StrongARM's bench read the sources' differences
-where these read the inputs' at the clock's edge, and integrated its
-supply's and its clocks' currents apart, which moves its figures by
-rounding alone.
+arithmetic is the double tail's Python bench's, operation for operation,
+but for a cycle's energy, which counts the charge that each clock drives by
+the time step (decisions/specs.md, "The charge that a source drives into a
+circuit is counted by the time step, ..."); the StrongARM's bench read the
+sources' differences where these read the inputs' at the clock's edge,
+which moves its figures by rounding alone.
 """
 
 from __future__ import annotations
@@ -374,11 +375,37 @@ class CyclesData:
     outn: np.ndarray
     separation: np.ndarray
     inputs: np.ndarray
-    drawn: np.ndarray
     precharged: tuple[tuple[str, np.ndarray], ...]
     rising: list[float]
     committed: list[float]
+    # Each cycle's energy over each of its time steps (`_step_energies`).
+    step_energies: list[np.ndarray]
     cycles: list[Cycle]
+
+
+def _step_energies(
+    result: Result,
+    fixture: Fixture,
+    supply: Source,
+    clocks: Sequence[Source],
+    voltage: float,
+    start: float,
+    stop: float,
+) -> np.ndarray:
+    """The energy drawn at `voltage` over each time step from `start` to
+    `stop` (`analysis.step_integrals`' steps): the charge that `supply`
+    gives, less what it takes back, and the charge that each of `clocks`
+    drives into the circuit (`analysis.driven_charges`)."""
+
+    # ngspice's current of a source flows from p through it to n: the
+    # supply's and the clocks' into the circuit are their negatives.
+    def into(source: Source) -> np.ndarray:
+        return -np.real(result.i(fixture.source(source).name))
+
+    charges = analysis.step_integrals(result.x, into(supply), start, stop)
+    for clock in clocks:
+        charges = charges + analysis.driven_charges(result.x, into(clock), start, stop)
+    return voltage * charges
 
 
 def read_cycles(
@@ -407,13 +434,8 @@ def read_cycles(
     inputs = _difference(result, fixture, *reading.inputs())
     separation = np.abs(outp - outn)
     at_edges = [analysis.value_at(t, inputs, start) for start in rising]
-    # ngspice's current of a source flows from p through it to n: the
-    # supply's and the clocks' into the circuit are their negatives.
-    drawn = -np.real(result.i(fixture.source(supply).name)) + sum(
-        np.maximum(-np.real(result.i(fixture.source(clock).name)), 0.0)
-        for clock in clocks
-    )
     found: list[Cycle] = []
+    step_energies: list[np.ndarray] = []
     commits: list[float] = []
     for k, (difference, start) in enumerate(zip(differences, rising)):
         outcome = _decided(t, outp - outn, separation, start, timing, supplied)
@@ -434,6 +456,10 @@ def read_cycles(
         reset_end = start - timing.edge
         cycle_start = start - period / 2
         cycle_end = cycle_start + period
+        energies = _step_energies(
+            result, fixture, supply, clocks, supplied, cycle_start, cycle_end
+        )
+        step_energies.append(energies)
         found.append(
             Cycle(
                 input_difference=difference,
@@ -455,7 +481,7 @@ def read_cycles(
                 else None,
                 kickback=kickback,
                 residual=at_edges[k + 1] - at_edges[k] if held else None,
-                energy=supplied * analysis.integral(t, drawn, cycle_start, cycle_end),
+                energy=float(np.sum(energies)),
                 decided=outcome.decision == (1 if difference > 0 else -1),
             )
         )
@@ -465,12 +491,12 @@ def read_cycles(
         outn=outn,
         separation=separation,
         inputs=inputs,
-        drawn=drawn,
         precharged=tuple(
             (node.name, level) for node, level in zip(nodes, levels, strict=True)
         ),
         rising=rising,
         committed=commits,
+        step_energies=step_energies,
         cycles=found,
     )
 
@@ -493,8 +519,8 @@ def cycles(
     outputs' and the precharged nets' levels at the reset's end; where the
     next cycle's difference is the same, how far its input at the edge is
     from this one's; and the energy that the cycle draws from `supply` and
-    `clocks`, each clock's while it drives a current into the circuit, at
-    the supply's voltage."""
+    `clocks`, each clock's over the time steps in which it drives charge
+    into the circuit, at the supply's voltage."""
     return read_cycles(
         result,
         fixture,

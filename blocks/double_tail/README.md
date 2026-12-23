@@ -192,7 +192,11 @@ tail is for:
   clock but no power budget. A larger latch, which decides sooner (see the
   parameter files), pays for its charge. And a decision takes more than the C V²
   of the output's 5 fF load, which it pulls up from ground: a floor that checks
-  the measurement.
+  the measurement. The type counts the clocks' charge by the time step, in which
+  the trapezoidal rule's ringing cancels. Until 23 December 2026 it counted the
+  samples of their currents that were more than 0, as in this README's energies,
+  which read the worst about 0.8 % higher before layout and 0.2 to 0.5 % higher
+  after it.
 - The cell is no wider than the capacitor array's column, 37.575 µm on sky130A
   and 57.58 µm on gf180mcuD (its requirements' `max_width`, from
   `blocks/cdac/requirements/sar_adc.bzl`, which the array's spec holds the array

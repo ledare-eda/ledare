@@ -25,10 +25,13 @@ def value_at(x: ArrayLike, y: ArrayLike, at: float) -> float:
     return float(np.interp(at, np.asarray(x, dtype=float), np.real(np.asarray(y))))
 
 
-def integral(x: ArrayLike, y: ArrayLike, start: float, stop: float) -> float:
-    """The integral of y over x from `start` to `stop`, by the trapezoidal
-    rule, with y interpolated linearly at the ends: a supply's charge from
-    its current over a cycle of a transient, say. x must be increasing."""
+def step_integrals(
+    x: ArrayLike, y: ArrayLike, start: float, stop: float
+) -> npt.NDArray[np.float64]:
+    """The integral of y over each step of x from `start` to `stop`, by the
+    trapezoidal rule, with y interpolated linearly at the ends, whose sum is
+    `integral`: the steps are between `start`, each x between the two, and
+    `stop`. x must be increasing."""
     xs = np.asarray(x, dtype=float)
     ys = np.real(np.asarray(y)).astype(float)
     inside = (xs > start) & (xs < stop)
@@ -36,7 +39,32 @@ def integral(x: ArrayLike, y: ArrayLike, start: float, stop: float) -> float:
     values = np.concatenate(
         [[np.interp(start, xs, ys)], ys[inside], [np.interp(stop, xs, ys)]]
     )
-    return float(np.sum(np.diff(points) * (values[1:] + values[:-1]) / 2))
+    return np.diff(points) * (values[1:] + values[:-1]) / 2
+
+
+def integral(x: ArrayLike, y: ArrayLike, start: float, stop: float) -> float:
+    """The integral of y over x from `start` to `stop`, by the trapezoidal
+    rule, with y interpolated linearly at the ends: a supply's charge from
+    its current over a cycle of a transient, say. x must be increasing."""
+    return float(np.sum(step_integrals(x, y, start, stop)))
+
+
+def driven_charges(
+    t: ArrayLike, current: ArrayLike, start: float, stop: float
+) -> npt.NDArray[np.float64]:
+    """The charge that a driver's supply gives over each time step of a
+    transient from `start` to `stop` (`step_integrals`' steps), of the
+    `current` that the driver drives into the circuit: each step's charge
+    where it is more than 0, and nothing where the circuit gives charge
+    back, which the driver returns to ground.
+
+    It takes each step's charge, not each sample's current, where that is
+    more than 0. A transient's trapezoidal rule may ring after an ideal
+    edge: the current's samples then alternate about its value from step to
+    step, which cancels within each step's charge, where the samples more
+    than 0 alone would add half of the ringing's amplitude.
+    """
+    return np.maximum(step_integrals(t, current, start, stop), 0.0)
 
 
 def crossings(

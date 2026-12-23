@@ -867,6 +867,52 @@ class ComparatorCyclesTest(unittest.TestCase):
             )
         )
 
+    def test_energy_of_a_clock_s_current_that_rings(self) -> None:
+        """A clock's current that alternates about 10 uA on every step of
+        the evaluation, as the trapezoidal rule rings after ideal
+        complementary edges, adds 10 uA's charge to the cycle's energy, and
+        the clock's current back at its falling edge takes none off; the
+        running energy never leaves its straight lines by more than a
+        step's."""
+        fixture = _synthetic_fixture()
+        measurement = ComparatorCycles()
+        parameters = _synthetic_parameters([1e-3])
+        t = np.linspace(0.0, _T, 401)
+        step = _T / 400
+        evaluating = (t > _T / 2) & (t < 0.95 * _T)
+        rings = 10e-6 + 95e-6 * (-1.0) ** np.arange(len(t))
+        clock = np.where(evaluating, rings, 0.0)
+        clock[t >= 0.95 * _T] = -50e-6
+        supply = 20e-6
+        results = _synthetic_results(
+            t,
+            {
+                "v(outp)": np.full_like(t, _V),
+                "v(outn)": np.where(t > 0.6 * _T, 0.0, _V),
+                "v(inp)": np.zeros_like(t),
+                "v(inn)": np.zeros_like(t),
+                "i(vvdd)": np.full_like(t, -supply),
+                "i(vvclk)": -clock,
+            },
+        )
+        result = measurement.extract(parameters, fixture, results)
+        figure = measurement.show(parameters, fixture, results, result)
+        figure_lib.check(figure, result, "comparator_cycles")
+        # The steps at the window's ends hold half a sample's swing.
+        ends = _V * 95e-6 * step
+        energy = value_in(result.cycles[0].energy, "J")
+        self.assertAlmostEqual(
+            energy, _V * (supply * _T + 10e-6 * 0.45 * _T), delta=ends
+        )
+        (curve,) = figure.panels[-1].curves
+        self.assertEqual(curve.y[-1], energy)
+        time = np.asarray(curve.x) + _T / 2 + _EDGE / 2
+        np.testing.assert_allclose(
+            curve.y,
+            _V * (supply * time + 10e-6 * np.clip(time - _T / 2, 0, 0.45 * _T)),
+            atol=ends,
+        )
+
     def test_lowest_precharged_matches_extract_python_min_with_nan(self) -> None:
         """At reset end the lowest-precharged curve matches `extract`'s Python
         `min` in probe order even when a probe is NaN."""

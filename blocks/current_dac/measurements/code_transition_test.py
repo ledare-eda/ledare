@@ -31,7 +31,13 @@ from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec.measurements import analysis
 from ledare.spec.measurements.figure_pb2 import Curve, Figure, Side
-from ledare.spec.measurements.measurement_type import Fixture, Op, Results, Tran
+from ledare.spec.measurements.measurement_type import (
+    Fixture,
+    Op,
+    Result,
+    Results,
+    Tran,
+)
 from ledare.spec.measurements.protocol import (
     unpack,
 )
@@ -39,10 +45,12 @@ from ledare.spec.measurements.roles_pb2 import Net, Source
 from ledare.spec.measurements.testing.testing import (
     Block,
     Netlist,
+    analysis_result,
     executed,
     fixture,
     ground,
     parts,
+    plot_reader,
     results_of,
 )
 
@@ -378,6 +386,49 @@ def _assert_placed_markers_in_open(test: unittest.TestCase, fig: Figure) -> None
                 test.assertLessEqual(m.y, oy.high)
 
 
+class DriveEnergyTest(unittest.TestCase):
+    def test_a_driver_s_current_that_rings_counts_its_own_charge(self) -> None:
+        """A control's current that alternates about 2 uA on every step, as
+        the trapezoidal rule may ring after an ideal edge, takes 2 uA's
+        charge from its driver's supply, and one about -2 uA, which the
+        driver returns to ground, none."""
+        parameters = _parameters()
+        _, end = edges(1e-9, 0.0)
+        t = np.linspace(0.0, end + 600e-9, 2001)
+        rings = 50e-6 * (-1.0) ** np.arange(len(t))
+        still = {name: np.zeros_like(t) for name in ("VDD", "AP", "AN", *_CONTROLS)}
+        voltages = {"ibias": np.full_like(t, 0.7)}
+        transient = analysis_result(
+            ground="gnd",
+            sweep=t,
+            voltages=voltages,
+            # A source's current is into its positive terminal: negative
+            # while it drives the circuit.
+            currents={**still, "VA": -(2e-6 + rings), "VAN": -(-2e-6 + rings)},
+        )
+        final = analysis_result(
+            ground="gnd",
+            sweep=[0.0],
+            voltages={"ibias": [0.7]},
+            currents={name: [0.0] for name in still},
+        )
+        found = CodeTransition().extract(
+            parameters,
+            _fixture(),
+            Results(
+                sessions=(
+                    (Result(transient, plots=plot_reader()),),
+                    (Result(final, plots=plot_reader()),),
+                )
+            ),
+        )
+        self.assertAlmostEqual(
+            value_in(found.drive_energy, "J") / (_SUPPLY_V * 2e-6 * float(t[-1])),
+            1,
+            delta=1e-9,
+        )
+
+
 class CodeTransitionShowTest(unittest.TestCase):
     def test_show_through_program_matches_extract_and_lists_gaps(self) -> None:
         params = _parameters(
@@ -447,32 +498,22 @@ class CodeTransitionShowTest(unittest.TestCase):
         self.assertNotIn("crop", shown.caption.lower())
         self.assertNotIn("zoom", shown.caption.lower())
 
-        # Check every knot (and interior spot checks via `analysis.integral`)
-        # of the running driver energy against independent integrals of the
-        # saved driver currents.
+        # Check every knot of the running driver energy against the charges
+        # that the saved driver currents drive, each time step's where it is
+        # more than 0.
         (tran_result,) = sim_results.sessions[0]
         raw_t = np.asarray(tran_result.x, dtype=np.float64)
-        total_drawn = np.zeros_like(raw_t, dtype=np.float64)
+        charges = np.zeros(len(raw_t) - 1)
         for source in ("VDD", *_CONTROLS):
-            total_drawn = total_drawn + np.maximum(-np.real(tran_result.i(source)), 0.0)
+            current = -np.real(tran_result.i(source))
+            charges += np.maximum(np.diff(raw_t) * (current[1:] + current[:-1]) / 2, 0)
         ex = np.asarray(p_energy.curves[0].x, dtype=np.float64)
         ey = np.asarray(p_energy.curves[0].y, dtype=np.float64)
         self.assertEqual(len(ex), len(raw_t))
-        expected_energy = _SUPPLY_V * np.concatenate(
-            (
-                [0.0],
-                np.cumsum(np.diff(raw_t) * (total_drawn[1:] + total_drawn[:-1]) / 2),
-            )
-        )
+        expected_energy = _SUPPLY_V * np.concatenate(([0.0], np.cumsum(charges)))
         np.testing.assert_allclose(ey, expected_energy, rtol=1e-9, atol=1e-18)
         self.assertTrue(np.all(np.diff(ey) >= -1e-24))
-        interior_e = [int(len(raw_t) * frac) for frac in (0.1, 0.25, 0.5, 0.75)]
-        for k in interior_e:
-            expected_e = _SUPPLY_V * analysis.integral(
-                raw_t, total_drawn, float(raw_t[0]), float(raw_t[k])
-            )
-            self.assertAlmostEqual(float(ey[k]), expected_e, delta=1e-18)
-        self.assertGreater(float(ey[interior_e[-1]]), 0.0)
+        self.assertGreater(float(ey[int(len(raw_t) * 0.75)]), 0.0)
 
         # Check every knot (and interior spot checks via `analysis.integral`)
         # of the residual charge curve against independent integrals of
