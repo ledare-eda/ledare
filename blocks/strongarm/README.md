@@ -541,20 +541,27 @@ them.
 
 The bench integrates its transients by the trapezoidal rule, as before. With the
 dummies, `clk` and `clkb` switch at once, ideally, on both sides of a node, and
-the rule rings there before layout, where nothing damps the edges; the clock
-sources' currents ring with it, and the energy that the bench integrates from
-them takes the ringing in:
+the rule rings there before layout, where nothing damps the edges: on sky130A
+`clkb`'s source's current alternates by about ±95 µA from one time step to the
+next through the evaluation. A decision's energy counts the charge that the
+clocks' sources drive in over each time step, in which the ringing cancels
+([decisions/specs.md](../../docs/internal/decisions/specs.md#measurement-types),
+"The charge that a source drives into a circuit is counted by the time step,
+..."). Until 23 December 2026 it counted the samples of their currents that were
+more than 0, and half of the ringing's swing with them:
 
 | Energy per decision, worst | gf180mcuD | sky130A |
 | -- | -- | -- |
-| Before layout, trapezoidal | 1.407 pJ | 0.462 pJ |
-| Before layout, gear | 1.378 pJ | 0.376 pJ |
-| After layout, trapezoidal | 1.671 pJ | 0.458 pJ |
-| After layout, gear | 1.661 pJ | 0.458 pJ |
+| Before layout, by the samples | 1.296 pJ | 0.491 pJ |
+| Before layout, by the time step | 1.290 pJ | 0.381 pJ |
+| Before layout, by the time step, gear | 1.288 pJ | 0.380 pJ |
+| After layout, by the samples | 1.787 pJ | 0.497 pJ |
+| After layout, by the time step | 1.778 pJ | 0.496 pJ |
+| After layout, by the time step, gear | 1.777 pJ | 0.496 pJ |
 
-After layout the wiring's resistance damps it, and the two agree within 0.6 %
-(measured with gf180mcuD's reset switches in one finger, its clock kept from the
-outputs and its jog's channel stated, before those changed).
+After layout the wiring's resistance damps the ringing, and the samples read the
+worst energy 0.1 % high on sky130A and 0.5 % on gf180mcuD. The other energies in
+this README were read by them too.
 
 Magic extracted a transistor whose drain and source are on one net differently
 in the layout's two halves, one side's node and diffusion for another's, which

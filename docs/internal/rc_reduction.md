@@ -79,13 +79,17 @@ the extraction's nodes (`Annotated.pins`) then read the joined node, where the
 other two levels keep those nodes. A wire that a loop break cuts stays whole,
 since a break is between two parts of a wire. What it loses is a wire's drops,
 its delay and its damping. A layout usually looks better without them, but not
-always. Two of this repository's blocks fail their specs with it, both on
-sky130A. The resistor preamplifier's supply current rises to 0.518 mA, over a
-limit of 0.507 mA. The StrongARM's energy rises to 0.602 pJ, over a limit of
-0.504 pJ, from 0.496 pJ on the full extraction. The StrongARM's bench integrates
-by the trapezoidal rule, which rings on undamped edges, as
-[its README](../../blocks/strongarm/README.md) has it before layout. With Gear
-the two energies are 0.4961 pJ and 0.4959 pJ.
+always. One of this repository's blocks fails its spec with it, on sky130A: the
+resistor preamplifier, whose supply current rises to 0.518 mA, over a limit of
+0.507 mA. The trapezoidal rule also rings on undamped edges, as
+[the StrongARM's README](../../blocks/strongarm/README.md) has it before layout,
+which a figure that rectifies or squares a current takes in. The StrongARM's
+energy rose to 0.602 pJ that way, over a limit of 0.504 pJ, from 0.496 pJ on the
+full extraction, while its type counted the samples of its clocks' currents that
+were more than 0. Counted by the time step
+([decisions/specs.md](decisions/specs.md#measurement-types), "The charge that a
+source drives into a circuit is counted by the time step, ..."), the two are
+0.4965 pJ and 0.4961 pJ.
 
 Default keeps the full extraction unless a model drops at least 100 nodes, a
 fifth of the nodes and a tenth of the cards. A small block therefore usually

@@ -443,9 +443,13 @@ nothing. A new block takes the first of these that its spec allows:
 
 - `EXAMPLE_PEX`, `"capacitance_only"`: the default.
 - `EXAMPLE_PEX_WITH_RESISTANCE`, `"aggressively_reduced"`: a block whose spec
-  fails without its wires' resistance, as `strongarm`'s, whose edges it damps,
-  and `resistor_preamp`'s, whose supply current it lowers, or that holds a small
-  drop along them (`current_dac`).
+  fails without its wires' resistance, as `resistor_preamp`'s, whose supply
+  current it lowers, or that holds a small drop along them (`current_dac`).
+  `strongarm` and `strongarm_four_tracks` have it because their energy failed
+  without the resistance, which damps their edges' ringing under the trapezoidal
+  rule. Since the energy leaves the ringing out (specs.md, "The charge that a
+  source drives into a circuit is counted by the time step, ..."), both pass
+  with the capacitance alone.
 - `EXAMPLE_PEX_REDUCED`, `"reduced"`: a block that is about its wires'
   resistance (`power_switch`, `buck_stage`) or about how alike its outputs are
   (`mirror_bank`), which the coarser levels change by more than its layout does.
@@ -458,8 +462,8 @@ full extraction of every block, so uneven wiring still fails, but a route that
 only grows longer no longer fails a spec whose block has the capacitance alone.
 *Rejected:* the level written in each BUILD file (an agent that copies the file
 copies the level, where a name from this repository's `pdks.bzl` fails to load);
-one level for all (three specs fail with the capacitance alone, and the others
-would pay for resistance that they don't need).
+one level for all (`resistor_preamp`'s spec fails with the capacitance alone,
+and most of the others would pay for resistance that they don't need).
 
 **Generated checks have a tag per check and aggregate suites over the real
 blocks and their variants.** Each block and variant declares

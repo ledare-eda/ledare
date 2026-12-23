@@ -348,8 +348,11 @@ and the supply's voltage, its source's DC value. Each reads the inputs'
 difference at the clock's edge, which is the sources' where they drive the
 inputs and what a DAC's step leaves on them otherwise, and gives both outputs'
 reset levels, `reset_high` and `reset_low`, which a spec reads as its
-comparator's reset pulls them. A block's own type of such a fixture calls them
-too, as the StrongARM's DecisionThreshold
+comparator's reset pulls them. A cycle's `energy` is the supply's net charge and
+the charge that each clock drives into the circuit, at the supply's voltage: a
+clock's driver returns to ground what the circuit gives back, with no credit for
+its supply. A block's own type of such a fixture calls them too, as the
+StrongARM's DecisionThreshold
 (`blocks/strongarm/measurements/decision_threshold.py`) reads its scans'
 decisions.
 

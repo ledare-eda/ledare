@@ -172,18 +172,17 @@ def _read(
     npt.NDArray[np.float64],
     npt.NDArray[np.float64],
     npt.NDArray[np.float64],
+    float,
+    float,
+    float,
     npt.NDArray[np.float64],
-    float,
-    float,
-    float,
-    list[npt.NDArray[np.float64]],
     tuple[float, ...],
     float | None,
 ]:
-    """The raw and edge-aligned times, output currents, bias voltage, final
-    differential current, reference current, supply level, nonnegative
-    driver currents, sample times and settling band, shared by `extract`
-    and `show`."""
+    """The edge-aligned times, output currents, bias voltage, final
+    differential current, reference current, supply level, the drivers'
+    charge over each time step, sample times and settling band, shared by
+    `extract` and `show`."""
     rise_s = value_in(parameters.rise, "s")
     skew_s = _seconds(parameters.skew, parameters, "skew")
     _, end = edges(rise_s, skew_s)
@@ -194,10 +193,12 @@ def _read(
     # dumps discharge to ground rather than recovering it. Net signed
     # charge, or an ideal source's PWL voltage times current, would
     # credit that discharge against the driver's actual supply cost.
-    drivers = [parameters.supply.name, *(c.name for c in parameters.controls)]
-    drawn = [np.maximum(-np.real(result.i(source)), 0.0) for source in drivers]
+    start, stop = float(result.x[0]), float(result.x[-1])
+    charges = np.zeros(len(result.x) - 1)
+    for driver in (parameters.supply, *parameters.controls):
+        into = -np.real(result.i(driver.name))
+        charges += analysis.driven_charges(result.x, into, start, stop)
     return (
-        result.x,
         result.x - end,
         np.real(result.i(parameters.outp.name)).astype(np.float64),
         np.real(result.i(parameters.outn.name)).astype(np.float64),
@@ -205,7 +206,7 @@ def _read(
         target,
         value_in(parameters.reference, "A"),
         high(fixture, parameters.supply),
-        drawn,
+        charges,
         tuple(value_in(sample, "s") for sample in parameters.samples),
         value_in(parameters.band, "LSB") if parameters.HasField("band") else None,
     )
@@ -384,7 +385,6 @@ class CodeTransition:
         results: Results,
     ) -> code_transition_pb2.CodeTransition:
         (
-            raw_time,
             time,
             outp_a,
             outn_a,
@@ -392,19 +392,10 @@ class CodeTransition:
             target,
             reference_a,
             supply_v,
-            drawn,
+            charges,
             sample_s,
             band_lsb,
         ) = _read(parameters, fixture, results)
-        charge = sum(
-            analysis.integral(
-                raw_time,
-                current,
-                float(raw_time[0]),
-                float(raw_time[-1]),
-            )
-            for current in drawn
-        )
         return code_transition(
             parameters.before,
             parameters.after,
@@ -414,7 +405,7 @@ class CodeTransition:
             bias_voltage_v,
             target,
             reference_a,
-            supply_v * charge,
+            supply_v * float(np.sum(charges)),
             sample_s,
             band_lsb,
         )
@@ -438,7 +429,6 @@ class CodeTransition:
         ending at `drive_energy` (opening y on 0 to 1.25 times its peak), and
         the running residual charge from 0 s with `residual_charge` on y."""
         (
-            raw_time,
             time,
             outp_a,
             outn_a,
@@ -446,7 +436,7 @@ class CodeTransition:
             target,
             reference_a,
             supply_v,
-            drawn,
+            charges,
             sample_s,
             band_lsb,
         ) = _read(parameters, fixture, results)
@@ -625,11 +615,7 @@ class CodeTransition:
         # Panel 3: running driver energy over the whole transient, ending at
         # extract's own `drive_energy`, opening y on 0 to 1.25 times its peak
         # so the curve's shape reads and a distant budget sits at the top edge.
-        total_drawn = np.zeros_like(raw_time, dtype=np.float64)
-        for current in drawn:
-            total_drawn = total_drawn + current
-        trapezoids = np.diff(raw_time) * (total_drawn[1:] + total_drawn[:-1]) / 2
-        running_energy = supply_v * np.concatenate(([0.0], np.cumsum(trapezoids)))
+        running_energy = supply_v * np.concatenate(([0.0], np.cumsum(charges)))
         energy = value_in(result.drive_energy, "J")
         finite_energy = math.isfinite(energy)
         running_energy[-1] = energy
