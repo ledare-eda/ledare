@@ -15,20 +15,18 @@
 //!   in each row, two feet of b1. Each case writes the two feet in one
 //!   order, upper first or lower first; the rows place them aligned, or the
 //!   lower one left or right of the upper one; and the column `b1_col` stands
-//!   between them as written, in brackets with the first, with the second or
-//!   with both, or is absent.
+//!   between them in their `in_order`, in an `among` with the first, with the
+//!   second or with both, or is absent.
 //! - `pair`, of `pair_centroid` (pair_units.schi.star): two units of C1 in
 //!   each row, staggered, the upper row's at the first and third places and
 //!   the lower row's at the second and fourth, four feet of bn, of which
-//!   halves of the rows take one or two, and `bn_col` in brackets with some.
+//!   halves of the rows take one or two, and `bn_col` in an `among` with some.
 //!
-//! Each case's outcome is one of: the front end refuses the order written,
-//! as two rows' joins with no column between them are written the upper
-//! row's first (`Unwritten`); the two facing feet share one via (`Shared`);
+//! Each case's outcome is one of: the two facing feet share one via (`Shared`);
 //! each foot takes a via of its own (`Apart`); or the expansion refuses the
 //! join written as the case names, naming the column (`Refused`). Where the
 //! column stands, it stands where the text puts it: right of every foot
-//! written before it, or before its brackets, and left of every one written
+//! written before it, or before its `among`, and left of every one written
 //! after, each foot by the middle of its window as the rows place it, the
 //! column by the stops that its landing stands between, or by its run's
 //! neighbours.
@@ -115,12 +113,12 @@ impl Row {
 }
 
 /// A join of the wire that takes the feet: a row's feet of the net, or of
-/// one half of it, the column, or brackets.
+/// one half of it, the column, or an `among`.
 #[derive(Clone, Debug)]
 enum Item {
     Feet(Row, Option<&'static str>),
     Column,
-    Bracket(Vec<Item>),
+    Among(Vec<Item>),
 }
 
 /// Where a foot's join stands from the column as written.
@@ -134,8 +132,6 @@ enum Written {
 /// What Stick makes of a case.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Expect {
-    /// The front end refuses the joins' order.
-    Unwritten,
     /// The two facing feet share one via.
     Shared,
     /// Each foot takes a via of its own.
@@ -194,8 +190,8 @@ impl Case {
                 format!("contacts({half}({}))", row.name())
             }
             Item::Column => t.column.to_string(),
-            Item::Bracket(items) => format!(
-                "[{}]",
+            Item::Among(items) => format!(
+                "among({})",
                 items
                     .iter()
                     .map(|i| self.text(i))
@@ -205,12 +201,23 @@ impl Case {
         }
     }
 
+    /// The wire's joins, those that the case orders in an `in_order`.
+    fn joins(&self) -> String {
+        let joins: Vec<String> = self.joins.iter().map(|i| self.text(i)).collect();
+        let joins = joins.join(", ");
+        if self.lists_column() && self.joins.len() > 1 {
+            format!("in_order({joins})")
+        } else {
+            joins
+        }
+    }
+
     /// Whether the wire lists the column.
     fn lists_column(&self) -> bool {
         fn lists(items: &[Item]) -> bool {
             items.iter().any(|i| match i {
                 Item::Column => true,
-                Item::Bracket(items) => lists(items),
+                Item::Among(items) => lists(items),
                 Item::Feet(..) => false,
             })
         }
@@ -221,7 +228,7 @@ impl Case {
     fn written(&self) -> Vec<(Row, Option<&'static str>, Written)> {
         let column = self.joins.iter().position(|i| match i {
             Item::Column => true,
-            Item::Bracket(items) => items.iter().any(|i| matches!(i, Item::Column)),
+            Item::Among(items) => items.iter().any(|i| matches!(i, Item::Column)),
             Item::Feet(..) => false,
         });
         let mut feet = Vec::new();
@@ -233,7 +240,7 @@ impl Case {
             };
             match item {
                 Item::Feet(row, half) => feet.push((*row, *half, side)),
-                Item::Bracket(items) => {
+                Item::Among(items) => {
                     for item in items {
                         if let Item::Feet(row, half) = item {
                             feet.push((*row, *half, side));
@@ -248,10 +255,7 @@ impl Case {
 
     /// The diagram's text.
     fn diagram(&self) -> String {
-        let joins = (self.joins.iter())
-            .map(|i| self.text(i))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let joins = self.joins();
         let t = self.template();
         let column = if self.lists_column() {
             format!(
@@ -286,15 +290,15 @@ layout(
             ],
             rows = [
                 upper := capacitor_units("{upper}", legs = "down"),
-                t_bd := track(wire(net("bd"), contacts(upper), bd_col, layer = above_plate)),
+                t_bd := track(wire(net("bd"), in_order(contacts(upper), bd_col), layer = above_plate)),
                 t_b1 := track(wire(net("b1"), {joins}, exit_col, layer = above_plate)),
-                t_b0 := track(wire(net("b0"), contacts(lower), b0_col, layer = above_plate)),
+                t_b0 := track(wire(net("b0"), in_order(contacts(lower), b0_col), layer = above_plate)),
                 lower := capacitor_units("{lower}", legs = "up"),
                 tie := rail(net("vss"), vss_col),
             ],
             straps = [
-                strap(net("top"), top_col, contacts(upper), layer = above_plate),
-                strap(net("top"), top_col, contacts(lower), layer = above_plate),
+                strap(net("top"), in_order(top_col, contacts(upper)), layer = above_plate),
+                strap(net("top"), in_order(top_col, contacts(lower)), layer = above_plate),
             ],
         ),
     ],
@@ -328,14 +332,14 @@ layout(
                 upper := capacitor_units("{upper}", legs = "down"),
                 t_bn := track(wire(net("bn"), {joins}, exit_col, layer = above_plate)),
                 t_bp := track(
-                    wire(net("bp"), contacts(upper), contacts(lower), bp_col, layer = above_plate),
+                    wire(net("bp"), in_order(contacts(upper), contacts(lower), bp_col), layer = above_plate),
                 ),
                 lower := capacitor_units("{lower}", legs = "up"),
                 tie := rail(net("vss"), vss_col),
             ],
             straps = [
-                strap(net("top"), top_col, contacts(upper), layer = above_plate),
-                strap(net("top"), top_col, contacts(lower), layer = above_plate),
+                strap(net("top"), in_order(top_col, contacts(upper)), layer = above_plate),
+                strap(net("top"), in_order(top_col, contacts(lower)), layer = above_plate),
             ],
         ),
     ],
@@ -374,7 +378,7 @@ enum Mode {
 /// The two_bit template's cases, the written order, the place and the
 /// column's each, and their outcomes.
 fn two_bit_cases() -> Vec<Case> {
-    use Expect::{Apart, Refused, Shared, Unwritten};
+    use Expect::{Apart, Refused, Shared};
     use Mode::{Absent, Between, WithBoth, WithFirst, WithSecond};
     use Place::{Aligned, LowerLeft, LowerRight};
     use Row::{Lower, Upper};
@@ -394,24 +398,24 @@ fn two_bit_cases() -> Vec<Case> {
         (Upper, LowerLeft, WithFirst, Refused(Lower, None)),
         (Upper, LowerLeft, WithSecond, Refused(Lower, None)),
         (Upper, LowerLeft, WithBoth, Apart),
-        (Lower, Aligned, Absent, Unwritten),
+        (Lower, Aligned, Absent, Shared),
         (Lower, Aligned, Between, Refused(Upper, None)),
         (Lower, Aligned, WithFirst, Refused(Upper, None)),
-        (Lower, Aligned, WithSecond, Unwritten),
-        (Lower, Aligned, WithBoth, Unwritten),
-        // The review's case of round 4: the column in brackets with the
+        (Lower, Aligned, WithSecond, Refused(Upper, None)),
+        (Lower, Aligned, WithBoth, Shared),
+        // The review's case of round 4: the column in an `among` with the
         // lower row's foot, which the rows place right of the upper one's,
         // written after them.
-        (Lower, LowerRight, Absent, Unwritten),
+        (Lower, LowerRight, Absent, Apart),
         (Lower, LowerRight, Between, Refused(Upper, None)),
         (Lower, LowerRight, WithFirst, Refused(Upper, None)),
-        (Lower, LowerRight, WithSecond, Unwritten),
-        (Lower, LowerRight, WithBoth, Unwritten),
-        (Lower, LowerLeft, Absent, Unwritten),
+        (Lower, LowerRight, WithSecond, Refused(Upper, None)),
+        (Lower, LowerRight, WithBoth, Apart),
+        (Lower, LowerLeft, Absent, Apart),
         (Lower, LowerLeft, Between, Apart),
         (Lower, LowerLeft, WithFirst, Apart),
-        (Lower, LowerLeft, WithSecond, Unwritten),
-        (Lower, LowerLeft, WithBoth, Unwritten),
+        (Lower, LowerLeft, WithSecond, Apart),
+        (Lower, LowerLeft, WithBoth, Apart),
     ];
     table
         .into_iter()
@@ -424,9 +428,9 @@ fn two_bit_cases() -> Vec<Case> {
             let joins = match mode {
                 Absent => vec![f, s],
                 Between => vec![f, Item::Column, s],
-                WithFirst => vec![Item::Bracket(vec![f, Item::Column]), s],
-                WithSecond => vec![f, Item::Bracket(vec![s, Item::Column])],
-                WithBoth => vec![Item::Bracket(vec![f, s, Item::Column])],
+                WithFirst => vec![Item::Among(vec![f, Item::Column]), s],
+                WithSecond => vec![f, Item::Among(vec![s, Item::Column])],
+                WithBoth => vec![Item::Among(vec![f, s, Item::Column])],
             };
             let (upper, lower) = match place {
                 Aligned => ("C1 CD", "C1 C0"),
@@ -448,7 +452,7 @@ fn two_bit_cases() -> Vec<Case> {
 /// The pair template's cases: the upper row's feet of C1 at the first and
 /// third places, the lower row's at the second and fourth.
 fn pair_cases() -> Vec<Case> {
-    use Item::{Bracket, Column, Feet};
+    use Item::{Among, Column, Feet};
     use Row::{Lower, Upper};
     let case = |name: &str, joins: Vec<Item>, expect: Expect| Case {
         name: name.to_string(),
@@ -464,39 +468,39 @@ fn pair_cases() -> Vec<Case> {
         // row's first foot alone.
         case(
             "the column with the upper row's feet, before the lower row's",
-            vec![Bracket(vec![Feet(Upper, None), Column]), Feet(Lower, None)],
+            vec![Among(vec![Feet(Upper, None), Column]), Feet(Lower, None)],
             Expect::Apart,
         ),
         // The column among the lower row's two feet and right of the upper
         // row's: on the lower row's last foot alone.
         case(
             "the column with the lower row's feet, after the upper row's",
-            vec![Feet(Upper, None), Bracket(vec![Feet(Lower, None), Column])],
+            vec![Feet(Upper, None), Among(vec![Feet(Lower, None), Column])],
             Expect::Apart,
         ),
         // The column among the lower row's feet and left of the upper row's,
         // the first of which stands left of them all.
         case(
             "the column with the lower row's feet, before the upper row's",
-            vec![Bracket(vec![Feet(Lower, None), Column]), Feet(Upper, None)],
+            vec![Among(vec![Feet(Lower, None), Column]), Feet(Upper, None)],
             Expect::Refused(Upper, None),
         ),
-        // Three feet in brackets with the column, left of the fourth.
+        // Three feet in an `among` with the column, left of the fourth.
         case(
             "three feet with the column, before the lower row's right half's",
             vec![
-                Bracket(vec![Feet(Upper, None), Feet(Lower, Some("left")), Column]),
+                Among(vec![Feet(Upper, None), Feet(Lower, Some("left")), Column]),
                 Feet(Lower, Some("right")),
             ],
             Expect::Apart,
         ),
-        // A foot written after the brackets that the rows place left of one
+        // A foot written after the `among` that the rows place left of one
         // written before them.
         case(
             "the upper row's left half's foot after the column, left of its right half's before it",
             vec![
                 Feet(Upper, Some("right")),
-                Bracket(vec![Feet(Lower, Some("right")), Column]),
+                Among(vec![Feet(Lower, Some("right")), Column]),
                 Feet(Upper, Some("left")),
                 Feet(Lower, Some("left")),
             ],
@@ -565,20 +569,7 @@ fn check(case: &Case, block: &Block) -> Result<(), String> {
         stick_frontend::resolve(&document, &switches, &evaluated, &block.facts)
             .map_err(|e| format!("{e:?}"))
     })();
-    let variant = match (front, case.expect) {
-        (Err(shown), Expect::Unwritten) => {
-            return if shown.contains("the upper row first") {
-                Ok(())
-            } else {
-                Err(format!("refused, but not for the order written: {shown}"))
-            };
-        }
-        (Err(shown), _) => return Err(format!("the front end refuses it: {shown}")),
-        (Ok(_), Expect::Unwritten) => {
-            return Err("the front end takes the order written".to_string());
-        }
-        (Ok(variant), _) => variant,
-    };
+    let variant = front.map_err(|shown| format!("the front end refuses it: {shown}"))?;
     let declared = stick_expansion::declarations(&variant, "case.stk", &text)
         .map_err(|e| format!("its declarations fail: {e:?}"))?;
     let module = (block.package.modules.iter())
@@ -781,10 +772,7 @@ fn main() {
                 "{} ({:?}): {why}\n  wire: {}",
                 case.name,
                 case.expect,
-                (case.joins.iter())
-                    .map(|i| case.text(i))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                case.joins()
             ));
         }
     }

@@ -23,7 +23,7 @@ layout(
                 well := diodes("D2", well_body := rail(net("w"), to = "right"), when = two),
             ],
             straps = [
-                strap(net("g"), [contacts(guard), g]),
+                strap(net("g"), among(contacts(guard), g)),
             ],
         ),
     ],

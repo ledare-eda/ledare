@@ -26,8 +26,8 @@ layout(
                     "MD1 ~ M1" if p().stepped else "MD1 M1",
                     above = [
                         t_clk := track(
-                            wire(net("clkb"), clkb_pin, gate(sw, head_cuts = "one")),
-                            wire(net("clk"), gate(sw), clk_pin),
+                            wire(net("clkb"), in_order(clkb_pin, gate(sw, head_cuts = "one"))),
+                            wire(net("clk"), in_order(gate(sw), clk_pin)),
                         ),
                     ],
                     sd = "down",

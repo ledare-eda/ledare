@@ -41,9 +41,9 @@ const ROUTED_DIAGRAM: &str = r#"layout(
             ],
             rows = [
                 ground := rail(net("s"), contacts(m1), s_col),
-                t_d := track(wire(net("d"), contacts(m1), d_col)),
+                t_d := track(wire(net("d"), in_order(contacts(m1), d_col))),
                 m1 := row("M1", sd = "up"),
-                t_g := track(wire(net("g"), gate(m1), g_col)),
+                t_g := track(wire(net("g"), in_order(gate(m1), g_col))),
             ],
         ),
     ],

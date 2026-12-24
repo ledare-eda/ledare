@@ -37,11 +37,11 @@ layout(
                             ),
                         ),
                         t_a := track(
-                            wire(net("al"), al_col, contacts(stages), layer = "m4"),
+                            wire(net("al"), contacts(stages), al_col, layer = "m4"),
                             wire(net("ar"), contacts(stages), ar_col, layer = "m4"),
                         ),
                         t_y := track(
-                            wire(net("yl"), yl_col, contacts(stages), layer = "m4"),
+                            wire(net("yl"), contacts(stages), yl_col, layer = "m4"),
                             wire(net("yr"), contacts(stages), yr_col, layer = "m4"),
                         ),
                         t_vss := track(

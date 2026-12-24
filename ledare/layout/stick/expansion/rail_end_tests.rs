@@ -681,3 +681,50 @@ fn rail_end_construction_preserves_midline_bound_line_and_landmark_segments() {
     );
     assert!(has_segment(&found_lm, "strap.vss.u-g/u-g"));
 }
+
+/// A rail `g` taken on beyond its right end to `v`, and a strap from there over a
+/// cell's pin of the next frame, with the column `c` there, as `joins` lists them.
+fn over_a_pin(joins: &str) -> String {
+    format!(
+        "layout(
+    align = \"bottom\",
+    frames = [
+        frame(
+            columns = [
+                left_end(n, g),
+                right_end(n, g),
+                v := column(net(\"vss\"), to = \"bottom\"),
+            ],
+            rows = [n := row(\"M0\", sd = \"down\"), g := rail(net(\"vss\"), contacts(n), v)],
+        ),
+        frame(
+            columns = [
+                left_end(strips),
+                c := column(net(\"vss\"), layer = \"m5\", to = \"top\"),
+                right_end(strips),
+            ],
+            rows = [strips := cell(part(\"XV\"))],
+        ),
+    ],
+    straps = [strap(net(\"vss\"), g, {joins}, layer = \"m4\")],
+)
+"
+    )
+}
+
+#[test]
+fn an_open_column_of_the_strap_keeps_the_rails_metal_as_written() {
+    // With `c` right of the pin, the strap runs from the rail's end straight to
+    // the pin, and `v` may join it there. With `c`'s side open, `c` may land
+    // between the two, so the rail's metal is taken on to `v` as the text writes.
+    let sites = |joins: &str| {
+        let found = expanded(&over_a_pin(joins)).unwrap_or_else(|said| panic!("{joins}: {said:?}"));
+        closed(&found);
+        let sites: Vec<String> = graph_sites(&found).iter().map(|s| s.name.clone()).collect();
+        (sites, has_segment(&found, "g/right_end-v"))
+    };
+    let (held, taken_on) = sites("in_order(contacts(strips), c)");
+    assert_eq!((held.len(), taken_on), (1, false), "{held:?}");
+    let (open, taken_on) = sites("contacts(strips), c");
+    assert_eq!((open.len(), taken_on), (0, true), "{open:?}");
+}

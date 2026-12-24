@@ -676,14 +676,6 @@ struct Builder<'a> {
     diagnostics: Vec<Diagnostic>,
 }
 
-/// The joins of an item, one or in brackets.
-fn joins<J>(item: &doc::Item<J>) -> &[J] {
-    match item {
-        doc::Item::One(join) => std::slice::from_ref(join),
-        doc::Item::Group(group) => &group.joins,
-    }
-}
-
 impl<'a> Builder<'a> {
     fn fail(&mut self, range: Span, message: impl Into<String>) {
         self.diagnostics.push(Diagnostic::new(range, message));
@@ -919,7 +911,7 @@ impl<'a> Builder<'a> {
             );
             let net = wire.thing.net.value.as_str();
             for item in &wire.thing.joins {
-                for join in joins(item) {
+                for join in item.joins() {
                     match join {
                         doc::Join::Via(via) => {
                             self.slot(Kind::Via, &via.label, via.range, wire_exists, Some(frame));
@@ -930,7 +922,7 @@ impl<'a> Builder<'a> {
                         doc::Join::Gate(g) => {
                             self.labelled_join(&g.label, g.range, wire_exists, net);
                         }
-                        doc::Join::Column(_) | doc::Join::End(_) => {}
+                        doc::Join::Column(_) | doc::Join::End(..) => {}
                     }
                 }
             }
@@ -957,7 +949,7 @@ impl<'a> Builder<'a> {
         let exists = self.exists(&strap.entry);
         let net = strap.net.value.as_str();
         for item in &strap.joins {
-            for join in joins(item) {
+            for join in item.joins() {
                 match join {
                     doc::StrapJoin::Via(via) if rails.contains(via.thing.column.name.as_str()) => {
                         self.labelled_join(&via.label, via.range, exists, net);
@@ -1762,7 +1754,7 @@ impl<'a> Builder<'a> {
                 })),
             })
             .collect();
-        Variant {
+        let mut variant = Variant {
             things,
             interface,
             frames,
@@ -1774,7 +1766,10 @@ impl<'a> Builder<'a> {
             subcells: Vec::new(),
             part: None,
             callees: Vec::new(),
-        }
+        };
+        let refused = crate::held::arrange(&mut variant);
+        self.diagnostics.extend(refused);
+        variant
     }
 
     fn interface(&mut self, iface: &doc::Interface) -> Interface {
@@ -3133,51 +3128,79 @@ impl<'a> Builder<'a> {
     fn wire(&mut self, wire: &doc::Wire, id: Id, track: Id, frame: usize) -> Wire {
         let net = self.net(&wire.net);
         let cuts = self.cuts(&wire.cuts);
-        let mut items = Vec::new();
-        for item in &wire.joins {
-            let mut built = Vec::new();
-            for join in joins(item) {
-                let join = match join {
-                    doc::Join::Column(column) => {
-                        let range = column.range;
-                        self.reference(column).map(|column| {
-                            Join::Via(self.bare_via(
-                                range,
-                                Some(frame),
-                                Via {
-                                    column,
-                                    of: Some(id),
-                                    cuts,
-                                },
-                            ))
-                        })
-                    }
-                    doc::Join::Via(via) => self.via(via, Some(id), cuts).map(Join::Via),
-                    doc::Join::Contacts(contacts) => {
-                        self.contacts(contacts, &net).map(Join::Contacts)
-                    }
-                    doc::Join::Gate(gate) => self.gate(gate, &net).map(Join::Gate),
-                    doc::Join::End(range) => Some(Join::End(*range)),
-                };
-                built.extend(join);
+        let (joins, stated) = self.items(&wire.joins, |b, join| match join {
+            doc::Join::Column(column) => {
+                let range = column.range;
+                b.reference(column).map(|column| {
+                    Join::Via(b.bare_via(
+                        range,
+                        Some(frame),
+                        Via {
+                            column,
+                            of: Some(id),
+                            cuts,
+                        },
+                    ))
+                })
             }
-            items.push(match item {
-                doc::Item::One(_) => match built.pop() {
-                    Some(join) => Item::One(join),
-                    None => continue,
+            doc::Join::Via(via) => b.via(via, Some(id), cuts).map(Join::Via),
+            doc::Join::Contacts(contacts) => b.contacts(contacts, &net).map(Join::Contacts),
+            doc::Join::Gate(gate) => b.gate(gate, &net).map(Join::Gate),
+            doc::Join::End(side, range) => Some(Join::End(
+                match side {
+                    doc::Side::Left => Half::Left,
+                    doc::Side::Right => Half::Right,
                 },
-                doc::Item::Group(_) => Item::Group(built),
-            });
-        }
+                *range,
+            )),
+        });
         let layer = self.layer(&wire.layer, "m2");
         let to = self.edges(&wire.to);
         Wire {
             track,
             net,
-            joins: items,
+            joins,
+            stated,
+            sides: BTreeMap::new(),
             layer,
             to,
         }
+    }
+
+    /// The joins that `items`, a wire's or a strap's, list plainly, each as
+    /// `build` builds it, and what the rest state, before [`crate::held`]
+    /// arranges them.
+    fn items<D, J>(
+        &mut self,
+        items: &[doc::Item<D>],
+        mut build: impl FnMut(&mut Self, &D) -> Option<J>,
+    ) -> (Vec<Item<J>>, Vec<Stated<J>>) {
+        let (mut joins, mut stated) = (Vec::new(), Vec::new());
+        for item in items {
+            let (lists, among, range): (Vec<&[D]>, Vec<bool>, Span) = match item {
+                doc::Item::One(join) => {
+                    joins.extend(build(self, join).map(Item::One));
+                    continue;
+                }
+                doc::Item::Among(group) => (vec![&group.joins], vec![true], group.range),
+                doc::Item::InOrder(list) => (
+                    list.items.iter().map(doc::InOrderItem::joins).collect(),
+                    (list.items.iter())
+                        .map(|i| matches!(i, doc::InOrderItem::Among(_)))
+                        .collect(),
+                    list.range,
+                ),
+            };
+            let items = (lists.into_iter())
+                .map(|list| list.iter().filter_map(|join| build(self, join)).collect())
+                .collect();
+            stated.push(Stated {
+                items,
+                among,
+                range,
+            });
+        }
+        (joins, stated)
     }
 
     fn via<K: RefKind>(
@@ -3303,67 +3326,50 @@ impl<'a> Builder<'a> {
         }
         let net = self.net(&strap.net);
         let cuts = self.cuts(&strap.cuts);
-        let mut items = Vec::new();
-        for item in &strap.joins {
-            let mut built = Vec::new();
-            for join in joins(item) {
-                let join = match join {
-                    doc::StrapJoin::Name(name) => {
-                        let Some(id) = self.reference(name) else {
-                            continue;
-                        };
-                        if self.kind_of(id) == Kind::Rail {
-                            Some(StrapJoin::Rail(Landing {
-                                rail: id,
-                                cuts,
-                                range: name.range,
-                            }))
-                        } else {
-                            Some(StrapJoin::Via(self.bare_via(
-                                name.range,
-                                frame,
-                                Via {
-                                    column: id,
-                                    of: None,
-                                    cuts,
-                                },
-                            )))
-                        }
-                    }
-                    // An unlabelled `via` of a rail, which the first pass
-                    // doesn't collect: the strap's landing on it.
-                    doc::StrapJoin::Via(via) if !self.by_range.contains_key(&via.range) => {
-                        let Some(rail) = self.reference(&via.thing.column) else {
-                            continue;
-                        };
-                        Some(StrapJoin::Rail(Landing {
-                            rail,
-                            cuts: self.cuts(&via.thing.cuts).or(cuts),
-                            range: via.range,
-                        }))
-                    }
-                    doc::StrapJoin::Via(via) => self.via(via, None, cuts).map(StrapJoin::Via),
-                    doc::StrapJoin::Contacts(contacts) => {
-                        self.contacts(contacts, &net).map(StrapJoin::Contacts)
-                    }
-                    doc::StrapJoin::Gate(gate) => self.gate(gate, &net).map(StrapJoin::Gate),
-                };
-                built.extend(join);
+        let (joins, stated) = self.items(&strap.joins, |b, join| match join {
+            doc::StrapJoin::Name(name) => {
+                let id = b.reference(name)?;
+                if b.kind_of(id) == Kind::Rail {
+                    return Some(StrapJoin::Rail(Landing {
+                        rail: id,
+                        cuts,
+                        range: name.range,
+                    }));
+                }
+                Some(StrapJoin::Via(b.bare_via(
+                    name.range,
+                    frame,
+                    Via {
+                        column: id,
+                        of: None,
+                        cuts,
+                    },
+                )))
             }
-            items.push(match item {
-                doc::Item::One(_) => match built.pop() {
-                    Some(join) => Item::One(join),
-                    None => continue,
-                },
-                doc::Item::Group(_) => Item::Group(built),
-            });
-        }
+            // An unlabelled `via` of a rail, which the first pass
+            // doesn't collect: the strap's landing on it.
+            doc::StrapJoin::Via(via) if !b.by_range.contains_key(&via.range) => {
+                let rail = b.reference(&via.thing.column)?;
+                Some(StrapJoin::Rail(Landing {
+                    rail,
+                    cuts: b.cuts(&via.thing.cuts).or(cuts),
+                    range: via.range,
+                }))
+            }
+            doc::StrapJoin::Via(via) => b.via(via, None, cuts).map(StrapJoin::Via),
+            doc::StrapJoin::Contacts(contacts) => {
+                b.contacts(contacts, &net).map(StrapJoin::Contacts)
+            }
+            doc::StrapJoin::Gate(gate) => b.gate(gate, &net).map(StrapJoin::Gate),
+        });
         let layer = self.layer(&strap.layer, "m1");
         let layer_written = self.keyword(&strap.layer).is_some();
         let width = self.keyword(&strap.width);
         Some(Strap {
             net,
-            joins: items,
+            joins,
+            stated,
+            sides: BTreeMap::new(),
             layer,
             width,
             layer_written,

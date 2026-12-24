@@ -30,7 +30,7 @@ layout(
                     "M2 M1 M2",
                     above = [
                         t_vss := track(wire(net("vss"), gate(mirror), vss), when = dummied),
-                        t_iin := track(wire(net("iin"), [gate(mirror), iin])),
+                        t_iin := track(wire(net("iin"), among(gate(mirror), iin))),
                     ],
                     sd = "down",
                     dummies = p().dummies,

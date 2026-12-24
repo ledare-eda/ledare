@@ -29,7 +29,7 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("out"), out_pin, contacts(cc), layer = top),
+                strap(net("out"), contacts(cc), out_pin, layer = top),
                 strap(net("z"), contacts(cc), contacts(rz), layer = top),
                 strap(net("x"), contacts(rz), x_pin),
             ],

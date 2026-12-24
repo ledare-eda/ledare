@@ -14,7 +14,9 @@ layout(
                 plugs := cell(
                     part("X3"),
                     above = [
-                        t_vss := track(wire(net("vss"), vss_left, contacts(plugs), layer = "m4")),
+                        t_vss := track(
+                            wire(net("vss"), in_order(vss_left, contacts(plugs)), layer = "m4"),
+                        ),
                     ],
                 ),
             ],

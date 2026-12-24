@@ -24,7 +24,7 @@ layout(
                 tie := rail(net("s")),
             ],
             straps = [
-                strap(net("a"), a_col, contacts(cap), layer = top),
+                strap(net("a"), contacts(cap), a_col, layer = top),
                 strap(net("b"), contacts(cap), b_col, layer = top),
             ],
         ),

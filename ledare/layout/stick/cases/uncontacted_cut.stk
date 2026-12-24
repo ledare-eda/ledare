@@ -41,8 +41,8 @@ def stack():
                         "MNA MNB",
                         above = [
                             t_ab := track(
-                                wire(net("a"), a_col, gate(nmos)),
-                                wire(net("b"), gate(nmos), b_col),
+                                wire(net("a"), in_order(a_col, gate(nmos))),
+                                wire(net("b"), in_order(gate(nmos), b_col)),
                             ),
                         ],
                         sd = "down",

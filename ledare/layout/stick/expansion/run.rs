@@ -8,12 +8,12 @@
 //! Its stops, left to right, are what it lists, as stick_format.md's "Where
 //! the joins stand" places them: a column where the text writes it, and
 //! between two columns the contacts, gate vias and terminals of the sets
-//! written there, as the rows place them; an `end()` and the edges of its
-//! `to` at its ends. A column in brackets with sets stands among them,
+//! written there, as the rows place them; a `free_end` and the edges of its
+//! `to` at its ends. A column in an `among` with sets stands among them,
 //! which no segment of the run says: it lands on the run between the
 //! first and the last of their vias that stand right of every stop written
-//! before the brackets and left of every one written after them (`Via.on`;
-//! brackets.rs), as `Design.land` lands one, and where none does, the later
+//! before the `among` and left of every one written after them (`Via.on`;
+//! among.rs), as `Design.land` lands one, and where none does, the later
 //! of two joins that the rows place against the text is refused.
 //! A column whose `centred_on` names one of those sets, or a part of one, stands
 //! on the middle contact of what it names, whose via rises to the column's
@@ -52,7 +52,7 @@
 //! lowering's, found by its own rule on the pieces as it sizes them
 //! (`straight`): the rail parts the run, one run each side, and so does a
 //! continuation's end at a pin that it doesn't continue, where the run goes
-//! on at its own width; a column landed among the sets in its brackets
+//! on at its own width; a column landed among the sets in its `among`
 //! between two nodes that two of them hold is refused, as the lowering finds
 //! a landing's run by its two nodes.
 //!
@@ -61,7 +61,7 @@
 //! ([`Plan`]), each step by its question:
 //!
 //! - [`takes`]: which contacts do its joins take, and how does the text group
-//!   and bracket them?
+//!   them?
 //! - [`spines`]: which columns stand over a set of them?
 //! - [`facing`]: which face each other across a wire, and share one via?
 //! - [`pairs`]: which of those pair in a construction?
@@ -71,7 +71,8 @@
 //!
 //! - [`nodes`]: what stands on the run at each contact?
 //! - [`stops`]: in which order do its stops stand?
-//! - [`bracketed`]: where does a column in brackets with sets land?
+//! - [`among`]: where does a column of an `among` land?
+//! - [`open`]: where may a column land whose side is open?
 //! - [`ends`]: which ends and anchors stand where no join's stop does?
 //! - [`pieces`]: which piece goes from each stop to the next, and which
 //!   continue a rail?
@@ -82,21 +83,25 @@ use std::collections::{BTreeMap, BTreeSet};
 use cell_rust_proto::ledare::Rect;
 use graph_rust_proto::ledare::routing::{Segment, Width};
 use stick_frontend::Span;
-use stick_frontend::variant::{Def, Edge, Half, Id, Of, Part as SetPart, PinFilter, StatementKind};
+use stick_frontend::variant::{
+    Def, Edge, Half, Id, Item, Of, Part as SetPart, PinFilter, Sides, StatementKind,
+};
 
 use super::{Expander, Taken};
 use crate::contacts::window;
 
 #[path = "run/accesses.rs"]
 mod accesses;
-#[path = "run/bracketed.rs"]
-mod bracketed;
+#[path = "run/among.rs"]
+mod among;
 #[path = "run/ends.rs"]
 mod ends;
 #[path = "run/facing.rs"]
 mod facing;
 #[path = "run/nodes.rs"]
 mod nodes;
+#[path = "run/open.rs"]
+mod open;
 #[path = "run/pairs.rs"]
 mod pairs;
 #[path = "run/pieces.rs"]
@@ -111,6 +116,7 @@ mod stops;
 mod takes;
 
 use nodes::{ContactNode, Sharers};
+pub(super) use open::{Landings, OpenEnds};
 use pairs::Pairs;
 use pieces::Pieces;
 use spines::{Rises, Spines};
@@ -132,12 +138,33 @@ pub(super) enum Part {
     },
     /// A column: its via.
     Column(Id),
-    /// `end()`.
-    End(Span),
+    /// `free_end(...)`, the end that it is.
+    End(Half, Span),
     /// A rail, which a strap lands on, the end that it lands on
     /// (`Strap::landing_end`), `None` where it has none, and the join's
     /// place, which its `cuts` names the landing's via by.
     Rail(Id, Option<Half>, Span),
+}
+
+/// How an item of a run's joins is held ([`Item`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Held {
+    /// On its own: a set, or what stands against every one.
+    Alone,
+    /// An `among`, whose columns stand among its sets.
+    Among,
+    /// A column whose side of some set is open.
+    Open,
+}
+
+impl Held {
+    pub fn of<J>(item: &Item<J>) -> Self {
+        match item {
+            Item::One(_) => Self::Alone,
+            Item::Group(_) => Self::Among,
+            Item::Open(_) => Self::Open,
+        }
+    }
 }
 
 /// A run to expand.
@@ -154,8 +181,11 @@ pub(super) struct Run {
     pub wire: Option<Id>,
     /// The line that it stands on, where the columns that it lists join it.
     pub line: Id,
-    /// Its joins, item by item, each with whether it is in brackets.
-    pub items: Vec<(bool, Vec<Part>)>,
+    /// Its joins as they are held, item by item, left to right.
+    pub items: Vec<(Held, Vec<Part>)>,
+    /// The sets that each column that isn't on its own stands right of and left
+    /// of, by the column's via.
+    pub sides: BTreeMap<Id, Sides>,
     pub to: Vec<Edge>,
     pub range: Span,
     /// It, in the diagram's words.
@@ -272,7 +302,7 @@ pub(super) struct Made {
     /// vertically against a crossing wire (`orders.rs`).
     pub stepped_vias: Vec<SteppedSlots>,
     pub pins: BTreeMap<String, Id>,
-    /// The columns landed among the sets in its brackets, each with the
+    /// The columns landed among the sets in its `among`, each with the
     /// two stops that it lands between (`Via.on`).
     pub landed: Vec<(Id, String, String)>,
 }
@@ -361,8 +391,8 @@ fn middle(taken: &Taken) -> i64 {
     (w.x0 + w.x1) / 2
 }
 
-/// Whether the brackets whose joins are `parts` hold a set, among whose
-/// contacts a column in them lands.
+/// Whether the `among` whose joins are `parts` holds a set, among whose
+/// contacts a column in it lands.
 fn holds_set(parts: &[Part]) -> bool {
     parts.iter().any(|p| matches!(p, Part::Set { .. }))
 }
@@ -484,16 +514,19 @@ impl<'a> Expander<'a> {
         let mut sharers = Sharers::default();
         let nodes = self.contact_nodes(&plan, &mut sharers)?;
         self.make_points(&plan, &nodes);
-        let (mut stops, landings) = self.stops(&plan, &nodes, &mut sharers)?;
+        let (mut stops, landings, open) = self.stops(&plan, &nodes, &mut sharers)?;
         self.edge_ends(run, &mut stops);
-        let ends = self.free_ends(&plan, &mut stops);
-        let anchors = self.anchors(&plan, &landings, &ends, &mut stops);
+        let open = self.bounded(&plan, open)?;
+        let ends = self.free_ends(&plan, &mut stops, open::unheld(run, &open));
+        let anchors = self.anchors(&plan, &landings, &open, &ends, &mut stops);
         stops.retain(|s| s.mark.is_none());
         if self.refuse_lone_terminal(&plan.takes, &stops) {
             return None;
         }
+        let open = self.landings_beside(&plan, &nodes, open, &anchors, &mut stops);
         let mut metal = metal_nodes(&plan, &nodes, &stops);
-        let landed = self.land_among(&plan, &nodes, &landings, &anchors, &mut metal);
+        let mut landed = self.land_among(&plan, &nodes, &landings, &anchors, &mut metal);
+        landed.extend(self.land_open(run, open, &mut metal));
         // The escapes, then the run: a paired join's is its construction's.
         self.escapes(&plan, &nodes);
         let pieces = self.pieces(&plan, &stops);
@@ -516,6 +549,8 @@ impl<'a> Expander<'a> {
             pieces: pieces.pieces,
         };
         self.refuse_parted(run, &made, &landed);
+        self.keep_open_ends(run, &ends, &made);
+        self.keep_landings(run);
         let envelope = self.accesses(&plan, &nodes);
         self.write_pairs(&plan, &made, &ends, &envelope);
         self.write_stacks(&plan, &made, &ends, &envelope);

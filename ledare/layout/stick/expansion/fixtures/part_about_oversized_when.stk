@@ -20,8 +20,8 @@ layout(
             ],
             rows = [
                 t_upper := track(
-                    wire(net("outn"), [contacts(left(pair)), outn_up], when = routed),
-                    wire(net("outp"), [contacts(right(pair)), outp_up], when = routed),
+                    wire(net("outn"), among(contacts(left(pair)), outn_up), when = routed),
+                    wire(net("outp"), among(contacts(right(pair)), outp_up), when = routed),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 ground := rail(net("vss")),

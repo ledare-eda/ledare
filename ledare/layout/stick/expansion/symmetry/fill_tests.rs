@@ -106,10 +106,10 @@ fn a_frames_mirror_y_carries_its_rail_and_its_rows_images() {
                 c2 := capacitors(\"C2\", contacts = \"right\"),
             ],
             straps = [
-                strap(net(\"outp\"), p_col, contacts(c1), layer = \"m5\"),
-                strap(net(\"vss\"), contacts(c1), vss_col, layer = \"m5\"),
-                strap(net(\"outn\"), n_col, contacts(c2), layer = \"m5\"),
-                strap(net(\"vss\"), contacts(c2), vss_col, layer = \"m5\"),
+                strap(net(\"outp\"), in_order(p_col, contacts(c1)), layer = \"m5\"),
+                strap(net(\"vss\"), in_order(contacts(c1), vss_col), layer = \"m5\"),
+                strap(net(\"outn\"), in_order(n_col, contacts(c2)), layer = \"m5\"),
+                strap(net(\"vss\"), in_order(contacts(c2), vss_col), layer = \"m5\"),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),

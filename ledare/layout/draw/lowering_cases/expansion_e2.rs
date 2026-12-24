@@ -207,19 +207,19 @@ contradictory geometry constraints: these 3 can't all hold, as they add up to 0 
         let want_located = format!(
             "\
 contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= {sum_um} um, each taken as many times as its number:
-  2 x tail.tail.sd.1 (shared_too_near_mirrored.stk:16:52): native m1 pin window lower x: tail.tail.sd.1.x >= {min_um} um
-  2 x t_tail.tail/tail.tail.sd.1.escape (shared_too_near_mirrored.stk:16:52): up alignment: c@t_tail.x = tail.tail.sd.1.x
-  1 x mirror_x(nets = {{net(\"outn\"): net(\"outp\"), net(\"inp\"): net(\"inn\")}}, columns = {{c: c}}): mirror_x c@t_tail (shared_too_near_mirrored.stk:16:52), its own image, about pair.outn.sd.2 (shared_too_near_mirrored.stk:14:51), pair.outp.sd.3 (shared_too_near_mirrored.stk:15:51) (x): 2 c@t_tail.x = 0 um
+  2 x tail.tail.sd.1 (shared_too_near_mirrored.stk:16:57): native m1 pin window lower x: tail.tail.sd.1.x >= {min_um} um
+  2 x t_tail.tail/tail.tail.sd.1.escape (shared_too_near_mirrored.stk:16:57): up alignment: c@t_tail.x = tail.tail.sd.1.x
+  1 x mirror_x(nets = {{net(\"outn\"): net(\"outp\"), net(\"inp\"): net(\"inn\")}}, columns = {{c: c}}): mirror_x c@t_tail (shared_too_near_mirrored.stk:16:57), its own image, about pair.outn.sd.2 (shared_too_near_mirrored.stk:14:51), pair.outp.sd.3 (shared_too_near_mirrored.stk:15:51) (x): 2 c@t_tail.x = 0 um
 Where the diagram writes them:
-shared_too_near_mirrored.stk:16:52: tail.tail.sd.1: one of `tail`'s contacts of \"tail\"
-                t_tail := track(wire(net(\"tail\"), [contacts(tail), c])),
-                                                   ^^^^^^^^^^^^^^
-shared_too_near_mirrored.stk:16:52: t_tail.tail/tail.tail.sd.1.escape: the escape from one of `tail`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
-                t_tail := track(wire(net(\"tail\"), [contacts(tail), c])),
-                                                   ^^^^^^^^^^^^^^
-shared_too_near_mirrored.stk:16:52: c@t_tail: the via of the wire of \"tail\" on `t_tail` over the middle one of `tail`'s contacts of \"tail\", which `c` rises from
-                t_tail := track(wire(net(\"tail\"), [contacts(tail), c])),
-                                                   ^^^^^^^^^^^^^^
+shared_too_near_mirrored.stk:16:57: tail.tail.sd.1: one of `tail`'s contacts of \"tail\"
+                t_tail := track(wire(net(\"tail\"), among(contacts(tail), c))),
+                                                        ^^^^^^^^^^^^^^
+shared_too_near_mirrored.stk:16:57: t_tail.tail/tail.tail.sd.1.escape: the escape from one of `tail`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
+                t_tail := track(wire(net(\"tail\"), among(contacts(tail), c))),
+                                                        ^^^^^^^^^^^^^^
+shared_too_near_mirrored.stk:16:57: c@t_tail: the via of the wire of \"tail\" on `t_tail` over the middle one of `tail`'s contacts of \"tail\", which `c` rises from
+                t_tail := track(wire(net(\"tail\"), among(contacts(tail), c))),
+                                                        ^^^^^^^^^^^^^^
 shared_too_near_mirrored.stk:14:51: pair.outn.sd.2: one of `pair`'s contacts of \"outn\"
                 t_outn := track(wire(net(\"outn\"), contacts(pair))),
                                                   ^^^^^^^^^^^^^^
@@ -835,17 +835,6 @@ pub fn run_straps_land_at_their_rails_ends() {
             ),
             ("strap.vdd.top-vdd_right/top", "native.top.rail", "right"),
         ],
-    );
-}
-
-pub fn run_a_strap_after_empty_brackets_lands_on_its_rails_right_end() {
-    assert_flush(
-        "rail_landing_brackets",
-        &[(
-            "strap.vss.ground-vss_right/ground",
-            "native.ground.rail",
-            "right",
-        )],
     );
 }
 

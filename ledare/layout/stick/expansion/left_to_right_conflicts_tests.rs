@@ -58,7 +58,7 @@ fn combined_bound_and_explicit_left_to_right_cycles_are_refused_in_expansion() {
                 right_end(pair, mid_vss),
             ],
             rows = [
-                t_mid := track(wire(net(\"outn\"), nb_cl_m := via(nb_cl), contacts(pair))),
+                t_mid := track(wire(net(\"outn\"), contacts(pair), nb_cl_m := via(nb_cl))),
                 t_loc := track(wire(net(\"bias\"), local_v := via(local_probe), to = \"right\")),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 mid_vss := rail(net(\"vss\")),
@@ -153,7 +153,7 @@ fn combined_bound_and_explicit_left_to_right_cycles_are_refused_in_expansion() {
                 right_end(pair, mid_vss),
             ],
             rows = [
-                t_mid := track(wire(net(\"outn\"), nb_cl_m := via(nb_cl), contacts(pair))),
+                t_mid := track(wire(net(\"outn\"), contacts(pair), nb_cl_m := via(nb_cl))),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 mid_vss := rail(net(\"vss\")),
             ],
@@ -169,7 +169,7 @@ fn combined_bound_and_explicit_left_to_right_cycles_are_refused_in_expansion() {
                 t_bot := track(wire(net(\"tail\"), cm_ccr_b := via(cm_ccr), to = \"right\")),
             ],
             straps = [
-                strap(net(\"mid\"), [contacts(strips), mid_p := via(mid)], layer = \"m3\"),
+                strap(net(\"mid\"), among(contacts(strips), mid_p := via(mid)), layer = \"m3\"),
             ],
         ),
     ],
@@ -249,7 +249,7 @@ fn combined_bound_and_explicit_left_to_right_cycles_are_refused_in_expansion() {
                 strips := cell(part(\"XK\")),
             ],
             straps = [
-                strap(net(\"bias\"), [contacts(strips), up, down], layer = \"m3\"),
+                strap(net(\"bias\"), among(contacts(strips), up, down), layer = \"m3\"),
             ],
         ),
     ],
@@ -333,8 +333,8 @@ fn reversed_left_to_right_across_cells_pins_refuses_crossed_and_keeps_disjoint()
                 t_dn := track(wire(net(\"outp\"), a, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
         ),
     ],
@@ -377,8 +377,8 @@ fn reversed_left_to_right_across_cells_pins_refuses_crossed_and_keeps_disjoint()
                 t_dn := track(wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
         ),
     ],
@@ -421,8 +421,8 @@ fn reversed_left_to_right_across_cells_pins_refuses_crossed_and_keeps_disjoint()
                 t_dn := track(wire(net(\"outp\"), a, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), va := via(a)], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), vb := via(b)], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), va := via(a)), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), vb := via(b)), layer = \"m3\"),
             ],
         ),
     ],
@@ -453,8 +453,8 @@ fn reversed_left_to_right_across_cells_pins_refuses_crossed_and_keeps_disjoint()
                 t_dn := track(wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
         ),
     ],
@@ -501,8 +501,8 @@ fn reversed_left_to_right_across_cells_pins_refuses_crossed_and_keeps_disjoint()
                 t_dn := track(wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
         ),
     ],

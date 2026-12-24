@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Each half's gate straps and a column with no side of them, each the other's image: the free ends
+    of one half's wire are paired with the other's.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                inp_col := column(net("inp"), to = "bottom"),
+                inn_col := column(net("inn"), to = "bottom"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row("M1 M1 | M2 M2", sd = "up"),
+                t_gates := track(
+                    wire(net("inp"), gate(left(pair)), inp_col),
+                    wire(net("inn"), gate(right(pair)), inn_col),
+                ),
+                ground := rail(net("vss")),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {net("inp"): net("inn"), net("outp"): net("outn")},
+                    columns = {inp_col: inn_col},
+                ),
+            ],
+        ),
+    ],
+)

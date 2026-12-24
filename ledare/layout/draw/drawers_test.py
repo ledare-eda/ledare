@@ -188,10 +188,10 @@ class DiagramDrawerTest(unittest.TestCase):
             str(raised.exception),
             "//ledare/tests/stick_block_test:drawn: its stick diagram fails in the "
             "variant:\n"
-            'diagnostic.stk:25:55: `d_col` is on "d", where a wire on "g" lists '
+            'diagnostic.stk:25:64: `d_col` is on "d", where a wire on "g" lists '
             "only columns of its own net (in drawn on gf180mcuD)\n"
-            '                t_g := track(wire(net("g"), gate(m1), d_col, g_col)),\n'
-            "                                                      ^^^^^",
+            '                t_g := track(wire(net("g"), in_order(gate(m1), d_col, g_col))),\n'
+            "                                                               ^^^^^",
         )
 
     def test_a_rail_on_no_net_of_the_schematic_is_refused_by_the_front_end(
@@ -244,11 +244,11 @@ class DiagramDrawerTest(unittest.TestCase):
             str(raised.exception),
             "//ledare/tests/stick_block_test:drawn: Stick's expansion refuses its "
             "diagram on the rows placed:\n"
-            'refusal.stk:23:45: `m1`\'s contacts of "d" escape on m1 to a via up '
+            'refusal.stk:23:54: `m1`\'s contacts of "d" escape on m1 to a via up '
             "to the wire's layer, which m1 isn't above (in drawn on gf180mcuD)\n"
-            '                t_d := track(wire(net("d"), contacts(m1), d_col, '
+            '                t_d := track(wire(net("d"), in_order(contacts(m1), d_col), '
             'layer = "m1")),\n'
-            "                                            ^^^^^^^^^^^^",
+            "                                                     ^^^^^^^^^^^^",
         )
 
     def test_a_lowering_conflict_names_the_diagrams_places(self) -> None:
@@ -262,7 +262,7 @@ class DiagramDrawerTest(unittest.TestCase):
         for named in (
             "row.m1 (conflict.stk:24:17)",
             "t_d.d/m1.d.sd.1-d_col (conflict.stk:23:30)",
-            "t_d.d/m1.d.sd.1.via (conflict.stk:23:45)",
+            "t_d.d/m1.d.sd.1.via (conflict.stk:23:54)",
             # The tap's rail, which only the order completion names, at its
             # band's definition, as the provenance traces every rows' object.
             "native.ground.rail (conflict.stk:22:17)",
@@ -275,12 +275,12 @@ class DiagramDrawerTest(unittest.TestCase):
             "                ^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
             "conflict.stk:23:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "
             '"d" on `t_d`\n'
-            '                t_d := track(wire(net("d"), contacts(m1), d_col)),\n'
-            "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-            "conflict.stk:23:45: t_d.d/m1.d.sd.1.via: the via of the wire of "
+            '                t_d := track(wire(net("d"), in_order(contacts(m1), d_col))),\n'
+            "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+            "conflict.stk:23:54: t_d.d/m1.d.sd.1.via: the via of the wire of "
             '"d" on `t_d` over one of `m1`\'s contacts of "d"\n'
-            '                t_d := track(wire(net("d"), contacts(m1), d_col)),\n'
-            "                                            ^^^^^^^^^^^^\n",
+            '                t_d := track(wire(net("d"), in_order(contacts(m1), d_col))),\n'
+            "                                                     ^^^^^^^^^^^^\n",
             said,
         )
         self.assertIn(
@@ -1139,7 +1139,7 @@ class UntakenScriptTest(unittest.TestCase):
         end = "                left_end(y),\n"
         for old, new in (
             (column + end, end + column),
-            ("d_col, contacts(y)", "[contacts(y), d_col]"),
+            ("contacts(y), d_col", "among(contacts(y), d_col)"),
         ):
             self.assertEqual(text.count(old), 1, old)
             text = text.replace(old, new)
@@ -1787,7 +1787,7 @@ def layout():
                     ground := rail(net("s"), contacts(m), s_col),
                     m := row(
                         "{dev}",
-                        above = [t_d := track(wire(net("{d}"), d_col, contacts(m)))],
+                        above = [t_d := track(wire(net("{d}"), contacts(m), d_col))],
                         sd = "up",
                     ),
                     t_g := track(w_g := wire(net("{g}"), {g_join}, {c_join}, to = "right")),
@@ -1870,8 +1870,8 @@ layout(
                 lower := cell({top_right}),
             ],
             straps = [
-                strap(net("s"), [contacts(upper), s_col], layer = "m4"),
-                strap(net("s"), [contacts(lower), s_col], layer = "m4"),
+                strap(net("s"), among(contacts(upper), s_col), layer = "m4"),
+                strap(net("s"), among(contacts(lower), s_col), layer = "m4"),
             ],
             symmetry = [
                 mirror_y(nets = {{net("g1"): net("g2"), net("d1"): net("d2")}}, within = [upper, lower]),
@@ -2034,7 +2034,7 @@ layout(
                 ground := rail(net("s"), contacts(m1)),
                 m1 := row(
                     "M1",
-                    above = [t_d := track(wire(net("d"), d_col, contacts(m1)))],
+                    above = [t_d := track(wire(net("d"), contacts(m1), d_col))],
                     sd = "up",
                 ),
                 t_g := track(wire(net("g"), gate(m1), g_col)),
@@ -3319,7 +3319,7 @@ class StrapsDrawnTest(unittest.TestCase):
     may not depend on the program; proposals/done/layout_in_rust.md, "The tests
     of the Python drawing's own state"): a strap at the wide metal's width
     and one just under it, on sky130A, whose wide metal is at least 3 um
-    wide and long; and pins between columns landed among bracketed sets, on
+    wide and long; and pins between columns landed among the sets of an `among`, on
     gf180mcuD and sky130A, landed on by parents. What the lowering drew of
     each is no narrower than its layer's least width and no nearer another
     net's metal than the layout draws them (`connectivity`)."""

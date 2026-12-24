@@ -224,17 +224,6 @@ impl Order {
     }
 }
 
-/// Where a join of a wire or a strap stands left to right, as the written
-/// order puts it: at a place, a column's or an edge, or somewhere strictly
-/// between two, a band's ends.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Spot {
-    /// At a place.
-    At(Place),
-    /// Between a band's ends.
-    Within(Place, Place),
-}
-
 /// The bounds of one join's place: it stands right of, or at, each of
 /// `lows`, and left of, or at, each of `highs`; every bound kept, as two
 /// that the order compares to no side may each be the one that holds.
@@ -246,63 +235,26 @@ pub(crate) struct Bounds {
     pub highs: Vec<Place>,
 }
 
-/// Where the written order puts a wire or a strap: each of its joins'
-/// bounds, and those of its sets of contacts or gate straps apart, which
+/// Where a wire or a strap is held (`checks::index`'s `extent_of`): each of its
+/// joins' bounds, and those of its sets of contacts or gate straps apart, which
 /// `keep_clear` reads.
+///
+/// Its storage is quadratic in the joins, as each set keeps every column that is
+/// held on a side of it as a bound, and the readers' scans of pairs of bounds
+/// multiply it, each pair of which an involved place's comparison searches the
+/// frame's bound relations for: fine at today's sizes, at most eight joins to a
+/// wire or a strap, and a wire of forty is checked in well under a second
+/// (`a_long_wire_is_checked_quickly`).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Extent {
     /// Each join's bounds.
     pub joins: Vec<Bounds>,
-    /// Each set's bounds: its band's ends, and the columns written before
-    /// it and after it in the wire, which its run stands it between.
+    /// Each set's bounds: its band's ends, and the columns held left of it
+    /// and right of it, which its run stands it between.
     pub sets: Vec<Bounds>,
 }
 
 impl Extent {
-    /// The extent of a wire or a strap whose joins stand at `items`, in the
-    /// order written: a column at its place, a set between its band's ends
-    /// and right of every column written before it, left of every one
-    /// written after, as its run's pieces stand its joins in that order.
-    ///
-    /// Its storage is quadratic in the joins, as each set keeps every
-    /// column of the wire as a bound, and the readers' scans of pairs of
-    /// bounds multiply it, each pair of which an involved place's
-    /// comparison searches the frame's bound relations for: fine at today's
-    /// sizes, at most eight joins to a wire or a strap, and a wire of forty
-    /// is checked in well under a second (`a_long_wire_is_checked_quickly`).
-    pub(crate) fn of(items: &[Vec<Spot>]) -> Extent {
-        let at = |item: &[Spot]| -> Vec<Place> {
-            item.iter()
-                .filter_map(|spot| match spot {
-                    Spot::At(p) => Some(*p),
-                    Spot::Within(..) => None,
-                })
-                .collect()
-        };
-        let mut extent = Extent::default();
-        for (i, item) in items.iter().enumerate() {
-            for spot in item {
-                let bounds = match *spot {
-                    Spot::At(p) => Bounds {
-                        lows: vec![p],
-                        highs: vec![p],
-                    },
-                    Spot::Within(l, r) => {
-                        let mut lows = vec![l];
-                        lows.extend(items[..i].iter().flat_map(|item| at(item)));
-                        let mut highs = vec![r];
-                        highs.extend(items[i + 1..].iter().flat_map(|item| at(item)));
-                        let set = Bounds { lows, highs };
-                        extent.sets.push(set.clone());
-                        set
-                    }
-                };
-                extent.joins.push(bounds);
-            }
-        }
-        extent
-    }
-
     fn lows(&self) -> impl Iterator<Item = Place> + '_ {
         self.joins.iter().flat_map(|b| b.lows.iter().copied())
     }
@@ -389,6 +341,56 @@ pub(crate) fn inside(order: &Order, set: &Bounds, l: Place, r: Place) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Where a join of a wire or a strap stands left to right, as the written
+    /// order puts it: at a place, a column's or an edge, or somewhere strictly
+    /// between two, a band's ends.
+    #[derive(Clone, Copy, Debug)]
+    enum Spot {
+        /// At a place.
+        At(Place),
+        /// Between a band's ends.
+        Within(Place, Place),
+    }
+
+    impl Extent {
+        /// The extent of a wire or a strap whose joins stand at `items`, in the
+        /// order written: a column at its place, a set between its band's ends
+        /// and right of every column written before it, left of every one
+        /// written after, as its run's pieces stand its joins in that order.
+        fn of(items: &[Vec<Spot>]) -> Extent {
+            let at = |item: &[Spot]| -> Vec<Place> {
+                item.iter()
+                    .filter_map(|spot| match spot {
+                        Spot::At(p) => Some(*p),
+                        Spot::Within(..) => None,
+                    })
+                    .collect()
+            };
+            let mut extent = Extent::default();
+            for (i, item) in items.iter().enumerate() {
+                for spot in item {
+                    let bounds = match *spot {
+                        Spot::At(p) => Bounds {
+                            lows: vec![p],
+                            highs: vec![p],
+                        },
+                        Spot::Within(l, r) => {
+                            let mut lows = vec![l];
+                            lows.extend(items[..i].iter().flat_map(|item| at(item)));
+                            let mut highs = vec![r];
+                            highs.extend(items[i + 1..].iter().flat_map(|item| at(item)));
+                            let set = Bounds { lows, highs };
+                            extent.sets.push(set.clone());
+                            set
+                        }
+                    };
+                    extent.joins.push(bounds);
+                }
+            }
+            extent
+        }
+    }
 
     fn id(n: u32) -> Id {
         Id(n)

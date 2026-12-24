@@ -18,10 +18,12 @@ layout(
                 right_end(pair, ground),
             ],
             rows = [
-                ta := track(wire(net("outn"), va := via(pa), contacts(pair))),
-                tb := track(wire(net("tail"), vb := via(b), contacts(pair), layer = "m3")),
-                tb2 := track(wire(net("tail"), b, contacts(pair), layer = "m3")),
-                tc := track(wire(net("outp"), vc := via(pc), contacts(pair))),
+                ta := track(wire(net("outn"), in_order(va := via(pa), contacts(pair)))),
+                tb := track(
+                    wire(net("tail"), in_order(vb := via(b), contacts(pair)), layer = "m3"),
+                ),
+                tb2 := track(wire(net("tail"), in_order(b, contacts(pair)), layer = "m3")),
+                tc := track(wire(net("outp"), in_order(vc := via(pc), contacts(pair)))),
                 pair := row("M1 M2", sd = "up"),
                 ground := rail(net("vss")),
             ],

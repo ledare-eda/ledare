@@ -28,8 +28,8 @@ layout(
             rows = [
                 comparator := cell(part("XC")),
                 t := track(
-                    wire(net("vss"), sl, contacts(comparator), sr),
-                    wire(net("clk"), [contacts(comparator), clk_col]),
+                    wire(net("vss"), in_order(sl, contacts(comparator), sr)),
+                    wire(net("clk"), among(contacts(comparator), clk_col)),
                 ),
             ],
         ),

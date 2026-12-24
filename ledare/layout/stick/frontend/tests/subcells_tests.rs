@@ -622,7 +622,7 @@ layout(
 
 /// `whole`'s track that joins `half`'s tail to its column of tail.
 const WHOLE_TAIL: &str =
-    "                    t := track(wire(net(\"tail\"), [contacts(halves), tail_col])),\n";
+    "                    t := track(wire(net(\"tail\"), among(contacts(halves), tail_col))),\n";
 
 #[test]
 fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level() {

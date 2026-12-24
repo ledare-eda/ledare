@@ -11,9 +11,9 @@ layout(
             ],
             rows = [
                 t := track(
-                    wire(net("outn"), a, inner(contacts(pair)), outer(gate(pair), -1)),
-                    wire(net("outp"), x := inner(contacts(left(pair))), outer(a, 2)),
-                    wire(net("tail"), inner(contact_set(left(pair), net("tail"))), inner(contacts(left(pair)), "two")),
+                    wire(net("outn"), in_order(a, inner(contacts(pair)), outer(gate(pair), -1))),
+                    wire(net("outp"), in_order(x := inner(contacts(left(pair))), outer(a, 2))),
+                    wire(net("tail"), in_order(inner(contact_set(left(pair), net("tail"))), inner(contacts(left(pair)), "two"))),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
                 vss := rail(net("vss"), inner(contacts(left(pair)))),

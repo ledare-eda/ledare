@@ -8,16 +8,16 @@
 //! - of two rows' contacts, or two rows' gate straps (facing.rs, `face`), two
 //!   that stand aligned for one via over both share it, but where the pair of
 //!   them opens as a site ([`Pairing::opened`]); else, each the other's nearest
-//!   of its row, on one layer below the wire's and in the same brackets with
-//!   a column (or neither in such brackets), they pair;
+//!   of its row, on one layer below the wire's and in the same `among` with
+//!   a column (or neither in such an `among`), they pair;
 //! - of two rows of capacitor units' feet (facing.rs, `feet_face`;
 //!   decisions/routing.md, "Two rows of capacitor units' feet that face each
 //!   other on one wire are joined as the construction catalogue offers, ..."),
-//!   two feet in the same brackets with a column (or neither in such
-//!   brackets), under no column, below the wire's layer and in no group that
+//!   two feet in the same `among` with a column (or neither in such
+//!   an `among`), under no column, below the wire's layer and in no group that
 //!   holds a terminal on the wire's own metal may pair. Two whose windows
 //!   overlap, each with the other alone, share one plain via, the first
-//!   written's (feet.rs), but where neither is in brackets with a column and
+//!   written's (feet.rs), but where neither is in an `among` with a column and
 //!   the pair of them opens, when they pair as any two do; else, each the
 //!   other's nearest across, they pair within the family's envelope, a site of
 //!   `facing_feet_on_track`, and beyond it each keeps a via of its own, a stop
@@ -33,7 +33,7 @@ use super::ends::Ends;
 use super::facing::{Facing, face, feet_face};
 use super::spines::{Rises, Spines};
 use super::takes::Takes;
-use super::{Construction, Expander, Made, Part, Plan, Taken, middle};
+use super::{Construction, Expander, Held, Made, Part, Plan, Taken, middle};
 use crate::contacts::{layer_of, window};
 
 /// Two of a run's joins that a construction joins, by their indices among
@@ -77,23 +77,23 @@ struct Pairing<'p, 'a> {
     facing: &'p Facing,
     /// The contacts of [`Spines::zero_gaps`].
     zero_gaps: BTreeSet<usize>,
-    /// The places of [`outside_brackets`].
+    /// The places of [`outside_amongs`].
     outside: BTreeMap<usize, Vec<i64>>,
 }
 
-/// Of each item of the run that is brackets with a column, the places across
-/// of the joins of its group that are written outside those brackets, each
+/// Of each item of the run that is an `among`, the places across
+/// of the joins of its group that are written outside that `among`, each
 /// once, left to right; none where there is none.
 ///
-/// A pair inside brackets with a column must not straddle such a join:
-/// otherwise `brackets::stand` could keep only one of the pair as eligible
+/// A pair inside an `among` with a column must not straddle such a join:
+/// otherwise `among::stand` could keep only one of the pair as eligible
 /// (`first == last`), leaving a landing with a single junction end. Found
-/// once, so that the check of a pair is O(1) where a bracket has no outside
+/// once, so that the check of a pair is O(1) where an `among` has no outside
 /// joins in its group and O(log K) otherwise.
-fn outside_brackets(takes: &Takes) -> BTreeMap<usize, Vec<i64>> {
+fn outside_amongs(takes: &Takes) -> BTreeMap<usize, Vec<i64>> {
     let mut found = BTreeMap::new();
-    for (item, (bracket, parts)) in takes.run.items.iter().enumerate() {
-        if !(*bracket && parts.iter().any(|p| matches!(p, Part::Column(_)))) {
+    for (item, (kind, parts)) in takes.run.items.iter().enumerate() {
+        if !(*kind == Held::Among && parts.iter().any(|p| matches!(p, Part::Column(_)))) {
             continue;
         }
         let Some((inside, _)) = takes.occurrences().find(|(t, _)| t.item == item) else {
@@ -168,10 +168,10 @@ impl<'a> Pairing<'_, 'a> {
 
     /// Whether join `k` may pair at all: under no column, neither rising from
     /// it nor standing between it and another at its place, in the same
-    /// brackets wherever it is written, below the wire's layer, and in no
+    /// `among` wherever it is written, below the wire's layer, and in no
     /// group that holds a terminal on the wire's own metal.
     fn may_pair(&self, k: usize) -> bool {
-        self.takes.bracket_slot(k).is_some()
+        self.takes.among_slot(k).is_some()
             && !self.rises.first.contains_key(&k)
             && !self.zero_gaps.contains(&k)
             && self.expander.below_run(self.takes.run, self.taken(k))
@@ -247,7 +247,7 @@ impl<'a> Pairing<'_, 'a> {
     /// share, `via` (decisions/routing.md, "Two rows' contacts, or two rows'
     /// gate straps, that face each other on one wire are joined as the
     /// construction catalogue offers, ..."). Two that could pair as any two do,
-    /// in no brackets with a column, open where a pass opens them for their
+    /// in no `among` with a column, open where a pass opens them for their
     /// symmetry's sake (`opposing::Aligned`), unless one keeps them plain;
     /// where the statements ask their two vias two ways
     /// (`Expander::asks_apart`); or where they are `triggered`.
@@ -264,7 +264,7 @@ impl<'a> Pairing<'_, 'a> {
         let layer = layer_of(self.taken(lower).contact);
         let could = [lower, upper]
             .iter()
-            .all(|&k| self.may_pair(k) && !self.takes.in_brackets(k))
+            .all(|&k| self.may_pair(k) && !self.takes.in_among(k))
             && layer_of(self.taken(upper).contact) == layer
             && !aligned.demote.contains(&site);
         if !could {
@@ -303,10 +303,10 @@ impl<'a> Pairing<'_, 'a> {
     }
 
     /// Adds to `found` each two joins that `face` each other apart, both free
-    /// to pair, on one layer and in the same brackets with a column or in none:
+    /// to pair, on one layer and in the same `among` with a column or in none:
     /// neither is a key of `aligned`, those that stand aligned with another,
-    /// and two in brackets stand at two places with no join of their group
-    /// that is written outside them between ([`outside_brackets`]).
+    /// and two in an `among` stand at two places with no join of their group
+    /// that is written outside them between ([`outside_amongs`]).
     fn apart(
         &self,
         aligned: &BTreeMap<usize, Vec<usize>>,
@@ -320,13 +320,13 @@ impl<'a> Pairing<'_, 'a> {
             for &u in &free {
                 let (lower, upper) = (self.taken(k), self.taken(u));
                 if !face(self.takes, lower, upper)
-                    || self.takes.bracket_slot(k) != self.takes.bracket_slot(u)
+                    || self.takes.among_slot(k) != self.takes.among_slot(u)
                     || layer_of(upper.contact) != layer_of(lower.contact)
                 {
                     continue;
                 }
                 let apart = self.across(k, u).abs();
-                if self.takes.in_brackets(k) && (apart == 0 || self.straddles(k, u)) {
+                if self.takes.in_among(k) && (apart == 0 || self.straddles(k, u)) {
                     continue;
                 }
                 found.push((k, u, apart));
@@ -334,10 +334,10 @@ impl<'a> Pairing<'_, 'a> {
         }
     }
 
-    /// Whether a join written outside the brackets that `k` and `u` are in
-    /// stands at or between them ([`outside_brackets`]).
+    /// Whether a join written outside the `among` that `k` and `u` are in
+    /// stands at or between them ([`outside_amongs`]).
     fn straddles(&self, k: usize, u: usize) -> bool {
-        let Some(Some(item)) = self.takes.bracket_slot(k) else {
+        let Some(Some(item)) = self.takes.among_slot(k) else {
             return false;
         };
         let Some(outside) = self.outside.get(&item) else {
@@ -352,9 +352,9 @@ impl<'a> Pairing<'_, 'a> {
     /// Whether `lower` and `upper` stand near enough to pair. Two feet that
     /// don't open aligned stand within the feet's family's envelope, its pitch
     /// the plates' metal's; beyond it each keeps its own via. Likewise two
-    /// contacts or gate straps in brackets with a column: beyond
+    /// contacts or gate straps in an `among` with a column: beyond
     /// `opposing_joins_on_track`'s envelope, each keeps its own plain via as a
-    /// stop of the run, so distant bracketed joins need neither anchor
+    /// stop of the run, so the distant joins of an `among` need neither anchor
     /// junctions nor fallback sites.
     fn near(&self, lower: usize, upper: usize, opened: &Opened) -> bool {
         let family = if self.taken(lower).foot.is_some() {
@@ -362,7 +362,7 @@ impl<'a> Pairing<'_, 'a> {
                 return true;
             }
             constructions::FEET_ON_TRACK
-        } else if self.takes.in_brackets(lower) {
+        } else if self.takes.in_among(lower) {
             constructions::ON_TRACK
         } else {
             return true;
@@ -426,7 +426,7 @@ impl Expander<'_> {
             rises,
             facing,
             zero_gaps: spines.zero_gaps(takes),
-            outside: outside_brackets(takes),
+            outside: outside_amongs(takes),
         };
         let opened = pairing.opened();
         let mut pairs: Vec<Pair> = opposing::nearest(&pairing.candidates(&opened))

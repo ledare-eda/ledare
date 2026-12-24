@@ -13,7 +13,7 @@ layout(
             ],
             rows = [
                 top := rail(net("vss")),
-                high := track(wire(net("vss"), a, end())),
+                high := track(wire(net("vss"), a, free_end("right"))),
                 low := track(wire(net("vss"), a, b)),
                 bottom := rail(net("vss")),
             ],

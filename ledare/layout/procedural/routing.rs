@@ -1259,7 +1259,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     /// node `at` where it is given, or landing on the track of `bottom`
     /// between the two vias of `on`, a tuple, one via twice for a track of
     /// one (graph.proto's `Via.on`), as Stick's expansion lands a column
-    /// among the sets in its brackets; with room for two cuts along an
+    /// among the sets in its `among`; with room for two cuts along an
     /// axis where `cuts` says so.
     fn via<'v>(
         #[starlark(require = pos)] name: Value<'v>,

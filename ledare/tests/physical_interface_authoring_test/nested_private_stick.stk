@@ -173,9 +173,9 @@ layout(
                         t_vdd_r := track(
                             wire(
                                 net("vdd"),
-                                v_vdd_r := via(vdd_col),
                                 contacts(r_xb2, key = "left"),
                                 contacts(r_xb2, key = "right"),
+                                v_vdd_r := via(vdd_col),
                                 layer = "m4",
                                 to = "right",
                             ),
@@ -185,8 +185,8 @@ layout(
                         t_vss_r := track(
                             wire(
                                 net("vss"),
-                                v_vss_r := via(vss_col),
                                 contacts(r_xb2, only = [pin(port("XB2.vss"), key = "right")]),
+                                v_vss_r := via(vss_col),
                                 layer = "m4",
                                 to = "right",
                             ),

@@ -69,11 +69,13 @@
 
 #![deny(missing_docs)]
 
+mod canonical;
 mod checks;
 mod document;
 mod edit;
 mod evaluate;
 mod facts;
+mod held;
 mod lists;
 mod order;
 mod parts;

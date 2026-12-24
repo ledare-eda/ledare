@@ -58,8 +58,8 @@ layout(
                     ],
                     below = [
                         t_outa_outb_r3 := track(
-                            wire(net("outa"), contacts(r3), outa_left),
-                            wire(net("outb"), outb_right, contacts(r3)),
+                            wire(net("outa"), in_order(contacts(r3), outa_left)),
+                            wire(net("outb"), in_order(outb_right, contacts(r3))),
                         ),
                     ],
                     sd = "down",
@@ -71,8 +71,8 @@ layout(
                     "M2 M2 M0 | M0 M1 M1",
                     above = [
                         t_outb_outa_r2 := track(
-                            wire(net("outb"), outb_left, contacts(r2)),
-                            wire(net("outa"), contacts(r2), outa_right),
+                            wire(net("outb"), in_order(outb_left, contacts(r2))),
+                            wire(net("outa"), in_order(contacts(r2), outa_right)),
                         ),
                     ],
                     below = [

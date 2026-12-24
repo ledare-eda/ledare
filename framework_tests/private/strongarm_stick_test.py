@@ -280,7 +280,7 @@ _ROOM: dict[str, tuple[int, ...]] = {
 class FourTracksTest(unittest.TestCase):
     def test_draws_the_crossing_mirrored_a_space_apart(self) -> None:
         # On the crossing's outer tracks, `high` and `low`, each output's
-        # step and the other output's free end (`end()`) face each other
+        # step and the other output's free end (`free_end`) face each other
         # across the axis, mirror images about it, their wires and the
         # steps' via pads, and G13's widening of them, each pair of the m2
         # of outp and outn that faces across the axis at one height; held

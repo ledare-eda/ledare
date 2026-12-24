@@ -26,8 +26,8 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
                 t_dn := track(wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {net(\"outp\"): net(\"outn\")}, columns = {a: b}),
@@ -69,8 +69,8 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
                 stage := cell(part(\"X7\"), turned = 270),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {net(\"outp\"): net(\"outn\")}, columns = {a: b}),
@@ -91,9 +91,9 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
         "disjoint edge-only pins must not emit left_to_right(a, b)"
     );
 
-    // Bracketed m4 columns landing by via over m3 straps on disjoint pins (hits
-    // both run-vs-run on m4 and join-vs-join on m3), and single-station m4 vias
-    // (hits join-vs-join on both m3 and m4).
+    // m4 columns of an `among` landing by via over m3 straps on disjoint pins
+    // (hits both run-vs-run on m4 and join-vs-join on m3), and single-station
+    // m4 vias (hits join-vs-join on both m3 and m4).
     let via_runs = "layout(
     frames = [
         frame(
@@ -109,8 +109,8 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
                 t_dn := track(wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {net(\"outp\"): net(\"outn\")}, columns = {a: b}),
@@ -147,8 +147,8 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
                 t_dn := track(wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {net(\"outp\"): net(\"outn\")}, columns = {a: b}),
@@ -182,8 +182,8 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
                 stage := cell(part(\"X7\"), turned = 270),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {net(\"outp\"): net(\"outn\")}, columns = {a: b}),
@@ -220,8 +220,8 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
                 stage := cell(part(\"X7\"), turned = 270),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
         ),
     ],
@@ -252,8 +252,8 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
                 stage := cell(part(\"X7\"), turned = 270),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
         ),
     ],
@@ -291,8 +291,8 @@ fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
                 t_dn := track(wire(net(\"outp\"), b, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outn\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outp\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), b), layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {net(\"outp\"): net(\"outn\")}, columns = {a: b}),
@@ -327,8 +327,8 @@ fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
                 t_dn := track(wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
         ),
     ],
@@ -361,8 +361,8 @@ fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
                 stage := cell(part(\"X7\")),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
         ),
     ],
@@ -397,8 +397,8 @@ fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
                 t_dn := track(wire(net(\"outp\"), b, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outn\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outp\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), b), layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {net(\"outp\"): net(\"outn\")}, columns = {a: b}),
@@ -429,8 +429,8 @@ fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
                 stage := cell(part(\"X7\"), turned = 270),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
         ),
     ],
@@ -465,8 +465,8 @@ fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
                 t_dn := track(wire(net(\"outp\"), a, to = \"left\"), wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
         ),
     ],
@@ -516,8 +516,8 @@ fn mirror_y_columns_cross_frame_cell_pins_respect_vertical_direction() {
                 stage := cell(part(\"X7\"), turned = 270),
             ],
             straps = [
-                strap(net(\"{a_net}\"), [contacts(stage), va_cell := via(a)], layer = \"m3\"),
-                strap(net(\"{b_net}\"), [contacts(stage), vb_cell := via(b)], layer = \"m3\"),
+                strap(net(\"{a_net}\"), among(contacts(stage), va_cell := via(a)), layer = \"m3\"),
+                strap(net(\"{b_net}\"), among(contacts(stage), vb_cell := via(b)), layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {{net(\"outp\"): net(\"outn\")}}, columns = {{a: b}}),
@@ -628,8 +628,8 @@ fn mirror_y_columns_cross_frame_cell_pins_respect_vertical_direction() {
                 stage := cell(part(\"X7\"), turned = 270),{extra_row}
             ],
             straps = [
-                strap(net(\"{a_net}\"), [contacts(stage), va_cell := via(a)], layer = \"m4\"),
-                strap(net(\"{b_net}\"), [contacts(stage), b], layer = \"m4\"),
+                strap(net(\"{a_net}\"), among(contacts(stage), va_cell := via(a)), layer = \"m4\"),
+                strap(net(\"{b_net}\"), among(contacts(stage), b), layer = \"m4\"),
             ],
         ),
     ],

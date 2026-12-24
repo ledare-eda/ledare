@@ -22,8 +22,8 @@ layout(
                 ),
                 pair := row("M1 | M2", sd = "down"),
                 t_in := track(
-                    wire(net("inp"), inp_col, gate(left(pair), head_cuts = "one")),
-                    wire(net("inn"), gate(right(pair), head_cuts = "one"), inn_col),
+                    wire(net("inp"), in_order(inp_col, gate(left(pair), head_cuts = "one"))),
+                    wire(net("inn"), in_order(gate(right(pair), head_cuts = "one"), inn_col)),
                 ),
                 ground := rail(net("vss")),
             ],

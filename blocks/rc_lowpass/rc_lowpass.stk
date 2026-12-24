@@ -36,9 +36,9 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("vss"), vss_pin, contacts(cap), layer = top),
+                strap(net("vss"), contacts(cap), vss_pin, layer = top),
                 strap(net("out"), contacts(cap), out_pin, layer = top),
-                strap(net("in"), in_pin, contacts(r)),
+                strap(net("in"), contacts(r), in_pin),
                 strap(net("out"), contacts(r), out_pin),
             ],
         ),

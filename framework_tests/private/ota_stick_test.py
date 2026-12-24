@@ -162,8 +162,8 @@ class OtaRowsTest(unittest.TestCase):
 
 # The inputs' wires, each a stub from its gate strap's via to a free end,
 # exported by its port entry in the interface.
-_INP = '                    inp := wire(net("inp"), end(), gate(pair)),\n'
-_INN = '                    inn := wire(net("inn"), gate(pair), end()),\n'
+_INP = '                    inp := wire(net("inp"), gate(pair), free_end("left")),\n'
+_INN = '                    inn := wire(net("inn"), gate(pair), free_end("right")),\n'
 _INP_PORT = '            expose(port("inp"), inp),\n'
 _INN_PORT = '            expose(port("inn"), inn),\n'
 
@@ -191,7 +191,8 @@ class OtaSymmetryTest(unittest.TestCase):
                     str(raised.exception),
                 )
                 self.assertRegex(
-                    str(raised.exception), rf'wire\(net\("{kept}"\), .*end\(\)'
+                    str(raised.exception),
+                    rf'wire\(net\("{kept}"\), .*free_end\("\w+"\)',
                 )
                 self.assertIn("free end", str(raised.exception))
 

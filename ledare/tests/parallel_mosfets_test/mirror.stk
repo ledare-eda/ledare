@@ -30,11 +30,11 @@ layout(
             ],
             rows = [
                 top := rail(net("vss"), contacts(upper), vss_col),
-                t_y := track(wire(net("y"), contacts(upper), y_col)),
+                t_y := track(wire(net("y"), in_order(contacts(upper), y_col))),
                 upper := row("M1 M2", sd = "up"),
                 t_g := track(wire(net("g"), gate(upper), gate(lower), g_col)),
                 lower := row("M3", sd = "down"),
-                t_z := track(wire(net("z"), contacts(lower), z_col)),
+                t_z := track(wire(net("z"), in_order(contacts(lower), z_col))),
                 bottom := rail(net("vss"), contacts(lower), vss_col),
             ],
         ),

@@ -11,7 +11,7 @@
 //! highest, the column's among them, or a junction where they are one
 //! layer. On a rail, it stands at a pin of the rail where the column stands
 //! within the rail's ends, and on the rail's metal taken on beyond an end
-//! where it stands beyond it. A column in brackets with contacts or gate
+//! where it stands beyond it. A column in an `among` with contacts or gate
 //! straps of a run is a landing on the run, which that run makes; nothing
 //! else may join the column at that line.
 
@@ -53,7 +53,7 @@ pub(super) struct Station {
     /// Whether this station merges joins on two or more aligned rails in
     /// different frames.
     pub merged: bool,
-    /// Whether it is a landing on a run, in brackets with contacts or gate
+    /// Whether it is a landing on a run, in an `among` with contacts or gate
     /// straps, which the run makes.
     pub landing: bool,
     /// The place and the words of what joins it first in the text.
@@ -127,10 +127,15 @@ pub(super) fn strap_kind(variant: &stick_frontend::variant::Variant, strap: &Str
     StrapKind::Beside(line)
 }
 
-/// Whether an item in brackets holds contacts or gate straps, among which
-/// its columns land.
-pub(super) fn holds_sets<J>(item: &Item<J>, set: impl Fn(&J) -> bool) -> bool {
-    matches!(item, Item::Group(joins) if joins.iter().any(set))
+/// Whether the columns of `item` land on the run: an `among`'s, which holds
+/// contacts or gate straps, `set` saying which joins are, and one whose side is
+/// open.
+pub(super) fn lands<J>(item: &Item<J>, set: impl Fn(&J) -> bool) -> bool {
+    match item {
+        Item::One(_) => false,
+        Item::Group(joins) => joins.iter().any(set),
+        Item::Open(_) => true,
+    }
 }
 
 impl Expander<'_> {
@@ -159,7 +164,7 @@ impl Expander<'_> {
                         format!("the wire of {:?} on {}", wire.net, variant.name(wire.track));
                     for item in &wire.joins {
                         let landing =
-                            holds_sets(item, |j| matches!(j, Join::Contacts(_) | Join::Gate(_)));
+                            lands(item, |j| matches!(j, Join::Contacts(_) | Join::Gate(_)));
                         for join in item.joins() {
                             if let Join::Via(via) = join {
                                 joiners.push((
@@ -209,7 +214,7 @@ impl Expander<'_> {
             };
             let name = self.strap_name(strap);
             for item in &strap.joins {
-                let landing = holds_sets(item, |j| {
+                let landing = lands(item, |j| {
                     matches!(j, StrapJoin::Contacts(_) | StrapJoin::Gate(_))
                 });
                 for join in item.joins() {
@@ -284,9 +289,8 @@ impl Expander<'_> {
                 self.fail(
                     range,
                     format!(
-                        "{} lands here on a run, in brackets with its contacts or gate straps, \
-                         and is joined at that height by something else too, which a landing \
-                         can't be",
+                        "{} lands here on a run beside its contacts or gate straps, and is \
+                         joined at that height by something else too, which a landing can't be",
                         variant.name(column)
                     ),
                 );

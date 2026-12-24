@@ -48,13 +48,13 @@ def pair1():
                 rows = [
                     top := rail(net("vss"), vl, vr),
                     t_gates := track(
-                        wire(net("inp1"), [gate(pair), inp_pin]),
-                        wire(net("inn1"), [gate(pair), inn_pin]),
+                        wire(net("inp1"), among(gate(pair), inp_pin)),
+                        wire(net("inn1"), among(gate(pair), inn_pin)),
                     ),
                     pair := row("MN1 | MN2", sd = "down"),
                     t_drains := track(
-                        wire(net("outn1"), [contacts(pair), outn_pin]),
-                        wire(net("outp1"), [contacts(pair), outp_pin]),
+                        wire(net("outn1"), among(contacts(pair), outn_pin)),
+                        wire(net("outp1"), among(contacts(pair), outp_pin)),
                     ),
                     ground := rail(net("vss"), contacts(pair), vl, vr),
                 ],
@@ -99,13 +99,13 @@ def pair2():
                 rows = [
                     top := rail(net("vss"), vl, vr),
                     t_gates := track(
-                        wire(net("inp2"), [gate(pair), inp_pin]),
-                        wire(net("inn2"), [gate(pair), inn_pin]),
+                        wire(net("inp2"), among(gate(pair), inp_pin)),
+                        wire(net("inn2"), among(gate(pair), inn_pin)),
                     ),
                     pair := row("MN3 | MN4", sd = "down"),
                     t_drains := track(
-                        wire(net("outn2"), [contacts(pair), outn_pin]),
-                        wire(net("outp2"), [contacts(pair), outp_pin]),
+                        wire(net("outn2"), among(contacts(pair), outn_pin)),
+                        wire(net("outp2"), among(contacts(pair), outp_pin)),
                     ),
                     ground := rail(net("vss"), contacts(pair), vl, vr),
                 ],
@@ -148,7 +148,7 @@ layout(
                 halves1 := cell(
                     pair1(),
                     above = [
-                        t_v1 := track(wire(net("vss"), vss1, contacts(halves1), layer = "m4")),
+                        t_v1 := track(wire(net("vss"), contacts(halves1), vss1, layer = "m4")),
                     ],
                 ),
                 tie1 := rail(net("vss"), vss1),

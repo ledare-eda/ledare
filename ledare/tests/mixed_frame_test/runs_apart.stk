@@ -39,7 +39,7 @@ layout(
                     "MN2",
                     below = [
                         t_y2 := track(w_y2 := wire(net("y2"), contacts(nmos2), to = "right")),
-                        t_s2 := track(wire(net("vss"), vss_col, contacts(nmos2))),
+                        t_s2 := track(wire(net("vss"), contacts(nmos2), vss_col)),
                     ],
                     sd = "down",
                 ),

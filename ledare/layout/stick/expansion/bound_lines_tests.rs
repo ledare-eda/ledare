@@ -849,7 +849,7 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_pin_m
                     "X1 X2",
                     above = [
                         t_vdd := track(w_vdd := wire(net("vdd"), contacts(stages), layer = "m1", to = ["left", "right"])),
-                        t_mid := track(wire(net("mid"), contacts(stages), col_mid, layer = "m4")),
+                        t_mid := track(wire(net("mid"), in_order(contacts(stages), col_mid), layer = "m4")),
                     ],
                     below = [
                         t_vss := track(w_vss := wire(net("vss"), contacts(stages), layer = "m1", to = ["left", "right"])),

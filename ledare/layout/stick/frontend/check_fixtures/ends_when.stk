@@ -24,7 +24,7 @@ layout(
             rows = [
                 top := rail(net("vss")),
                 pair := row("M1 | M2", sd = "up"),
-                t := track(wire(net("outn"), a, [contacts(pair), u], c)),
+                t := track(wire(net("outn"), in_order(a, among(contacts(pair), u), c))),
                 bottom := rail(net("vss")),
             ],
         ),

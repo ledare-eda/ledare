@@ -17,8 +17,12 @@
 //!   line alone, where a path of a run's pieces leads from the first's join
 //!   there to the second's, through any stops between, as a trunk and its
 //!   landing, take none: the pieces order them. Two that land there among
-//!   the sets in a wire's brackets, which no path of pieces orders, take
+//!   the sets in a wire's `among`, which no path of pieces orders, take
 //!   theirs.
+//! - **Two columns that land on one run among its sets**, of one frame or of
+//!   two, where neither its pieces nor an order above holds the first written
+//!   left of the other: their landings, on the run's layer
+//!   ([`Expander::landings_orders`]).
 //! - **A column against a band's end** whose height it reaches
 //!   ([`Bound::End`]), written before its `left_end` or after its
 //!   `right_end`: a piece of the column, or its join at the band, left of
@@ -38,12 +42,12 @@
 //!   a column written after its frame's last `right_end` left of every band of
 //!   the next frame, a band left of every column written before the next
 //!   frame's first `left_end` (each skipping columns anchored into another
-//!   frame's band on that side by `centred_on` or mixed-frame brackets — or coupled
-//!   to such a column, or across frames, by symmetry — and skipping a rail or
-//!   passive body rail taken on to the column beyond its end), and each such
-//!   right-outer column left of each such left-outer column of the next frame
-//!   that shares its own run metal layer, on that layer (skipping pairs
-//!   already joined on it).
+//!   frame's band on that side by `centred_on` or an `among` of two frames —
+//!   or coupled to such a column, or across frames, by symmetry — and skipping
+//!   a rail or passive body rail taken on to the column beyond its end), and
+//!   each such right-outer column left of each such left-outer column of the
+//!   next frame that shares its own run metal layer, on that layer (skipping
+//!   pairs already joined on it).
 //! - **A track** against the nearest band above it and below it, whose
 //!   order the rows' placement keeps, so that these imply the others: a
 //!   track in `rows` against its neighbours there, and a track of a row's
@@ -280,6 +284,7 @@ impl<'a> Expander<'a> {
             }
         }
         self.interframe_orders();
+        self.landings_orders();
         self.tracks_in_rows();
         let bound_l2r: Vec<(String, String, String)> = self
             .graph
@@ -610,7 +615,7 @@ impl<'a> Expander<'a> {
     /// that stand there on one cell's pin on their own metal, each its
     /// station a pin of the graph's on it, which the pin's metal joins and
     /// holds both within it. Two joins that are only both on a run's metal,
-    /// as two landings among the sets in its brackets, no path of pieces
+    /// as two landings among the sets in its `among`, no path of pieces
     /// orders, so their order is stated.
     fn runs_meet_joined(
         &self,
@@ -650,7 +655,7 @@ impl<'a> Expander<'a> {
 
     /// The placed y-range `(y0, y1)` of a pin of `Def::Cells` row `row` that
     /// `name` stands on: directly where `name` is a `Pin` node (flush landing),
-    /// where `name` is a `Via` anchored `at` a `Pin` node (bracketed via
+    /// where `name` is a `Via` anchored `at` a `Pin` node (a via of an `among`
     /// landing), where `name` is a `Via` landing `on` a strap between two such
     /// nodes of `row`, or where `name` is a `Via` joined left and right on its
     /// bottom layer directly to two such nodes of `row` (a gap landing between
@@ -1113,6 +1118,84 @@ impl<'a> Expander<'a> {
         }
     }
 
+    /// Orders each two columns that land on one run among its sets
+    /// ([`run::Landings`]), which its pieces don't order, on the run's own layer,
+    /// where nothing else orders them: they share no other layer there, as where
+    /// one comes from above the run and the other from below it, or they are of
+    /// two frames. A column that a cell's pin on its own metal joins to the run
+    /// takes none, as another on its layer there is on a pin too
+    /// ([`Expander::facing_on`]), and any other faces its own run.
+    fn landings_orders(&mut self) {
+        let variant = self.variant;
+        for run::Landings {
+            layer,
+            line,
+            words,
+            pairs,
+        } in std::mem::take(&mut self.landings)
+        {
+            for (left, right) in pairs {
+                let station = |column: Id| self.stations.get(&(column, line));
+                let (Some(a), Some(b)) = (station(left), station(right)) else {
+                    continue;
+                };
+                let (a, b) = (a.name.clone(), b.name.clone());
+                let on_pin = |node: &String| self.flush_stations.contains_key(node);
+                if a == b
+                    || on_pin(&a)
+                    || on_pin(&b)
+                    || self.piece_orders(&a, &b)
+                    || self.items_ordered(left, &a, right, &b)
+                {
+                    continue;
+                }
+                self.order(
+                    Direction::LEFT_TO_RIGHT,
+                    &format!("left_to_right({}, {})", self.label(left), self.label(right)),
+                    [a, b],
+                    std::slice::from_ref(&layer),
+                    true,
+                    variant.thing(right).range,
+                    format!(
+                        "the order of {} left of {}, as `columns` writes them and both land on \
+                         {words}",
+                        variant.name(left),
+                        variant.name(right)
+                    ),
+                );
+            }
+        }
+    }
+
+    /// Whether an order stands column `left` left of `right`, by an item of each
+    /// that stands where its node `a`, or `b`, does: the node, or what its
+    /// straight run has.
+    fn items_ordered(&self, left: Id, a: &str, right: Id, b: &str) -> bool {
+        let items = |column: Id, node: &str| -> BTreeSet<String> {
+            let mut items = BTreeSet::from([node.to_string()]);
+            let Some(made) = self.columns_made.get(&column) else {
+                return items;
+            };
+            for run in &made.runs {
+                let ends = |&k: &usize| {
+                    let i = made.pieces[k].1;
+                    [&made.chain[i].0, &made.chain[i + 1].0]
+                };
+                if run.iter().flat_map(ends).any(|n| n == node) {
+                    items.extend(run.iter().flat_map(ends).cloned());
+                    items.extend(run.iter().map(|&k| made.pieces[k].0.clone()));
+                }
+            }
+            items
+        };
+        let (a, b) = (items(left, a), items(right, b));
+        self.graph.orders.iter().any(|o| {
+            let at = |of: &BTreeSet<String>| o.items.iter().position(|item| of.contains(item));
+            o.direction.as_known() == Some(Direction::LEFT_TO_RIGHT)
+                && at(&a).zip(at(&b)).is_some_and(|(a, b)| a < b)
+        })
+    }
+
     /// The object that `band`'s order or within of `item` names: a tap
     /// row's rail where `item` has metal on m1, else the row's bound; or a
     /// diagnostic at `range` where the rows place none, which `by` names.
@@ -1311,10 +1394,10 @@ impl<'a> Expander<'a> {
         let mut outer_r: Vec<Vec<Id>> = Vec::with_capacity(n);
         let mut bands: Vec<Vec<Id>> = Vec::with_capacity(n);
         // Columns anchored into another frame's band by `centred_on` or by
-        // mixed-frame brackets may stand within that band's ends rather than
+        // an `among` of two frames may stand within that band's ends rather than
         // in the gap between frames; exclude them on that side.
-        let mut bracket_left: BTreeSet<Id> = BTreeSet::new();
-        let mut bracket_right: BTreeSet<Id> = BTreeSet::new();
+        let mut anchored_left: BTreeSet<Id> = BTreeSet::new();
+        let mut anchored_right: BTreeSet<Id> = BTreeSet::new();
         let record_cross_frame =
             |col: Id, band: Id, left: &mut BTreeSet<Id>, right: &mut BTreeSet<Id>| {
                 let (Some(&(col_f, _)), Some(&(band_f, _))) =
@@ -1333,7 +1416,7 @@ impl<'a> Expander<'a> {
                 if let ColumnsEntry::Column(col) = entry
                     && let Some(over) = &variant.column(*col).centred_on
                 {
-                    record_cross_frame(*col, over.of.band, &mut bracket_left, &mut bracket_right);
+                    record_cross_frame(*col, over.of.band, &mut anchored_left, &mut anchored_right);
                 }
             }
         }
@@ -1352,12 +1435,12 @@ impl<'a> Expander<'a> {
                         Join::Via(via) => cols.push(variant.via(*via).column),
                         Join::Contacts(c) => group_bands.push(c.of.band),
                         Join::Gate(g) => group_bands.push(g.of.band),
-                        Join::End(_) => {}
+                        Join::End(..) => {}
                     }
                 }
                 for &col in &cols {
                     for &band in &group_bands {
-                        record_cross_frame(col, band, &mut bracket_left, &mut bracket_right);
+                        record_cross_frame(col, band, &mut anchored_left, &mut anchored_right);
                     }
                 }
             }
@@ -1385,7 +1468,7 @@ impl<'a> Expander<'a> {
                 }
                 for &col in &cols {
                     for &band in &group_bands {
-                        record_cross_frame(col, band, &mut bracket_left, &mut bracket_right);
+                        record_cross_frame(col, band, &mut anchored_left, &mut anchored_right);
                     }
                 }
             }
@@ -1424,8 +1507,8 @@ impl<'a> Expander<'a> {
                                 record_cross_frame(
                                     col,
                                     band,
-                                    &mut bracket_left,
-                                    &mut bracket_right,
+                                    &mut anchored_left,
+                                    &mut anchored_right,
                                 );
                             }
                         }
@@ -1440,11 +1523,11 @@ impl<'a> Expander<'a> {
                             (self.lines.column.get(c1), self.lines.column.get(c2))
                         {
                             if f1 < f2 {
-                                bracket_right.insert(*c1);
-                                bracket_left.insert(*c2);
+                                anchored_right.insert(*c1);
+                                anchored_left.insert(*c2);
                             } else if f2 < f1 {
-                                bracket_right.insert(*c2);
-                                bracket_left.insert(*c1);
+                                anchored_right.insert(*c2);
+                                anchored_left.insert(*c1);
                             }
                         }
                     } else {
@@ -1454,36 +1537,36 @@ impl<'a> Expander<'a> {
                             (self.lines.column.get(c1), self.lines.column.get(c2))
                             && f1 != f2
                         {
-                            bracket_left.insert(*c1);
-                            bracket_right.insert(*c1);
-                            bracket_left.insert(*c2);
-                            bracket_right.insert(*c2);
+                            anchored_left.insert(*c1);
+                            anchored_right.insert(*c1);
+                            anchored_left.insert(*c2);
+                            anchored_right.insert(*c2);
                         }
                     }
                 }
             }
         }
-        let mut work: VecDeque<(Id, bool)> = bracket_left
+        let mut work: VecDeque<(Id, bool)> = anchored_left
             .iter()
             .map(|&c| (c, false))
-            .chain(bracket_right.iter().map(|&c| (c, true)))
+            .chain(anchored_right.iter().map(|&c| (c, true)))
             .collect();
         while let Some((col, right)) = work.pop_front() {
             for &nbr in same_x_adj.get(&col).into_iter().flatten() {
                 let target = if right {
-                    &mut bracket_right
+                    &mut anchored_right
                 } else {
-                    &mut bracket_left
+                    &mut anchored_left
                 };
                 if target.insert(nbr) {
                     work.push_back((nbr, right));
                 }
             }
             for &nbr in flip_x_adj.get(&col).into_iter().flatten() {
-                if bracket_left.insert(nbr) {
+                if anchored_left.insert(nbr) {
                     work.push_back((nbr, false));
                 }
-                if bracket_right.insert(nbr) {
+                if anchored_right.insert(nbr) {
                     work.push_back((nbr, true));
                 }
             }
@@ -1503,7 +1586,7 @@ impl<'a> Expander<'a> {
                 cols[..first_left]
                     .iter()
                     .filter_map(|e| match e {
-                        ColumnsEntry::Column(id) if !bracket_left.contains(id) => Some(*id),
+                        ColumnsEntry::Column(id) if !anchored_left.contains(id) => Some(*id),
                         _ => None,
                     })
                     .collect(),
@@ -1512,7 +1595,7 @@ impl<'a> Expander<'a> {
                 cols[after_right..]
                     .iter()
                     .filter_map(|e| match e {
-                        ColumnsEntry::Column(id) if !bracket_right.contains(id) => Some(*id),
+                        ColumnsEntry::Column(id) if !anchored_right.contains(id) => Some(*id),
                         _ => None,
                     })
                     .collect(),

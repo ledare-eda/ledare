@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A free end beside an open column: a symmetry statement holds the wire's end on that side, and on
+    the other the run ends at nothing.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                inp_col := column(net("inp"), to = "bottom"),
+                inn_col := column(net("inn"), to = "bottom"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row("M1 | M2", sd = "up"),
+                t_gates := track(
+                    wire(net("inp"), gate(pair), inp_col, free_end("left")),
+                    wire(net("inn"), gate(pair), inn_col, free_end("right")),
+                ),
+                ground := rail(net("vss")),
+            ],
+            symmetry = [
+                mirror_x(nets = {net("inp"): net("inn")}, columns = {inp_col: inn_col}),
+            ],
+        ),
+    ],
+)

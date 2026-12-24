@@ -30,7 +30,7 @@ def network():
                 ],
                 straps = [
                     s_outp := strap(net("outp"), contacts(cc), contacts(chain), layer = "m5"),
-                    strap(net("mid"), contacts(chain), mid_col),
+                    strap(net("mid"), in_order(contacts(chain), mid_col)),
                     s_vss := strap(net("vss"), contacts(cc)),
                 ],
             ),

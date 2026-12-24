@@ -47,7 +47,9 @@ layout(
             rows = [
                 mixed := cell(
                     held(),
-                    above = [t := track(wire(net("bias"), contacts(mixed), c, layer = "m4"))],
+                    above = [
+                        t := track(wire(net("bias"), in_order(contacts(mixed), c), layer = "m4")),
+                    ],
                 ),
             ],
         ),

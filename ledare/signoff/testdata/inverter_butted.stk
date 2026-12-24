@@ -27,10 +27,10 @@ layout(
                 vss_pin := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                t_a_pmos := track(wire(net("a"), a_pin, gate(pmos))),
+                t_a_pmos := track(wire(net("a"), gate(pmos), a_pin)),
                 pmos := row(
                     "MP",
-                    below = [t_y_pmos := track(wire(net("y"), [contacts(pmos), y_pin]))],
+                    below = [t_y_pmos := track(wire(net("y"), among(contacts(pmos), y_pin)))],
                     sd = "down",
                     butted = True,
                 ),
@@ -38,11 +38,11 @@ layout(
                 vss := rail(net("vss"), contacts(nmos), vss_pin),
                 nmos := row(
                     "MN",
-                    above = [t_y_nmos := track(wire(net("y"), [contacts(nmos), y_pin]))],
+                    above = [t_y_nmos := track(wire(net("y"), among(contacts(nmos), y_pin)))],
                     sd = "up",
                     butted = True,
                 ),
-                t_a_nmos := track(wire(net("a"), a_pin, gate(nmos))),
+                t_a_nmos := track(wire(net("a"), gate(nmos), a_pin)),
             ],
         ),
     ],

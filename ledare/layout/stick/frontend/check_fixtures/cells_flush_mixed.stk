@@ -12,7 +12,7 @@ layout(
             rows = [
                 stages := cells("X1 X2"),
                 t_y := track(
-                    wire(net("y"), [contacts(stages), contacts(inverter), lift], layer = "m3"),
+                    wire(net("y"), among(contacts(stages), contacts(inverter), lift), layer = "m3"),
                 ),
                 inverter := row("M1", sd = "up"),
             ],

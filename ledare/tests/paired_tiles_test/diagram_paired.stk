@@ -39,7 +39,7 @@ def t0():
                 rows = [
                     r0 := capacitor_units("C1 | C2", legs = "down"),
                     feet := track(
-                        wire(net("bn"), bn_col, contacts(r0), layer = above_plate),
+                        wire(net("bn"), contacts(r0), bn_col, layer = above_plate),
                         wire(net("bp"), contacts(r0), bp_col, layer = above_plate),
                     ),
                 ],
@@ -81,7 +81,7 @@ def t1():
                 rows = [
                     r1 := capacitor_units("C1 | C2", legs = "down"),
                     feet := track(
-                        wire(net("bn"), bn_col, contacts(r1), layer = above_plate),
+                        wire(net("bn"), contacts(r1), bn_col, layer = above_plate),
                         wire(net("bp"), contacts(r1), bp_col, layer = above_plate),
                     ),
                 ],
@@ -149,12 +149,12 @@ layout(
                 tie := rail(net("vss")),
             ],
             straps = [
-                strap(net("bn"), [contacts(upper), bn_join], layer = "m3"),
-                strap(net("top"), [contacts(upper), top_join], layer = above_plate),
-                strap(net("bp"), [contacts(upper), bp_join], layer = "m3"),
-                strap(net("bn"), [contacts(lower), bn_join], layer = "m3"),
-                strap(net("top"), [contacts(lower), top_join], layer = above_plate),
-                strap(net("bp"), [contacts(lower), bp_join], layer = "m3"),
+                strap(net("bn"), among(contacts(upper), bn_join), layer = "m3"),
+                strap(net("top"), among(contacts(upper), top_join), layer = above_plate),
+                strap(net("bp"), among(contacts(upper), bp_join), layer = "m3"),
+                strap(net("bn"), among(contacts(lower), bn_join), layer = "m3"),
+                strap(net("top"), among(contacts(lower), top_join), layer = above_plate),
+                strap(net("bp"), among(contacts(lower), bp_join), layer = "m3"),
             ],
             symmetry = [
                 mirror_x(nets = schematic(), columns = {bn_join: bp_join, top_join: top_join}),

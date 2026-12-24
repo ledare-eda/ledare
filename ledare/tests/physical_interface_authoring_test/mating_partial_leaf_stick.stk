@@ -31,13 +31,13 @@ layout(
                 vdd := rail(net("vdd"), contacts(pmos), to = ["left", "right"]),
                 pmos := row(
                     "MP",
-                    below = [t_y_pmos := track(wire(net("y"), y_pin, contacts(pmos)))],
+                    below = [t_y_pmos := track(wire(net("y"), in_order(y_pin, contacts(pmos))))],
                     sd = "up",
                 ),
-                t_a := track(wire(net("a"), a_pin, gate(pmos), gate(nmos))),
+                t_a := track(wire(net("a"), gate(pmos), gate(nmos), a_pin)),
                 nmos := row(
                     "MN",
-                    below = [t_y_nmos := track(wire(net("y"), y_pin, contacts(nmos)))],
+                    below = [t_y_nmos := track(wire(net("y"), in_order(y_pin, contacts(nmos))))],
                     sd = "down",
                 ),
                 vss := rail(net("vss"), contacts(nmos), to = ["left", "right"]),

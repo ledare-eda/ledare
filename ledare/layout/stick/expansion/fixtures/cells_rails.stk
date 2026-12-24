@@ -27,8 +27,8 @@ layout(
                         t_vss := track(
                             wire(
                                 net("vss"),
-                                vss_col,
                                 contacts(stages),
+                                vss_col,
                                 layer = "m1",
                                 to = ["right"],
                             ),

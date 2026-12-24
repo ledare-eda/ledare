@@ -22,8 +22,8 @@ layout(
                 x1 := cell(part("X1")),
             ],
             straps = [
-                strap(net("mid"), c_mid, contacts(x1), layer = "m4"),
-                strap(net("outp"), c_outp, contacts(x1), layer = "m2"),
+                strap(net("mid"), contacts(x1), c_mid, layer = "m4"),
+                strap(net("outp"), contacts(x1), c_outp, layer = "m2"),
                 strap(net("vss"), contacts(x1), c_vss, layer = "m3"),
             ],
         ),

@@ -37,8 +37,8 @@ fn main() {
     let fixture = file("--fixture");
     let text = std::fs::read_to_string(&fixture).expect("the fixture");
     let moved = text.replace(
-        "                t_outn := track(wire(net(\"outn\"), [contacts(pair), outn_col])),\n                t_outp := track(wire(net(\"outp\"), [contacts(pair), outp_col])),\n",
-        "                t_outp := track(wire(net(\"outp\"), [contacts(pair), outp_col])),\n                t_outn := track(wire(net(\"outn\"), [contacts(pair), outn_col])),\n",
+        "                t_outn := track(wire(net(\"outn\"), among(contacts(pair), outn_col))),\n                t_outp := track(wire(net(\"outp\"), among(contacts(pair), outp_col))),\n",
+        "                t_outp := track(wire(net(\"outp\"), among(contacts(pair), outp_col))),\n                t_outn := track(wire(net(\"outn\"), among(contacts(pair), outn_col))),\n",
     );
     assert_ne!(moved, text, "the fixture's tracks t_outn and t_outp");
 

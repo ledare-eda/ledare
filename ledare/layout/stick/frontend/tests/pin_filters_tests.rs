@@ -26,19 +26,11 @@ fn pin_filters_read_sort_print_and_refuse_invalid_syntax() {
                     \"X1 X2\",
                     above = [
                         t := track(
-                            wire(
-                                net(\"mid\"),
-                                [
-                                    contacts(stages, without = [port(\"X2.a\"), port(\"X1.y\")]),
-                                    contacts(
+                            wire(net(\"mid\"), among(contacts(stages, without = [port(\"X2.a\"), port(\"X1.y\")]), contacts(
                                         stages,
                                         only = [port(\"X2.a\"), port(\"X1.y\")],
                                         cuts = \"one\",
-                                    ),
-                                    c,
-                                ],
-                                layer = \"m4\",
-                            ),
+                                    ), c), layer = \"m4\"),
                         ),
                     ],
                 ),
@@ -194,12 +186,7 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
                     \"XA XI\",
                     above = [
                         t_p := track(
-                            wire(
-                                net(\"farp\"),
-                                [contacts(row_a, without = [port(\"XI.p\")]), c_a],
-                                j_xi := contacts(row_a, only = [port(\"XI.p\")], cuts = \"one\"),
-                                layer = \"m3\",
-                            ),
+                            wire(net(\"farp\"), in_order(among(contacts(row_a, without = [port(\"XI.p\")]), c_a), j_xi := contacts(row_a, only = [port(\"XI.p\")], cuts = \"one\")), layer = \"m3\"),
                         ),
                         t_n := track(
                             wire(
@@ -389,13 +376,14 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
             .any(|m| m.contains("mixes `inner`/`outer` and `only`/`without`"))
     );
 
-    // `centred_on` naming a pin not taken by brackets.
-    let over_missing = "layout(frames = [frame(columns = [left_end(r), c := column(net(\"farp\"), centred_on = contact_set(r, net(\"farp\")), layer = \"m4\"), right_end(r)], rows = [r := cells(\"XA XI\", above = [t := track(wire(net(\"farp\"), [contacts(r, only = [port(\"XA.p\")]), c], layer = \"m3\"))])])])";
+    // `centred_on` naming a pin that the `among` doesn't take.
+    let over_missing = "layout(frames = [frame(columns = [left_end(r), c := column(net(\"farp\"), centred_on = contact_set(r, net(\"farp\")), layer = \"m4\"), right_end(r)], rows = [r := cells(\"XA XI\", above = [t := track(wire(net(\"farp\"), among(contacts(r, only = [port(\"XA.p\")]), c), layer = \"m3\"))])])])";
     assert!(
         cells_resolved(over_missing)
             .unwrap_err()
             .iter()
-            .any(|m| m.contains("names pin \"XI.p\"") && m.contains("brackets with it don't take"))
+            .any(|m| m.contains("names pin \"XI.p\"")
+                && m.contains("joins in its `among` don't take"))
     );
 
     // Refused on transistor row (`Def::Row`) and on subcell row (`cell(sub())`).

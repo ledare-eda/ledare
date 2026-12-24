@@ -42,23 +42,23 @@ layout(
             rows = [
                 top := rail(net("vss"), vss_l, vss_r),
                 t_gates1 := track(
-                    wire(net("inp1"), [gate(pair1), inp1_pin]),
-                    wire(net("inn1"), [gate(pair1), inn1_pin]),
+                    wire(net("inp1"), among(gate(pair1), inp1_pin)),
+                    wire(net("inn1"), among(gate(pair1), inn1_pin)),
                 ),
                 pair1 := row("MN1 | MN2", sd = "down"),
                 t_drains1 := track(
-                    wire(net("outn1"), [contacts(pair1), outn1_pin]),
-                    wire(net("outp1"), [contacts(pair1), outp1_pin]),
+                    wire(net("outn1"), among(contacts(pair1), outn1_pin)),
+                    wire(net("outp1"), among(contacts(pair1), outp1_pin)),
                 ),
                 vss := rail(net("vss"), contacts(pair1), vss_l, vss_r),
                 t_gates2 := track(
-                    wire(net("inp2"), [gate(pair2), inp2_pin]),
-                    wire(net("inn2"), [gate(pair2), inn2_pin]),
+                    wire(net("inp2"), among(gate(pair2), inp2_pin)),
+                    wire(net("inn2"), among(gate(pair2), inn2_pin)),
                 ),
                 pair2 := row("MN3 | MN4", sd = "down"),
                 t_drains2 := track(
-                    wire(net("outn2"), [contacts(pair2), outn2_pin]),
-                    wire(net("outp2"), [contacts(pair2), outp2_pin]),
+                    wire(net("outn2"), among(contacts(pair2), outn2_pin)),
+                    wire(net("outp2"), among(contacts(pair2), outp2_pin)),
                 ),
                 bottom := rail(net("vss"), contacts(pair2), vss_l, vss_r),
             ],

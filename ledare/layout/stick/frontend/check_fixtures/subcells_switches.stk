@@ -32,8 +32,8 @@ def load():
                     top := rail(net("vdd"), contacts(loads)),
                     loads := row("M3 | M4", sd = "down", when = wide),
                     t := track(
-                        wire(net("outn"), [contacts(loads), outn_col]),
-                        wire(net("outp"), [contacts(loads), outp_col]),
+                        wire(net("outn"), among(contacts(loads), outn_col)),
+                        wire(net("outp"), among(contacts(loads), outp_col)),
                     ),
                     missing := row("M9", sd = "down", when = not wide),
                 ],

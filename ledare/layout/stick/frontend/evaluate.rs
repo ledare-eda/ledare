@@ -500,13 +500,9 @@ impl Walker<'_, '_> {
                 continue;
             }
             for item in &wire.joins {
-                let joins = match item {
-                    Item::One(join) => std::slice::from_ref(join),
-                    Item::Group(group) => group.joins.as_slice(),
-                };
-                for join in joins {
+                for join in item.joins() {
                     match join {
-                        Join::Column(_) | Join::End(_) => {}
+                        Join::Column(_) | Join::End(..) => {}
                         Join::Via(via) => self.optional(&via.thing.cuts),
                         Join::Contacts(contacts) => {
                             self.optional(&contacts.cuts);
@@ -532,11 +528,7 @@ impl Walker<'_, '_> {
             return;
         }
         for item in &strap.joins {
-            let joins = match item {
-                Item::One(join) => std::slice::from_ref(join),
-                Item::Group(group) => group.joins.as_slice(),
-            };
-            for join in joins {
+            for join in item.joins() {
                 match join {
                     StrapJoin::Name(_) => {}
                     StrapJoin::Via(via) => self.optional(&via.thing.cuts),

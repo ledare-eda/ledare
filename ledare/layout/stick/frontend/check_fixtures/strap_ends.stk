@@ -20,7 +20,7 @@ layout(
             ],
             straps = [
                 strap(net("vss"), a, ground, layer = "m2"),
-                strap(net("vss"), [], ground, b, layer = "m2"),
+                strap(net("vss"), ground, b, layer = "m2"),
                 strap(net("vss"), ground, c, layer = "m2"),
                 strap(net("vdd"), vdd_a, top, vdd_b, layer = "m2"),
                 strap(net("vdd"), top, layer = "m2"),

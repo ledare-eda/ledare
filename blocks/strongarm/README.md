@@ -1391,7 +1391,7 @@ leave no point without an image, where the picture's left its crossing's five.
 
 clk's column lands between the PMOS row's middle gate straps of clk, as the
 picture's did: a gate strap has no `centred_on`, so the diagram writes the
-column in brackets with the straps, and its `mirror_x`, which pairs the column
+column in an `among` with the straps, and its `mirror_x`, which pairs the column
 with itself, holds it on the axis.
 
 Against the picture, measured on main before the port:

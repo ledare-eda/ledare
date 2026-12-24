@@ -78,7 +78,7 @@ layout(
             ],
             rows = [
                 wrapped := cell(wrap(), turned = 90),
-                t_mid := track(wire(net("mid"), [contacts(wrapped), mid_col])),
+                t_mid := track(wire(net("mid"), among(contacts(wrapped), mid_col))),
             ],
         ),
     ],

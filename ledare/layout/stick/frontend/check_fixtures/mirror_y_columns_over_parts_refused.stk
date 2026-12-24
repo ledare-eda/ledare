@@ -19,10 +19,10 @@ layout(
                 right_end(upper, lower),
             ],
             rows = [
-                t_up := track(wire(net("outn"), [contacts(left(upper)), a])),
+                t_up := track(wire(net("outn"), among(contacts(left(upper)), a))),
                 upper := row("M1 | M2", sd = "up"),
                 lower := row("M3 | M4", sd = "down"),
-                t_dn := track(wire(net("outn"), [contacts(left(lower)), b])),
+                t_dn := track(wire(net("outn"), among(contacts(left(lower)), b))),
             ],
             symmetry = [
                 mirror_y(columns = {a: b}),

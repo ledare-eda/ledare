@@ -435,6 +435,7 @@ impl<'a> Expander<'a> {
                     second,
                     ..Default::default()
                 };
+                self.pair_open_ends(s.kind, &mut pairs);
                 self.graph.correspondences.push(Correspondence {
                     name: name.clone(),
                     pairs: pairs.into_iter().map(pair).collect(),

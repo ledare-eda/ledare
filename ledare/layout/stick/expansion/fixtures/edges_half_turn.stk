@@ -25,14 +25,14 @@ layout(
             rows = [
                 top := rail(net("vss")),
                 t_upper := track(
-                    wire(net("outn"), [contacts(left(upper)), outn_up]),
-                    wire(net("outp"), [contacts(right(upper)), outp_up]),
+                    wire(net("outn"), among(contacts(left(upper)), outn_up)),
+                    wire(net("outp"), among(contacts(right(upper)), outp_up)),
                 ),
                 upper := row("M1 | M2", sd = "up"),
                 lower := row("M2 | M1", sd = "down"),
                 t_lower := track(
-                    wire(net("outp"), [contacts(left(lower)), outp_down]),
-                    wire(net("outn"), [contacts(right(lower)), outn_down]),
+                    wire(net("outp"), among(contacts(left(lower)), outp_down)),
+                    wire(net("outn"), among(contacts(right(lower)), outn_down)),
                 ),
                 bottom := rail(net("vss")),
             ],

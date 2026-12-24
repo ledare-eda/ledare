@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    `x`, within the contacts of two rows, lands on their wire from above it, and `y`, right of it,
+    from below it, so that the two share the wire's own layer alone: their order there keeps `x`
+    left of `y`, and so of the lower row's contact, though its other wire draws it right.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(far, upper),
+                x := column(net("tail"), layer = "m4", to = "top"),
+                y := column(net("tail"), layer = "m2", to = "top"),
+                left_end(lower, ground),
+                right_end(far, upper, lower, ground),
+            ],
+            rows = [
+                far := row("MB M9", sd = "down"),
+                t_far := track(wire(net("tail"), contacts(far), x, layer = "m3")),
+                upper := row("M1 M2", sd = "down"),
+                t_tail := track(
+                    wire(net("tail"), among(contacts(upper), contacts(lower), x), y, layer = "m3"),
+                ),
+                lower := row("M0", sd = "up"),
+                ground := rail(net("vss")),
+            ],
+        ),
+    ],
+)

@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "beside_outside"
+target: "beside_inside"
+target: "beside_aligned"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of open wires, which simulates nothing: it has no spec"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "a fixture of open wires, whose subject isn't the butted taps: its "
+       "rows' sources stand at the rows' ends, where the rows could butt a tap"
+  item { name: "LA" }
+  item { name: "LC" }
+  item { name: "UA" }
+  item { name: "UC" }
+}

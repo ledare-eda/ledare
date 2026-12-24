@@ -34,7 +34,7 @@ layout(
                 xb_col := column(net("xb"), to = "top"),
             ],
             rows = [
-                wrong_side := track(wire(net("outa"), outa_col, contacts(cc), layer = above_plate)),
+                wrong_side := track(wire(net("outa"), contacts(cc), outa_col, layer = above_plate)),
                 cc := capacitor_units("CCa CCa | CCb CCb", legs = "down"),
                 feet := track(
                     wire(net("outb"), contacts(cc), outb_col, layer = above_plate),
@@ -44,7 +44,7 @@ layout(
             ],
             straps = [
                 strap(net("outb"), contacts(right(cc)), outb_col, layer = above_plate),
-                strap(net("xa"), xa_col, contacts(left(cc)), layer = above_plate),
+                strap(net("xa"), contacts(left(cc)), xa_col, layer = above_plate),
             ],
         ),
     ],

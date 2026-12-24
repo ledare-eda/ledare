@@ -32,17 +32,17 @@ layout(
                 pmos := row(
                     "MP",
                     below = [
-                        t_y_pmos := track(wire(net("y"), [contacts(pmos), y_pin])),
-                        t_a_pmos := track(wire(net("a"), a_pin, gate(pmos)), when = well_tap),
+                        t_y_pmos := track(wire(net("y"), among(contacts(pmos), y_pin))),
+                        t_a_pmos := track(wire(net("a"), gate(pmos), a_pin), when = well_tap),
                     ],
                     sd = "up",
                 ),
-                t_a := track(wire(net("a"), a_pin, gate(pmos), gate(nmos)), when = not well_tap),
+                t_a := track(wire(net("a"), gate(pmos), gate(nmos), a_pin), when = not well_tap),
                 well := rail(net("vdd"), vdd_pin, to = ["left", "right"], when = well_tap),
                 nmos := row(
                     "MN",
-                    above = [t_a_nmos := track(wire(net("a"), a_pin, gate(nmos)), when = well_tap)],
-                    below = [t_y_nmos := track(wire(net("y"), [contacts(nmos), y_pin]))],
+                    above = [t_a_nmos := track(wire(net("a"), gate(nmos), a_pin), when = well_tap)],
+                    below = [t_y_nmos := track(wire(net("y"), among(contacts(nmos), y_pin)))],
                     sd = "down",
                 ),
                 vss := rail(net("vss"), contacts(nmos), vss_pin, to = ["left", "right"]),

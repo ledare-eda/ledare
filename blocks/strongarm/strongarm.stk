@@ -91,23 +91,23 @@ layout(
                 ),
                 t_outn := track(wire(net("outn"), outn, outn_step), when = three_levels),
                 high := track(
-                    wire(net("outp"), outp_gates, end()),
+                    wire(net("outp"), outp_gates, free_end("right")),
                     wire(net("outn"), outn_step4, outn_gates),
                     when = four_tracks,
                 ),
                 t_outn_outp := track(
                     wire(net("outn"), outn, outn_step4),
-                    wire(net("outp"), end(), outp),
+                    wire(net("outp"), outp, free_end("left")),
                     when = four_tracks,
                 ),
                 t_outn_outp_2 := track(
-                    wire(net("outn"), outn, end()),
+                    wire(net("outn"), outn, free_end("right")),
                     wire(net("outp"), outp_step4, outp),
                     when = four_tracks,
                 ),
                 low := track(
                     wire(net("outp"), outp_gates, outp_step4),
-                    wire(net("outn"), end(), outn_gates),
+                    wire(net("outn"), outn_gates, free_end("left")),
                     when = four_tracks,
                 ),
                 t_vdd_2 := track(wire(net("vdd"), vdd_left, vdd_right)),
@@ -126,45 +126,45 @@ layout(
                     ),
                     above = [
                         t_M1_d_outn_outp_M10_d_pmos := track(
-                            wire(net("M1.d"), [contacts(pmos), m1d_land]),
-                            wire(net("outn"), outn, contacts(pmos)),
-                            wire(net("outp"), contacts(pmos), outp),
-                            wire(net("M10.d"), [contacts(pmos), m10d_land]),
+                            wire(net("M1.d"), among(contacts(pmos), m1d_land)),
+                            wire(net("outn"), in_order(outn, contacts(pmos))),
+                            wire(net("outp"), in_order(contacts(pmos), outp)),
+                            wire(net("M10.d"), among(contacts(pmos), m10d_land)),
                         ),
                     ],
                     sd = "up",
                 ),
-                t_clk_pmos := track(wire(net("clk"), [gate(pmos), clk])),
+                t_clk_pmos := track(wire(net("clk"), among(gate(pmos), clk))),
                 t_clkb_pmos := track(
                     wire(
                         net("clkb"),
-                        clkb_left,
                         outer(gate(left(pmos)), -1),
                         inner(gate(left(pmos), cuts = "one" if gf180 else None)),
                         inner(gate(right(pmos), cuts = "one" if gf180 else None)),
                         outer(gate(right(pmos)), -1),
+                        clkb_left,
                         clkb_right,
                     ),
                 ),
                 t_outp_outn_pmos := track(
-                    wire(net("outp"), outp_gates, gate(pmos)),
-                    wire(net("outn"), gate(pmos), outn_gates),
+                    wire(net("outp"), in_order(outp_gates, gate(pmos))),
+                    wire(net("outn"), in_order(gate(pmos), outn_gates)),
                 ),
                 t_M1_d_M10_d := track(
                     wire(net("M1.d"), m1d_trunk, m1d_land),
                     wire(net("M10.d"), m10d_land, m10d_trunk),
                 ),
                 t_outp_outn_latch := track(
-                    wire(net("outp"), outp_gates, gate(latch)),
+                    wire(net("outp"), gate(latch), outp_gates),
                     wire(net("outn"), gate(latch), outn_gates),
                 ),
                 latch := row("M3 | M4", sd = "down"),
                 t_M1_d_M10_d_latch := track(
-                    wire(net("M1.d"), m1d_trunk, contacts(latch)),
+                    wire(net("M1.d"), contacts(latch), m1d_trunk),
                     wire(net("M10.d"), contacts(latch), m10d_trunk),
                 ),
                 t_outn_outp_latch := track(
-                    wire(net("outn"), outn, contacts(latch)),
+                    wire(net("outn"), contacts(latch), outn),
                     wire(net("outp"), contacts(latch), outp),
                 ),
                 t_clk := track(wire(net("clk"), clk_left, clk, clk_right)),
@@ -175,33 +175,43 @@ layout(
                         t_M1_d_M10_d_pair := track(
                             wire(
                                 net("M1.d"),
-                                [m1d_outer := outer(contacts(left(pair))), m1d_trunk],
-                                outer(inner(contacts(left(pair)), -1), -1),
-                                m1d_inner := inner(inner(contacts(left(pair)), -1)),
+                                in_order(
+                                    among(m1d_outer := outer(contacts(left(pair))), m1d_trunk),
+                                    outer(inner(contacts(left(pair)), -1), -1),
+                                    m1d_inner := inner(inner(contacts(left(pair)), -1)),
+                                ),
                             ),
                             wire(
                                 net("M10.d"),
-                                m10d_inner := inner(inner(contacts(right(pair)), -1)),
-                                outer(inner(contacts(right(pair)), -1), -1),
-                                [m10d_outer := outer(contacts(right(pair))), m10d_trunk],
+                                in_order(
+                                    m10d_inner := inner(inner(contacts(right(pair)), -1)),
+                                    outer(inner(contacts(right(pair)), -1), -1),
+                                    among(m10d_outer := outer(contacts(right(pair))), m10d_trunk),
+                                ),
                             ),
                         ),
                         t_tail_pair := track(
-                            wire(net("tail"), [contacts(pair), tail_pair_end := via(tail_trunk)]),
+                            wire(
+                                net("tail"),
+                                among(contacts(pair), tail_pair_end := via(tail_trunk)),
+                            ),
                         ),
                     ],
                     sd = "up",
                 ),
-                t_clk_tail := track(wire(net("clk"), clk_left, gate(tail), clk_right)),
+                t_clk_tail := track(wire(net("clk"), gate(tail), clk_left, clk_right)),
                 t_inp_inn_pair := track(
-                    wire(net("inp"), gate(pair), inp_end := via(inp)),
-                    wire(net("inn"), inn_end := via(inn), gate(pair)),
+                    wire(net("inp"), in_order(gate(pair), inp_end := via(inp))),
+                    wire(net("inn"), in_order(inn_end := via(inn), gate(pair))),
                 ),
                 tail := row(
                     "M0 | M0",
                     below = [
                         t_tail_tail := track(
-                            wire(net("tail"), [contacts(tail), tail_tail_end := via(tail_trunk)]),
+                            wire(
+                                net("tail"),
+                                among(contacts(tail), tail_tail_end := via(tail_trunk)),
+                            ),
                         ),
                     ],
                     sd = "down",

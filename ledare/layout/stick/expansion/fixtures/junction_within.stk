@@ -14,7 +14,7 @@ layout(
                 ground := rail(net("vss")),
             ],
             straps = [
-                strap(net("bias"), gate(tail), bias_col, layer = "m1"),
+                strap(net("bias"), in_order(gate(tail), bias_col), layer = "m1"),
             ],
         ),
     ],

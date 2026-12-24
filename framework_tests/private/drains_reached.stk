@@ -40,13 +40,15 @@ layout(
             ],
             rows = [
                 top := rail(net("vss"), vss_pin, to = ["left", "right"]),
-                t_ga := track(wire(net("ga"), ga_pin, gate(upper))),
+                t_ga := track(wire(net("ga"), gate(upper), ga_pin)),
                 upper := row("MA", sd = "down"),
                 t_vss_upper := track(wire(net("vss"), contacts(upper), vss_pin)),
-                t_out := track(wire(net("out"), out_pin, contacts(upper), contacts(lower))),
+                t_out := track(
+                    wire(net("out"), in_order(out_pin, contacts(upper), contacts(lower))),
+                ),
                 t_vss_lower := track(wire(net("vss"), contacts(lower), vss_pin)),
                 lower := row("MB", sd = "up"),
-                t_gb := track(wire(net("gb"), gb_pin, gate(lower))),
+                t_gb := track(wire(net("gb"), gate(lower), gb_pin)),
                 ground := rail(net("vss"), vss_pin, to = ["left", "right"]),
             ],
         ),

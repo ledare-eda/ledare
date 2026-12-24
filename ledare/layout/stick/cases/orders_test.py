@@ -153,39 +153,33 @@ def _stated(taken: SpatialOrder, layers: Sequence[str] | None = None) -> Ordered
 _REVERSED_ORDER_REFUSAL = (
     "contradictory geometry constraints: these 3 can't all hold, as they "
     "add up to 0 >= 2.97 um:\n"
-    "  left_to_right(vdd, qb_pin): row.vdd (crossings_latch.stk:41:17) left of "
-    "qb_pin/high-top (crossings_latch.stk:32:17): qb_pin@high.x >= 1.125 "
+    "  left_to_right(vdd, qb_pin): row.vdd (crossings_latch.stk:53:17) left "
+    "of qb_pin/high-top (crossings_latch.stk:32:17): qb_pin@high.x >= 1.125 "
     "um\n"
-    "  orders[0]: high.qb/qb_step-qb_pin (crossings_latch.stk:37:61) "
-    "left of q_pin@high (crossings_latch.stk:37:46) on m2, keeping the "
-    "room of qb_pin@high's end pad on m2, which no_end_pads('qb', "
-    "layers='m2', at='qb_pin@high', why=...) would release, 0.31 um "
-    "apart on m2 by Ledare's relaxed space, which allow_min_space(...) "
-    "would let stand at the least: q_pin@high.x >= qb_pin@high.x + 0.72 "
-    "um\n"
+    "  orders[0]: high.qb/qb_step-qb_pin (crossings_latch.stk:39:21) left of "
+    "q_pin@high (crossings_latch.stk:38:36) on m2, keeping the room of "
+    "qb_pin@high's end pad on m2, which no_end_pads('qb', layers='m2', "
+    "at='qb_pin@high', why=...) would release, 0.31 um apart on m2 by "
+    "Ledare's relaxed space, which allow_min_space(...) would let stand at "
+    "the least: q_pin@high.x >= qb_pin@high.x + 0.72 um\n"
     "  left_to_right(q_pin, vdd): q_pin/high-top (crossings_latch.stk:26:17) "
-    "left of row.vdd (crossings_latch.stk:41:17): q_pin@high.x <= -1.125 "
-    "um\n"
+    "left of row.vdd (crossings_latch.stk:53:17): q_pin@high.x <= -1.125 um\n"
     "Where the diagram writes them:\n"
-    "crossings_latch.stk:41:17: row.vdd: the bound of `vdd`, as the rows "
+    "crossings_latch.stk:53:17: row.vdd: the bound of `vdd`, as the rows "
     "place it\n"
     '                vdd := rail(net("vdd"), vdd_pin),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "crossings_latch.stk:32:17: qb_pin/high-top: a piece of `qb_pin`\n"
-    '                qb_pin := column(net("qb"), to = ["top", '
-    '"bottom"]),\n'
+    '                qb_pin := column(net("qb"), to = ["top", "bottom"]),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-    "crossings_latch.stk:37:61: high.qb/qb_step-qb_pin: a piece of the "
+    "crossings_latch.stk:39:21: high.qb/qb_step-qb_pin: a piece of the "
     'wire of "qb" on `high`\n'
-    '                high := track(wire(net("q"), q_pin, end()), '
-    'wire(net("qb"), qb_step, qb_pin)),\n'
-    "                                                            ^^^^^^^^"
-    "^^^^^^^^^^^^^^^^^^^^^^^^\n"
-    "crossings_latch.stk:37:46: q_pin@high: the via where `q_pin` joins "
+    '                    wire(net("qb"), qb_step, qb_pin),\n'
+    "                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    "crossings_latch.stk:38:36: q_pin@high: the via where `q_pin` joins "
     'the wire of "q" on `high`\n'
-    '                high := track(wire(net("q"), q_pin, end()), '
-    'wire(net("qb"), qb_step, qb_pin)),\n'
-    "                                             ^^^^^\n"
+    '                    wire(net("q"), q_pin, free_end("right")),\n'
+    "                                   ^^^^^\n"
     "crossings_latch.stk:26:17: q_pin/high-top: a piece of `q_pin`\n"
     '                q_pin := column(net("q"), to = ["top", "bottom"]),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
@@ -197,49 +191,46 @@ _REVERSED_ORDER_REFUSAL = (
 _ORDINARY_CONFLICT_REFUSAL = (
     "contradictory geometry constraints: these 2 can't all hold, as they "
     "add up to 0 >= 1.12 um:\n"
-    "  orders[0]: q_pin@high (crossings_latch.stk:37:46) below q_pin@low "
-    "(crossings_latch.stk:40:45) on m2: q_pin@low.y >= q_pin@high.y + "
-    "0.56 um\n"
-    "  top_to_bottom(high, low): high.q/q_pin-right (crossings_latch.stk:37:31) "
-    "above low.q/q_pin-q_step (crossings_latch.stk:40:30) on m2: "
-    "q_pin@high.y >= q_pin@low.y + 0.56 um\n"
+    "  orders[0]: q_pin@high (crossings_latch.stk:38:36) below q_pin@low "
+    "(crossings_latch.stk:50:36) on m2: q_pin@low.y >= q_pin@high.y + 0.56 "
+    "um\n"
+    "  top_to_bottom(high, low): high.q/q_pin-right "
+    "(crossings_latch.stk:38:21) above low.q/q_pin-q_step "
+    "(crossings_latch.stk:50:21) on m2: q_pin@high.y >= q_pin@low.y + 0.56 "
+    "um\n"
     "Where the diagram writes them:\n"
-    "crossings_latch.stk:37:46: q_pin@high: the via where `q_pin` joins "
+    "crossings_latch.stk:38:36: q_pin@high: the via where `q_pin` joins "
     'the wire of "q" on `high`\n'
-    '                high := track(wire(net("q"), q_pin, end()), '
-    'wire(net("qb"), qb_step, qb_pin)),\n'
-    "                                             ^^^^^\n"
-    "crossings_latch.stk:40:45: q_pin@low: the via where `q_pin` joins "
-    'the wire of "q" on `low`\n'
-    '                low := track(wire(net("q"), q_pin, q_step), '
-    'wire(net("qb"), end(), qb_pin)),\n'
-    "                                            ^^^^^\n"
-    "crossings_latch.stk:40:30: low.q/q_pin-q_step: a piece of the wire "
-    'of "q" on `low`\n'
-    '                low := track(wire(net("q"), q_pin, q_step), '
-    'wire(net("qb"), end(), qb_pin)),\n'
-    "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-    "crossings_latch.stk:37:31: high.q/q_pin-right: a piece of the wire "
-    'of "q" on `high`\n'
-    '                high := track(wire(net("q"), q_pin, end()), '
-    'wire(net("qb"), qb_step, qb_pin)),\n'
-    "                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    '                    wire(net("q"), q_pin, free_end("right")),\n'
+    "                                   ^^^^^\n"
+    "crossings_latch.stk:50:36: q_pin@low: the via where `q_pin` joins the "
+    'wire of "q" on `low`\n'
+    '                    wire(net("q"), q_pin, q_step),\n'
+    "                                   ^^^^^\n"
+    "crossings_latch.stk:50:21: low.q/q_pin-q_step: a piece of the wire of "
+    '"q" on `low`\n'
+    '                    wire(net("q"), q_pin, q_step),\n'
+    "                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    "crossings_latch.stk:38:21: high.q/q_pin-right: a piece of the wire of "
+    '"q" on `high`\n'
+    '                    wire(net("q"), q_pin, free_end("right")),\n'
+    "                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "More room between the rows wouldn't let them all hold: whatever the "
     "gaps, every row's order and x kept: these 3 can't all hold, as they "
     "add up to 0 >= 1.74 um:\n"
-    "  orders[0]: q_pin@high (crossings_latch.stk:37:46) below q_pin@low "
-    "(crossings_latch.stk:40:45) on m2: q_pin@low.y >= q_pin@high.y + "
-    "0.56 um\n"
+    "  orders[0]: q_pin@high (crossings_latch.stk:38:36) below q_pin@low "
+    "(crossings_latch.stk:50:36) on m2: q_pin@low.y >= q_pin@high.y + 0.56 "
+    "um\n"
     "  top_to_bottom(t_high, low): t_high.qb/qb_left-qb_step "
-    "(crossings_latch.stk:38:33) above low.q/q_pin-q_step "
-    "(crossings_latch.stk:40:30) on m2, 0.31 um apart on m2 by Ledare's "
-    "relaxed space, which allow_min_space(...) would let stand at the "
-    "least: qb_left@t_high.y >= q_pin@low.y + 0.59 um\n"
+    "(crossings_latch.stk:42:21) above low.q/q_pin-q_step "
+    "(crossings_latch.stk:50:21) on m2, 0.31 um apart on m2 by Ledare's "
+    "relaxed space, which allow_min_space(...) would let stand at the least: "
+    "qb_left@t_high.y >= q_pin@low.y + 0.59 um\n"
     "  top_to_bottom(high, t_high): high.q/q_pin-right "
-    "(crossings_latch.stk:37:31) above t_high.qb/qb_left-qb_step "
-    "(crossings_latch.stk:38:33) on m2, 0.31 um apart on m2 by Ledare's "
-    "relaxed space, which allow_min_space(...) would let stand at the "
-    "least: q_pin@high.y >= qb_left@t_high.y + 0.59 um"
+    "(crossings_latch.stk:38:21) above t_high.qb/qb_left-qb_step "
+    "(crossings_latch.stk:42:21) on m2, 0.31 um apart on m2 by Ledare's "
+    "relaxed space, which allow_min_space(...) would let stand at the least: "
+    "q_pin@high.y >= qb_left@t_high.y + 0.59 um"
 )
 
 # Exact located refusal raised for the same conflict when the latch's row gaps
@@ -248,33 +239,30 @@ _FREE_GAPS_CONFLICT_REFUSAL = (
     "contradictory geometry constraints, whatever the gaps between the "
     "rows, every row's order and x kept: these 2 can't all hold, as they "
     "add up to 0 >= 1.12 um:\n"
-    "  top_to_bottom(high, low): high.q/q_pin-right (crossings_latch.stk:37:31) "
-    "above low.q/q_pin-q_step (crossings_latch.stk:40:30) on m2: "
-    "q_pin@high.y >= q_pin@low.y + 0.56 um\n"
-    "  orders[0]: q_pin@high (crossings_latch.stk:37:46) below q_pin@low "
-    "(crossings_latch.stk:40:45) on m2: q_pin@low.y >= q_pin@high.y + "
-    "0.56 um\n"
+    "  top_to_bottom(high, low): high.q/q_pin-right "
+    "(crossings_latch.stk:38:21) above low.q/q_pin-q_step "
+    "(crossings_latch.stk:50:21) on m2: q_pin@high.y >= q_pin@low.y + 0.56 "
+    "um\n"
+    "  orders[0]: q_pin@high (crossings_latch.stk:38:36) below q_pin@low "
+    "(crossings_latch.stk:50:36) on m2: q_pin@low.y >= q_pin@high.y + 0.56 "
+    "um\n"
     "Where the diagram writes them:\n"
-    "crossings_latch.stk:40:30: low.q/q_pin-q_step: a piece of the wire "
-    'of "q" on `low`\n'
-    '                low := track(wire(net("q"), q_pin, q_step), '
-    'wire(net("qb"), end(), qb_pin)),\n'
-    "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-    "crossings_latch.stk:37:31: high.q/q_pin-right: a piece of the wire "
-    'of "q" on `high`\n'
-    '                high := track(wire(net("q"), q_pin, end()), '
-    'wire(net("qb"), qb_step, qb_pin)),\n'
-    "                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-    "crossings_latch.stk:37:46: q_pin@high: the via where `q_pin` joins "
+    "crossings_latch.stk:50:21: low.q/q_pin-q_step: a piece of the wire of "
+    '"q" on `low`\n'
+    '                    wire(net("q"), q_pin, q_step),\n'
+    "                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    "crossings_latch.stk:38:21: high.q/q_pin-right: a piece of the wire of "
+    '"q" on `high`\n'
+    '                    wire(net("q"), q_pin, free_end("right")),\n'
+    "                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    "crossings_latch.stk:38:36: q_pin@high: the via where `q_pin` joins "
     'the wire of "q" on `high`\n'
-    '                high := track(wire(net("q"), q_pin, end()), '
-    'wire(net("qb"), qb_step, qb_pin)),\n'
-    "                                             ^^^^^\n"
-    "crossings_latch.stk:40:45: q_pin@low: the via where `q_pin` joins "
-    'the wire of "q" on `low`\n'
-    '                low := track(wire(net("q"), q_pin, q_step), '
-    'wire(net("qb"), end(), qb_pin)),\n'
-    "                                            ^^^^^"
+    '                    wire(net("q"), q_pin, free_end("right")),\n'
+    "                                   ^^^^^\n"
+    "crossings_latch.stk:50:36: q_pin@low: the via where `q_pin` joins the "
+    'wire of "q" on `low`\n'
+    '                    wire(net("q"), q_pin, q_step),\n'
+    "                                   ^^^^^"
 )
 
 

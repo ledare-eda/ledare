@@ -43,9 +43,9 @@ layout(
             ],
             rows = [
                 vss_rail := rail(net("vss"), contacts(m1), vss_m := via(vss_col)),
-                t_sig := track(wire(net("sig"), sig_col, contacts(m1))),
+                t_sig := track(wire(net("sig"), contacts(m1), sig_col)),
                 m1 := row("M1", sd = "up"),
-                t_a := track(wire(net("a"), a_m := via(a_col), gate(m1))),
+                t_a := track(wire(net("a"), gate(m1), a_m := via(a_col))),
             ],
         ),
     ],

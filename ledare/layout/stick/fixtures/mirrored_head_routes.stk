@@ -27,12 +27,12 @@ layout(
             ],
             rows = [
                 top := rail(net("s"), contacts(upper), s_col),
-                t_upper := track(wire(net("d"), contacts(upper), d_col)),
+                t_upper := track(wire(net("d"), in_order(contacts(upper), d_col))),
                 upper := row("M1", sd = "up"),
                 t_upper_g := track(wire(net("g"), gate(upper, head_cuts = "one"), g_col)),
-                t_lower_g := track(wire(net("g"), g_left, gate(lower), g_col)),
+                t_lower_g := track(wire(net("g"), gate(lower), g_left, g_col)),
                 lower := row("M2", sd = "down"),
-                t_lower := track(wire(net("d"), contacts(lower), d_col)),
+                t_lower := track(wire(net("d"), in_order(contacts(lower), d_col))),
                 bottom := rail(net("s"), contacts(lower), s_col),
             ],
             symmetry = [

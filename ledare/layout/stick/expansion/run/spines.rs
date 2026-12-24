@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The columns that stand over a set of the run's, in brackets with it
+//! The columns that stand over a set of the run's, in an `among` with it
 //! ([`Spines`]), as a collector's spine does, and the contacts that they rise
 //! from ([`Rises`]).
 
@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use stick_frontend::variant::{ContactSet, Def, Id};
 
 use super::takes::Takes;
-use super::{Expander, Part, middle};
+use super::{Expander, Held, Part, middle};
 
 /// A column over a set of the run: its via, and its middle contact, or its
 /// middle two, by their indices among what the run takes.
@@ -19,7 +19,7 @@ enum Spine {
     Gap(Id, usize, usize),
 }
 
-/// The columns over a set of the run, in brackets with it.
+/// The columns over a set of the run, in an `among` with it.
 #[derive(Default)]
 pub(super) struct Spines {
     spines: Vec<Spine>,
@@ -118,8 +118,8 @@ impl Expander<'_> {
     /// The columns over a set of what a run takes, `takes`.
     pub(super) fn find_spines(&mut self, takes: &Takes) -> Spines {
         let mut found = Spines::default();
-        for (item, (bracket, parts)) in takes.run.items.iter().enumerate() {
-            if !bracket {
+        for (item, (kind, parts)) in takes.run.items.iter().enumerate() {
+            if *kind != Held::Among {
                 continue;
             }
             for part in parts {
@@ -131,7 +131,7 @@ impl Expander<'_> {
         found
     }
 
-    /// The column of `via`, in the brackets of the run's item `item`, where
+    /// The column of `via`, in the `among` of the run's item `item`, where
     /// it stands over a set in them.
     fn find_spine(&mut self, takes: &Takes, item: usize, via: Id, found: &mut Spines) {
         let run = takes.run;
@@ -139,9 +139,9 @@ impl Expander<'_> {
         let column = variant.via(via).column;
         // A column on the run's own layer, which `resolve` allows on
         // a row of cells' pins alone, stands on one of the pins in
-        // its brackets, on its metal, or rises from the via at it
+        // its `among`, on its metal, or rises from the via at it
         // where the pin is below: of the set that its `centred_on` names,
-        // or with none, of every set in its brackets.
+        // or with none, of every set in its `among`.
         let flush = self.metal(&variant.column(column).layer) == self.metal(&run.layer);
         let over = variant.column(column).centred_on.as_ref();
         if over.is_none() && !flush {
@@ -164,7 +164,7 @@ impl Expander<'_> {
                 variant.thing(via).range,
                 format!(
                     "{} is on {}, the layer of {}, so it stands on one of the pins in its \
-                     brackets, on its metal, but they are {n} as placed: name the one that it \
+                     `among`, on its metal, but they are {n} as placed: name the one that it \
                      stands on {how} in `centred_on`",
                     variant.name(column),
                     run.layer,
@@ -185,10 +185,10 @@ impl Expander<'_> {
         found.spined.insert(via);
     }
 
-    /// The contacts that `column`, in the brackets of the run's item `item`,
+    /// The contacts that `column`, in the `among` of the run's item `item`,
     /// stands over, left to right, each by its index among what the run takes
     /// and with its set in the diagram's words: those that the joins in the
-    /// brackets take of the set `over`, its `centred_on`, or with none, of
+    /// `among` take of the set `over`, its `centred_on`, or with none, of
     /// every set in them. `None` where there is none, or where it is refused.
     fn members_over<'t>(
         &mut self,
@@ -199,7 +199,7 @@ impl Expander<'_> {
     ) -> Option<Vec<(usize, &'t str)>> {
         let taken = &takes.taken;
         let parts = &takes.run.items[item].1;
-        // The joins in the brackets of the set, or of parts of it.
+        // The joins in the `among` of the set, or of parts of it.
         let sets: Vec<usize> = (0..parts.len())
             .filter(|&j| match (&parts[j], over) {
                 (
@@ -219,14 +219,14 @@ impl Expander<'_> {
             return None;
         }
         // Resolve the complete contact set named by `centred_on` (including
-        // unfiltered default-pin sets when bracketed joins use pin
+        // unfiltered default-pin sets when an `among`'s joins use pin
         // filters) so expansion checks exact membership and places the
         // spine over the requested contacts alone.
         let chosen = match over {
             Some(over) => Some((over, self.contact_set(over, "the column")?)),
             None => None,
         };
-        // The set's contacts that the joins in the brackets take,
+        // The set's contacts that the joins in the `among` take,
         // left to right, each with its set in the diagram's words: a
         // contact on the axis that the other half's join takes first
         // is these joins' too, by the via that the two share.
@@ -240,7 +240,7 @@ impl Expander<'_> {
             )
             .collect();
         members.sort_by_key(|&(k, _)| middle(&taken[k]));
-        // A part's contacts that the brackets don't take, as
+        // A part's contacts that the joins in the `among` don't take, as
         // another of the set's joins does, where the column can't
         // stand: `resolve` refuses a whole set's on the text.
         if let Some((over, chosen)) = chosen {
@@ -257,10 +257,10 @@ impl Expander<'_> {
                 self.fail(
                     over.range,
                     format!(
-                        "{}'s `centred_on` names {}, which the joins in brackets with it \
-                         don't take: a column stands over contacts that its brackets \
-                         hold, so list it with the part's join that takes them, or \
-                         name in `centred_on` contacts of the joins in its brackets",
+                        "{}'s `centred_on` names {}, which the joins in its `among` \
+                         don't take: a column stands over contacts that its `among` \
+                         holds, so list it with the part's join that takes them, or \
+                         name in `centred_on` contacts of the joins in its `among`",
                         self.variant.name(column),
                         outside.join(", ")
                     ),

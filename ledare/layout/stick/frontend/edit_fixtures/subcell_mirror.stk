@@ -29,8 +29,8 @@ def load():
                     top := rail(net("vdd"), contacts(row_m)),
                     row_m := row("M3 | M4", sd = "down"),
                     t := track(
-                        wire(net("outn"), [contacts(row_m), outn_col]),
-                        wire(net("outp"), [contacts(row_m), outp_col]),
+                        wire(net("outn"), among(contacts(row_m), outn_col)),
+                        wire(net("outp"), among(contacts(row_m), outp_col)),
                     ),
                 ],
             ),

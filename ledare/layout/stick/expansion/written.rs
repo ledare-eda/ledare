@@ -353,7 +353,7 @@ impl Expander<'_> {
                         match join {
                             Join::Contacts(c) => set(c.range, c.cuts, &c.net),
                             Join::Gate(g) => set(g.range, g.cuts, &g.net),
-                            Join::Via(_) | Join::End(_) => {}
+                            Join::Via(_) | Join::End(..) => {}
                         }
                     }
                 }

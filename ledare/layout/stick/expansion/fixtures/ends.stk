@@ -11,11 +11,14 @@ layout(
                 right_end(pair, ground),
             ],
             rows = [
-                t_in := track(wire(net("inp"), inp_col, end()), wire(net("inn"), end(), inn_col)),
+                t_in := track(
+                    wire(net("inp"), inp_col, free_end("right")),
+                    wire(net("inn"), inn_col, free_end("left")),
+                ),
                 pair := row("M1 | M2", sd = "up"),
                 t_gates := track(
-                    wire(net("inp"), [gate(pair), inp_col]),
-                    wire(net("inn"), [gate(pair), inn_col]),
+                    wire(net("inp"), among(gate(pair), inp_col)),
+                    wire(net("inn"), among(gate(pair), inn_col)),
                 ),
                 ground := rail(net("vss")),
             ],

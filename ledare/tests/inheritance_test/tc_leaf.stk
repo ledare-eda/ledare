@@ -25,9 +25,9 @@ layout(
             ],
             rows = [
                 vdd_rail := rail(net("vdd"), contacts(p1), vdd_col),
-                t_d := track(wire(net("d"), contacts(p1), d_col)),
+                t_d := track(wire(net("d"), in_order(contacts(p1), d_col))),
                 p1 := row("MP1", sd = "up"),
-                t_g := track(wire(net("g"), gate(p1), g_col)),
+                t_g := track(wire(net("g"), in_order(gate(p1), g_col))),
             ],
         ),
     ],

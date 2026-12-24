@@ -30,7 +30,7 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("outp"), outp_col, contacts(chain), layer = "m2"),
+                strap(net("outp"), contacts(chain), outp_col, layer = "m2"),
                 strap(net("mid"), contacts(chain)),
                 strap(net("vss"), contacts(chain), vss_col, layer = "m2"),
                 strap(net("vss"), body, vss_col, layer = "m2"),

@@ -3,8 +3,8 @@
 
 """
     `part_axis`'s rows, `c` over the left half's contact of vss nearest the axis, the contact on the
-    axis, in brackets with the left half's contacts, and the right half's written after the
-    brackets: the contact on the axis is the right half's too, written after `c`, so `c` can't stand
+    axis, in an `among` with the left half's contacts, and the right half's written after the
+    `among`: the contact on the axis is the right half's too, written after `c`, so `c` can't stand
     on it, and the right half's join is refused, naming `c`.
 """
 
@@ -21,7 +21,12 @@ layout(
                 right_end(pair, ground),
             ],
             rows = [
-                t_vss := track(wire(net("vss"), [contacts(left(pair)), c], contacts(right(pair)))),
+                t_vss := track(
+                    wire(
+                        net("vss"),
+                        in_order(among(contacts(left(pair)), c), contacts(right(pair))),
+                    ),
+                ),
                 pair := row("MA MB | MC MD", sd = "up"),
                 ground := rail(net("vss")),
             ],

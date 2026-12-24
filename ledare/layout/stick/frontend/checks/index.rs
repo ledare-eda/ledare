@@ -8,8 +8,9 @@
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::document::Span;
 use crate::facts::Facts;
-use crate::order::{self, Extent, Kind, Order, Place, Spot};
+use crate::order::{self, Bounds, Extent, Kind, Order, Place};
 use crate::variant::*;
 
 use super::all_straps;
@@ -39,16 +40,16 @@ pub(crate) struct Index<'v> {
     /// What joins each column: the line where, the via, and the layer of
     /// what it joins there (a wire's, m1 for a rail, a strap's).
     pub landings: BTreeMap<Id, Vec<(Id, Id, String)>>,
-    /// Column vias bracketed with contacts of a `Def::Cells` row on the
+    /// Column vias in an `among` with contacts of a `Def::Cells` row on the
     /// column's own layer: in expansion such a landing can become a flush
     /// cell-pin node (with no orderable metal of its own) or continue an
     /// upright rail pin (splitting the column into separate runs).
     pub flush_cell_vias: BTreeSet<Id>,
-    /// Column vias bracketed with contacts of a `Def::Cells` row on any layer:
+    /// Column vias in an `among` with contacts of a `Def::Cells` row on any layer:
     /// in expansion such a landing stands at the placed pin's y-range within
     /// the row of cells (flush `Pin`, `Via.at(Pin)`, or `Via.on` between pins).
     pub cells_pin_vias: BTreeSet<Id>,
-    /// Column vias in brackets with contacts or gate straps, on one of which
+    /// Column vias in an `among` with contacts or gate straps, on one of which
     /// the column may stand: its via there starts at the contact's metal, not
     /// at the wire's or the strap's. Whether that is a transistor row's, the
     /// lowest metal; a passive row's or a cell's pin's, the front end doesn't
@@ -110,6 +111,20 @@ pub(crate) struct Index<'v> {
     pub aligned_groups: Vec<AlignedRails>,
     /// Map from each aligned rail `Id` to its index in `aligned_groups`.
     pub aligned_rails: BTreeMap<Id, usize>,
+}
+
+/// What a join of a wire or a strap is to where it runs ([`Index::extent_of`]).
+pub(super) enum Listed {
+    /// A column, by its via.
+    Column(Id),
+    /// Contacts or gate straps of a band, by their join's range.
+    Set(Id, Span),
+    /// Something at a place: the end of a rail that a strap lands on.
+    At(Place),
+    /// A rail that a strap lands on at no end, which the checks refuse.
+    Within(Place, Place),
+    /// Something whose place the order doesn't read: a free end.
+    Nowhere,
 }
 
 impl<'v> Index<'v> {
@@ -244,7 +259,7 @@ impl<'v> Index<'v> {
                                     index.metal(&wire.net, &layer);
                                 }
                             }
-                            Join::End(_) => {}
+                            Join::End(..) => {}
                         }
                     }
                 }
@@ -478,7 +493,7 @@ impl<'v> Index<'v> {
             .push((line, via, from.to_string()));
     }
 
-    /// Records those of `vias`, in brackets with contacts or gate straps of
+    /// Records those of `vias`, in an `among` with contacts or gate straps of
     /// `bands` on a run of `layer`, whose columns may stand on one of them
     /// ([`Index::on_contacts`]): a column that its `centred_on` places, and one
     /// on the run's own layer, as the expansion finds them.
@@ -574,7 +589,7 @@ impl<'v> Index<'v> {
                         Join::Contacts(_) | Join::Gate(_) => {
                             layers.extend(self.between(self.metals.first()?, &wire.layer));
                         }
-                        Join::End(_) => {}
+                        Join::End(..) => {}
                     }
                 }
                 Some(layers)
@@ -674,36 +689,98 @@ impl<'v> Index<'v> {
     /// their side of the columns written around them, and the edges in its
     /// `to`.
     pub(super) fn wire_extent(&self, wire: &Wire, frame: usize) -> Extent {
-        let mut items: Vec<Vec<Spot>> = Vec::new();
-        if wire.to.contains(&Edge::Left) {
-            items.push(vec![Spot::At(Place {
-                at: (frame, 0),
-                kind: Kind::LeftEdge,
-            })]);
+        let edge = |edge: Edge, at: usize, kind: Kind| {
+            wire.to.contains(&edge).then_some(Place {
+                at: (frame, at),
+                kind,
+            })
+        };
+        self.extent_of(
+            &wire.joins,
+            &wire.sides,
+            |_, join| match join {
+                Join::Via(via) => Listed::Column(*via),
+                Join::Contacts(c) => Listed::Set(c.of.band, c.range),
+                Join::Gate(g) => Listed::Set(g.of.band, g.range),
+                Join::End(..) => Listed::Nowhere,
+            },
+            (
+                edge(Edge::Left, 0, Kind::LeftEdge),
+                edge(Edge::Right, usize::MAX, Kind::RightEdge),
+            ),
+        )
+    }
+
+    /// The extent of a wire or a strap whose joins are held as `items` and
+    /// `sides` say, each what `listed` says at its item's place among them, and
+    /// which runs on to the edges `edges`, its left one and its right one: each
+    /// set between its band's ends, and right of what is held left of it, left of
+    /// what is held right of it.
+    pub(super) fn extent_of<J>(
+        &self,
+        items: &[Item<J>],
+        sides: &BTreeMap<Id, Sides>,
+        listed: impl Fn(usize, &J) -> Listed,
+        edges: (Option<Place>, Option<Place>),
+    ) -> Extent {
+        let column = |via: Id| self.column_place(self.variant.via(via).column);
+        // What stands alone among the items, by its item: each of the others is
+        // held on one side of it.
+        let alone: Vec<(usize, Place)> = (items.iter().enumerate())
+            .filter_map(|(i, item)| match item {
+                Item::One(join) => match listed(i, join) {
+                    Listed::Column(via) => Some((i, column(via)?)),
+                    Listed::At(place) => Some((i, place)),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        // The columns held on a side of the set of `range`, of those that aren't.
+        let held = |range: Span, side: fn(&Sides) -> &Vec<Span>| {
+            (sides.iter())
+                .filter(move |(_, s)| side(s).contains(&range))
+                .filter_map(|(&via, _)| column(via))
+        };
+        let mut stops: Vec<Bounds> = Vec::new();
+        let mut sets: Vec<Bounds> = Vec::new();
+        let at = |place: Place| Bounds {
+            lows: vec![place],
+            highs: vec![place],
+        };
+        stops.extend(edges.0.map(at));
+        for (i, item) in items.iter().enumerate() {
+            for join in item.joins() {
+                match listed(i, join) {
+                    Listed::Column(via) => stops.extend(column(via).map(at)),
+                    Listed::At(place) => stops.push(at(place)),
+                    Listed::Within(l, r) => stops.push(Bounds {
+                        lows: vec![l],
+                        highs: vec![r],
+                    }),
+                    Listed::Set(band, range) => {
+                        let Some((l, r)) = self.ends_places(band) else {
+                            continue;
+                        };
+                        let before = alone.iter().filter(|(k, _)| *k < i).map(|(_, p)| *p);
+                        let after = alone.iter().filter(|(k, _)| *k > i).map(|(_, p)| *p);
+                        let set = Bounds {
+                            lows: (std::iter::once(l).chain(edges.0).chain(before))
+                                .chain(held(range, |s| &s.left_of))
+                                .collect(),
+                            highs: (std::iter::once(r).chain(after).chain(edges.1))
+                                .chain(held(range, |s| &s.right_of))
+                                .collect(),
+                        };
+                        sets.push(set.clone());
+                        stops.push(set);
+                    }
+                    Listed::Nowhere => {}
+                }
+            }
         }
-        for item in &wire.joins {
-            items.push(
-                item.joins()
-                    .iter()
-                    .filter_map(|join| match join {
-                        Join::Via(via) => self
-                            .column_place(self.variant.via(*via).column)
-                            .map(Spot::At),
-                        Join::Contacts(Contacts { of, .. }) | Join::Gate(Gate { of, .. }) => {
-                            self.ends_places(of.band).map(|(l, r)| Spot::Within(l, r))
-                        }
-                        Join::End(_) => None,
-                    })
-                    .collect(),
-            );
-        }
-        if wire.to.contains(&Edge::Right) {
-            items.push(vec![Spot::At(Place {
-                at: (frame, usize::MAX),
-                kind: Kind::RightEdge,
-            })]);
-        }
-        Extent::of(&items)
+        stops.extend(edges.1.map(at));
+        Extent { joins: stops, sets }
     }
 
     /// Where column `column` stands, as a place of the [`Order`].

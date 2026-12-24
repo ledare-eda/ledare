@@ -32,11 +32,11 @@ fn mirror_y_unpaired_hint_filters_invalid_candidates() {
 {columns}            ],
             rows = [
                 rail_u := rail(net(\"vss\"), vss_c),
-                t_up := track(wire(net(\"outn\"), contacts(upper), {extra_up})),
+                t_up := track(wire(net(\"outn\"), in_order(contacts(upper), {extra_up}))),
                 upper := row(\"M1\", sd = \"up\"),
                 ground := rail(net(\"vss\"), vss_c),
                 lower := row(\"M2\", sd = \"down\"),
-                t_dn := track(wire(net(\"outp\"), contacts(lower), {extra_dn})),
+                t_dn := track(wire(net(\"outp\"), in_order(contacts(lower), {extra_dn}))),
                 rail_l := rail(net(\"vss\"), vss_c),
             ],
             symmetry = [
@@ -126,8 +126,8 @@ fn mirror_y_allows_two_single_station_columns_on_one_cells_row() {
                 stage := cell(part(\"XC\")),
             ],
             straps = [
-                strap(net(\"topn\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"topp\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"topn\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"topp\"), among(contacts(stage), b), layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {net(\"topn\"): net(\"topp\")}, columns = {a: b}),
@@ -235,7 +235,7 @@ fn mirror_y_columns_allows_ineffective_pair_despite_bound_order() {
                 upper := row(\"M1\", sd = \"up\"),
                 ground := rail(net(\"vss\"), vss_c),
                 lower := row(\"M2\", sd = \"down\"),
-                t_dn := track(wire(net(\"outp\"), op_c, contacts(lower))),
+                t_dn := track(wire(net(\"outp\"), contacts(lower), op_c)),
                 rail_l := rail(net(\"vss\"), vss_c),
             ],
             symmetry = [
@@ -356,11 +356,11 @@ fn mirror_y_hint_skips_width_unordered_cuts_and_no_end_pads_mismatches() {
 {columns}            ],
             rows = [
                 rail_u := rail(net(\"vss\"), vss_c),
-                t_up := track(wire(net(\"outn\"), contacts(upper), {up_join})),
+                t_up := track(wire(net(\"outn\"), in_order(contacts(upper), {up_join}))),
                 upper := row(\"M1\", sd = \"up\"),
                 ground := rail(net(\"vss\"), vss_c),
                 lower := row(\"M2\", sd = \"down\"),
-                t_dn := track(wire(net(\"outp\"), contacts(lower), {dn_join})),
+                t_dn := track(wire(net(\"outp\"), in_order(contacts(lower), {dn_join}))),
                 rail_l := rail(net(\"vss\"), vss_c),
             ],
             symmetry = [
@@ -500,7 +500,7 @@ fn mirror_y_hint_skips_width_unordered_cuts_and_no_end_pads_mismatches() {
 #[test]
 fn mirror_y_columns_left_to_right_flush_cell_pins_and_split_columns_left_to_expansion() {
     let facts = cells_facts();
-    // Direct `left_to_right` between two single-station columns bracketed on a
+    // Direct `left_to_right` between two single-station columns in an `among` on a
     // `Def::Cells` row on their own layer: expansion may make flush pin nodes
     // with no orderable metal, so the front end leaves the check to expansion.
     let direct_flush = "layout(
@@ -518,8 +518,8 @@ fn mirror_y_columns_left_to_right_flush_cell_pins_and_split_columns_left_to_expa
                 strips := cell(part(\"XC\")),
             ],
             straps = [
-                strap(net(\"topn\"), [contacts(strips), a], ae, layer = \"m3\"),
-                strap(net(\"topp\"), [contacts(strips), b], be, layer = \"m3\"),
+                strap(net(\"topn\"), among(contacts(strips), a), ae, layer = \"m3\"),
+                strap(net(\"topp\"), among(contacts(strips), b), be, layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {net(\"topn\"): net(\"topp\")}, columns = {a: b}),
@@ -550,9 +550,9 @@ fn mirror_y_columns_left_to_right_flush_cell_pins_and_split_columns_left_to_expa
                 strips := cell(part(\"XC\")),
             ],
             straps = [
-                strap(net(\"topn\"), [contacts(strips), a], layer = \"m3\"),
-                strap(net(\"topn\"), [contacts(strips), c], layer = \"m3\"),
-                strap(net(\"topp\"), [contacts(strips), b], layer = \"m3\"),
+                strap(net(\"topn\"), among(contacts(strips), a), layer = \"m3\"),
+                strap(net(\"topn\"), among(contacts(strips), c), layer = \"m3\"),
+                strap(net(\"topp\"), among(contacts(strips), b), layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {net(\"topn\"): net(\"topp\")}, columns = {a: b}),
@@ -568,7 +568,7 @@ fn mirror_y_columns_left_to_right_flush_cell_pins_and_split_columns_left_to_expa
     let ok = resolved_with(transitive_flush, &facts);
     assert!(ok.is_ok(), "{ok:?}");
 
-    // A column bracketed on cells rows on its own layer (`m1`) with vertical
+    // A column in an `among` on cells rows on its own layer (`m1`) with vertical
     // runs may continue upright rail pins and split into separate runs at
     // different x, so the front end does not contract `a == up == c`.
     let split_rail = "layout(
@@ -590,8 +590,8 @@ fn mirror_y_columns_left_to_right_flush_cell_pins_and_split_columns_left_to_expa
                 tc := track(wire(net(\"vss\"), c, to = \"right\")),
             ],
             straps = [
-                strap(net(\"vss\"), [contacts(upper), up], layer = \"m1\"),
-                strap(net(\"vss\"), [contacts(lower), up], layer = \"m1\"),
+                strap(net(\"vss\"), among(contacts(upper), up), layer = \"m1\"),
+                strap(net(\"vss\"), among(contacts(lower), up), layer = \"m1\"),
             ],
             symmetry = [
                 mirror_y(columns = {up: a}, within = [ta, t_up]),
@@ -671,7 +671,7 @@ fn mirror_y_hint_skips_transitive_conflict_across_statements() {
 fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
     let facts = pair_facts();
     // Third-review Finding 3 (`new_hint_breaks_end.stk` and
-    // `new_hint_breaks_end_paired.stk`): `t_outn`'s `end()` relies on `op_c`
+    // `new_hint_breaks_end_paired.stk`): `t_outn`'s free end relies on `op_c`
     // being unlisted under `mirror_y(nets = schematic())`; suggesting
     // `columns = {op_c: on_c}` would leave that free end with no image.
     let make_end = |sym: &str| {
@@ -696,7 +696,7 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
                 ground := rail(net(\"vss\"), vss_col),
                 t_inn := track(w_inn := wire(net(\"inn\"), gate(lower), to = \"left\")),
                 lower := row(\"M2\", sd = \"down\"),
-                t_outp := track(wire(net(\"outp\"), contacts(lower), bridge, end())),
+                t_outp := track(wire(net(\"outp\"), contacts(lower), bridge, free_end(\"right\"))),
                 extra_bottom := track(wire(net(\"outp\"), bridge, op_c, to = \"right\")),
                 rail_l := rail(net(\"vss\"), vss_col),
             ],
@@ -728,7 +728,7 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
     .unwrap();
     assert!(
         v.unpaired.iter().all(|u| u.hint.is_none()),
-        "expected no hint when pairing on_c+op_c breaks t_outp's end(), got {:?}",
+        "expected no hint when pairing on_c+op_c breaks t_outp's free end, got {:?}",
         v.unpaired
     );
     let err = resolved_with(
@@ -856,7 +856,7 @@ fn mirror_y_columns_and_left_to_right_defer_cells_pin_only_overlap_to_expansion(
     facts.pdk.layers.insert("m4".to_string());
     facts.pdk.metals.push("m4".to_string());
 
-    // 1. Two m4 columns landing by bracketed via over m3 straps on opposite
+    // 1. Two m4 columns landing by a via of an `among` over m3 straps on opposite
     //    sides of a `Def::Cells` row: overlap only at the `Def::Cells` row, so
     //    frontend defers height-overlap checking to expansion, while still
     //    keeping `Bound::Columns` for expansion to verify.
@@ -875,8 +875,8 @@ fn mirror_y_columns_and_left_to_right_defer_cells_pin_only_overlap_to_expansion(
                 t_dn := track(wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {net(\"outp\"): net(\"outn\")}, columns = {a: b}),
@@ -894,7 +894,7 @@ fn mirror_y_columns_and_left_to_right_defer_cells_pin_only_overlap_to_expansion(
     );
 
     // 2. Reversed `left_to_right(b, a)` is also deferred to expansion when `a` and `b`
-    //    meet only at bracketed `Def::Cells` pin landings.
+    //    meet only at `Def::Cells` pin landings.
     let reversed_left_to_right = "layout(
     frames = [
         frame(
@@ -910,8 +910,8 @@ fn mirror_y_columns_and_left_to_right_defer_cells_pin_only_overlap_to_expansion(
                 t_dn := track(wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
         ),
     ],
@@ -941,8 +941,8 @@ fn mirror_y_columns_and_left_to_right_defer_cells_pin_only_overlap_to_expansion(
                 t_dn := track(wire(net(\"outp\"), a, to = \"left\"), wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
-                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), among(contacts(stage), a), layer = \"m3\"),
+                strap(net(\"outn\"), among(contacts(stage), b), layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {net(\"outp\"): net(\"outn\")}, columns = {a: b}),
@@ -958,9 +958,9 @@ fn mirror_y_columns_and_left_to_right_defer_cells_pin_only_overlap_to_expansion(
         "passing strictly through cells row must be refused in frontend, got {err:?}"
     );
 
-    // 4. Unbracketed straps (columns beside the cell, not bracketed on pins)
+    // 4. Straps with their columns beside the cell, in no `among` with its pins
     //    are still refused in frontend.
-    let unbracketed = "layout(
+    let beside = "layout(
     frames = [
         frame(
             columns = [
@@ -985,10 +985,10 @@ fn mirror_y_columns_and_left_to_right_defer_cells_pin_only_overlap_to_expansion(
     ],
 )
 ";
-    let err = resolved_with(unbracketed, &facts).unwrap_err();
+    let err = resolved_with(beside, &facts).unwrap_err();
     assert!(
         err.iter()
             .any(|m| m.contains("holds them at one x") && m.contains("overlaps in height")),
-        "unbracketed straps on cells row must still be refused in frontend, got {err:?}"
+        "straps beside the cells row must still be refused in frontend, got {err:?}"
     );
 }

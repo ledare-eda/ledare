@@ -122,7 +122,7 @@ the width sizes; the drains' vias take two cuts each, along y, in their
 contacts' lanes, and W's landings two at each of their layers, as W, on `m4`,
 which the width leaves out, keeps its least. The rows' gaps are `auto`: the
 lowering widens them to the room that the wide tracks and the landing's pads
-beside them need. O is written in brackets with each row's `vvdd` contacts, so
+beside them need. O is written in an `among` with each row's `vvdd` contacts, so
 it lands where the lowering puts it among them: in the middle of the rows' right
 half, 4.36 µm right of the axis on gf180mcuD and 4.045 µm on sky130A, which
 feeds each track from both sides.

@@ -38,7 +38,7 @@ layout(
                     layer = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()],
                 ),
                 s_cb := strap(net("cb"), contacts(cc), when = gf180),
-                strap(net("cb"), cb_col, contacts(cc), layer = "m4", when = not gf180),
+                strap(net("cb"), contacts(cc), cb_col, layer = "m4", when = not gf180),
                 s_mid := strap(net("mid"), contacts(chain)),
                 s_x := strap(net("x"), contacts(diode_row), gate(diode_row)),
                 s_vss := strap(net("vss"), ground, va, vb, layer = "m2"),

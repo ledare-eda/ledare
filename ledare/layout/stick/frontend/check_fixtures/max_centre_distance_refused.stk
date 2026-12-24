@@ -14,8 +14,8 @@ layout(
             ],
             rows = [
                 t := track(
-                    wire(net("inp"), [gate(left(pair)), a]),
-                    wire(net("inn"), [gate(right(pair)), b], w, m),
+                    wire(net("inp"), among(gate(left(pair)), a)),
+                    wire(net("inn"), in_order(among(gate(right(pair)), b), w, m)),
                 ),
                 pair := row("M1 | M2", sd = "up"),
             ],
@@ -27,7 +27,7 @@ layout(
                 right_end(tail),
             ],
             rows = [
-                t2 := track(wire(net("tail"), [contacts(tail), c])),
+                t2 := track(wire(net("tail"), among(contacts(tail), c))),
                 tail := row("M0", sd = "up"),
             ],
         ),

@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, upper, lower),
+                a := column(net("a")),
+                right_end(top, upper, lower),
+                b := column(net("a")),
+                c := column(net("a")),
+            ],
+            rows = [
+                top := rail(net("a"), a),
+                t_plain := track(wire(net("a"), free_end("right"), c, contacts(upper), a, contacts(lower), b, free_end("left"))),
+                upper := row("M1 | M2", sd = "up"),
+                t_among := track(wire(net("a"), b, among(a, contacts(upper), c, contacts(lower)), gate(upper), layer = "m2")),
+                t_in_order := track(
+                    wire(net("a"), in_order(b, among(a, gate(lower)), c, contacts(lower)), contacts(upper)),
+                ),
+                lower := row("M3 | M4", sd = "up"),
+            ],
+            straps = [
+                strap(net("a"), top, c, b, layer = "m2"),
+                strap(net("a"), c, b, contacts(lower), top, layer = "m2"),
+                strap(net("a"), in_order(c, contacts(lower), b), a),
+            ],
+        ),
+    ],
+)

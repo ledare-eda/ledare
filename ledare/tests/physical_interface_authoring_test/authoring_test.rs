@@ -2974,7 +2974,7 @@ fn private_forward_incidental_clip_and_explicit_row_named_rows_regressions_on_bo
                 10u32,
                 38u32,
                 44u32,
-                56u32,
+                60u32,
             ),
         ] {
             let rep: InterfaceReport = read_proto(&format!(

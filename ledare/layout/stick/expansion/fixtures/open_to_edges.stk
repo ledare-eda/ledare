@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A wire on to both edges and one on to the left alone, each with a column that has no side of its
+    contacts: the edge holds the run's end, and on the right of the second the run ends at nothing.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                a := column(net("outp"), to = "bottom"),
+                b := column(net("outn"), to = "bottom"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                t_outp := track(wire(net("outp"), contacts(pair), a, to = ["left", "right"])),
+                t_outn := track(wire(net("outn"), contacts(pair), b, to = "left")),
+                ground := rail(net("vss")),
+            ],
+        ),
+    ],
+)

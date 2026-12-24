@@ -24,8 +24,12 @@ layout(
             rows = [
                 tail := row(
                     "M5 M0 | M0 M5",
-                    above = [t_ibias := track(wire(net("ibias"), end(), gate(tail), end()))],
-                    below = [t_tail := track(wire(net("tail"), [contacts(tail), t_pin]))],
+                    above = [
+                        t_ibias := track(
+                            wire(net("ibias"), gate(tail), free_end("left"), free_end("right")),
+                        ),
+                    ],
+                    below = [t_tail := track(wire(net("tail"), among(contacts(tail), t_pin)))],
                     sd = "down",
                 ),
                 taps := rail(net("vss"), contacts(tail), v_pin, w_pin, to = ["left", "right"]),

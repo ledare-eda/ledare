@@ -18,8 +18,8 @@
 //! via ([`Expander::crowded`]) and their windows differ across or the wire is
 //! the two alone; and so does one that a symmetry statement maps onto one
 //! that opens, in another pass of the expansion ([`Aligned`]). Of the rest, a
-//! run pairs two in the same brackets with a column (or neither in such
-//! brackets), within the family's envelope when in brackets, and in no group
+//! run pairs two in the same `among` with a column (or neither in such
+//! an `among`), within the family's envelope when in an `among`, and in no group
 //! that holds a terminal on the wire's own metal (`Pin` stop, which `Via.on`
 //! cannot name), each the other's nearest across of the other row's
 //! ([`nearest`]); a join that pairs with none takes a via of its own.

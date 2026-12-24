@@ -35,13 +35,13 @@ def half():
                 rows = [
                     ground := rail(net("s"), contacts(m)),
                     t_d := track(
-                        wire(net("d"), [contacts(m), d_col]),
-                        wire(net("e"), [contacts(m), e_col]),
+                        wire(net("d"), among(contacts(m), d_col)),
+                        wire(net("e"), among(contacts(m), e_col)),
                     ),
                     m := row("M1 / M2", sd = "up"),
                     t_g := track(
-                        wire(net("g"), [gate(m), g_col]),
-                        wire(net("h"), [gate(m), h_col]),
+                        wire(net("g"), among(gate(m), g_col)),
+                        wire(net("h"), among(gate(m), h_col)),
                     ),
                 ],
             ),
@@ -72,8 +72,8 @@ layout(
                     half(),
                     above = [
                         t_y := track(
-                            wire(net("d"), d_col, contacts(y), layer = "m4"),
-                            wire(net("e"), [contacts(y), e_col], layer = "m4"),
+                            wire(net("d"), contacts(y), d_col, layer = "m4"),
+                            wire(net("e"), among(contacts(y), e_col), layer = "m4"),
                         ),
                     ],
                 ),

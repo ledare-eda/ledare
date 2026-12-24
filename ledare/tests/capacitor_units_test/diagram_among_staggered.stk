@@ -2,9 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    `diagram_bracket_column` with both rows' feet of b1 in the brackets with the column, which
-    nothing written parts: the two facing feet share one via, which the column on m5 lands on. Of
-    sky130A's layers alone, as the column lands on the feet's wire, m4, from above.
+    `diagram_facing_feet` with b1's column in an `among`, and the lower row's C1 unit at its right
+    place: the two feet of b1 stand apart, the upper's left, so each takes a via of its own, b1's
+    column on m5 landing on the upper one's, as written in an `among` with it, and the lower one
+    standing right of it. b1's track stands below bd's, as the lower row's foot of C1 stands under
+    the upper row's of CD, whose stub down to bd's track the stub up to b1's would otherwise pass.
+    Of sky130A's layers alone, as the column lands on the feet's wire, m4, from above.
 """
 
 above_plate = "m4"
@@ -33,22 +36,21 @@ layout(
             ],
             rows = [
                 upper := capacitor_units("C1 CD", legs = "down"),
+                t_bd := track(wire(net("bd"), contacts(upper), bd_col, layer = above_plate)),
                 t_b1 := track(
                     wire(
                         net("b1"),
-                        [contacts(upper), contacts(lower), b1_col],
-                        exit_col,
+                        in_order(among(contacts(upper), b1_col), contacts(lower), exit_col),
                         layer = above_plate,
                     ),
                 ),
-                t_bd := track(wire(net("bd"), contacts(upper), bd_col, layer = above_plate)),
                 t_b0 := track(wire(net("b0"), contacts(lower), b0_col, layer = above_plate)),
-                lower := capacitor_units("C1 C0", legs = "up"),
+                lower := capacitor_units("C0 C1", legs = "up"),
                 tie := rail(net("vss"), vss_col),
             ],
             straps = [
-                strap(net("top"), top_col, contacts(upper), layer = above_plate),
-                strap(net("top"), top_col, contacts(lower), layer = above_plate),
+                strap(net("top"), contacts(upper), top_col, layer = above_plate),
+                strap(net("top"), contacts(lower), top_col, layer = above_plate),
             ],
         ),
     ],

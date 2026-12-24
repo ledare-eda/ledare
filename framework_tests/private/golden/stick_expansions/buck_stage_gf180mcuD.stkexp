@@ -1173,100 +1173,100 @@ provenance:
   vss.bottom: buck_stage.stk:42:17: the end of `vss` at the cell's bottom edge
   well@vdd_upper.pin: buck_stage.stk:58:47: the pin of `vdd_upper` where `well` lands on `vdd_upper`
   well@vdd_upper: buck_stage.stk:58:47: the via where `well` lands on `vdd_upper`
-  upper.pg.gate.0: buck_stage.stk:61:67: one of `upper`'s gate straps of "pg"
-  t_pg_upper.pg/upper.pg.gate.0.via: buck_stage.stk:61:67: the via of the wire of "pg" on `t_pg_upper` over one of `upper`'s gate straps of "pg"
-  pg@t_pg_upper: buck_stage.stk:61:80: the landing of `pg` on the wire of "pg" on `t_pg_upper` among the sets in its brackets
-  upper.lx.sd.1: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.1.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.2: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.2.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.3: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.3.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.4: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.4.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.5: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.5.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.6: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.6.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.7: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.7.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.8: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.8.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.9: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.9.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.10: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.10.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.11: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.11.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.12: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.12.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.13: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.13.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.14: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.14.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.15: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.15.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.16: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.16.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.17: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.17.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.18: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.18.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.19: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.19.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.20: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.20.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.21: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.21.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.22: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.22.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.23: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.23.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.24: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.24.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.25: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.25.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.26: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.26.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.27: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.27.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.28: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.28.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.29: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.29.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.30: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.30.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.31: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.31.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.32: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.32.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.33: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.33.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.34: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.34.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.35: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.35.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.36: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.36.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.37: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.37.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.38: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.38.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.39: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.39.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.40: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.40.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.41: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.41.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.42: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.42.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.43: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.43.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.44: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.44.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  upper.lx.sd.45: buck_stage.stk:65:54: one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.45.via: buck_stage.stk:65:54: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  lx@t_lx_upper: buck_stage.stk:65:71: the landing of `lx` on the wire of "lx" on `t_lx_upper` among the sets in its brackets
+  upper.pg.gate.0: buck_stage.stk:61:72: one of `upper`'s gate straps of "pg"
+  t_pg_upper.pg/upper.pg.gate.0.via: buck_stage.stk:61:72: the via of the wire of "pg" on `t_pg_upper` over one of `upper`'s gate straps of "pg"
+  pg@t_pg_upper: buck_stage.stk:61:85: the landing of `pg` on the wire of "pg" on `t_pg_upper` beside its contacts
+  upper.lx.sd.1: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.1.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.2: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.2.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.3: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.3.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.4: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.4.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.5: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.5.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.6: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.6.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.7: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.7.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.8: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.8.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.9: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.9.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.10: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.10.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.11: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.11.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.12: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.12.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.13: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.13.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.14: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.14.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.15: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.15.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.16: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.16.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.17: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.17.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.18: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.18.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.19: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.19.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.20: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.20.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.21: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.21.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.22: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.22.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.23: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.23.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.24: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.24.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.25: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.25.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.26: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.26.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.27: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.27.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.28: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.28.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.29: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.29.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.30: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.30.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.31: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.31.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.32: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.32.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.33: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.33.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.34: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.34.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.35: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.35.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.36: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.36.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.37: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.37.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.38: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.38.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.39: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.39.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.40: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.40.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.41: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.41.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.42: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.42.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.43: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.43.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.44: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.44.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  upper.lx.sd.45: buck_stage.stk:65:59: one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.45.via: buck_stage.stk:65:59: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
+  lx@t_lx_upper: buck_stage.stk:65:76: the landing of `lx` on the wire of "lx" on `t_lx_upper` beside its contacts
   upper.vdd.sd.46: buck_stage.stk:68:21: one of `upper`'s contacts of "vdd"
   mid/upper.vdd.sd.46: buck_stage.stk:68:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
   upper.vdd.sd.47: buck_stage.stk:68:21: one of `upper`'s contacts of "vdd"
@@ -1455,100 +1455,100 @@ provenance:
   vdd@mid: buck_stage.stk:70:21: the via where `vdd` lands on `mid`
   well@mid.pin: buck_stage.stk:71:21: the pin of `mid` where `well` lands on `mid`
   well@mid: buck_stage.stk:71:21: the via where `well` lands on `mid`
-  lower.lx.sd.1: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.1.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.2: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.2.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.3: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.3.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.4: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.4.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.5: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.5.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.6: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.6.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.7: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.7.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.8: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.8.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.9: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.9.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.10: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.10.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.11: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.11.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.12: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.12.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.13: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.13.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.14: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.14.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.15: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.15.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.16: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.16.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.17: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.17.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.18: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.18.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.19: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.19.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.20: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.20.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.21: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.21.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.22: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.22.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.23: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.23.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.24: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.24.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.25: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.25.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.26: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.26.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.27: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.27.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.28: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.28.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.29: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.29.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.30: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.30.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.31: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.31.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.32: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.32.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.33: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.33.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.34: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.34.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.35: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.35.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.36: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.36.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.37: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.37.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.38: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.38.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.39: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.39.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.40: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.40.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.41: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.41.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.42: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.42.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.43: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.43.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.44: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.44.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lower.lx.sd.45: buck_stage.stk:74:54: one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.45.via: buck_stage.stk:74:54: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lx@t_lx_lower: buck_stage.stk:74:71: the landing of `lx` on the wire of "lx" on `t_lx_lower` among the sets in its brackets
-  lower.pg.gate.0: buck_stage.stk:77:67: one of `lower`'s gate straps of "pg"
-  t_pg_lower.pg/lower.pg.gate.0.via: buck_stage.stk:77:67: the via of the wire of "pg" on `t_pg_lower` over one of `lower`'s gate straps of "pg"
-  pg@t_pg_lower: buck_stage.stk:77:80: the landing of `pg` on the wire of "pg" on `t_pg_lower` among the sets in its brackets
+  lower.lx.sd.1: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.1.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.2: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.2.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.3: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.3.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.4: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.4.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.5: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.5.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.6: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.6.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.7: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.7.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.8: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.8.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.9: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.9.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.10: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.10.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.11: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.11.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.12: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.12.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.13: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.13.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.14: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.14.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.15: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.15.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.16: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.16.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.17: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.17.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.18: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.18.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.19: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.19.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.20: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.20.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.21: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.21.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.22: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.22.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.23: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.23.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.24: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.24.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.25: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.25.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.26: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.26.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.27: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.27.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.28: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.28.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.29: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.29.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.30: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.30.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.31: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.31.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.32: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.32.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.33: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.33.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.34: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.34.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.35: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.35.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.36: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.36.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.37: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.37.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.38: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.38.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.39: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.39.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.40: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.40.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.41: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.41.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.42: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.42.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.43: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.43.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.44: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.44.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lower.lx.sd.45: buck_stage.stk:74:59: one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.45.via: buck_stage.stk:74:59: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
+  lx@t_lx_lower: buck_stage.stk:74:76: the landing of `lx` on the wire of "lx" on `t_lx_lower` beside its contacts
+  lower.pg.gate.0: buck_stage.stk:77:72: one of `lower`'s gate straps of "pg"
+  t_pg_lower.pg/lower.pg.gate.0.via: buck_stage.stk:77:72: the via of the wire of "pg" on `t_pg_lower` over one of `lower`'s gate straps of "pg"
+  pg@t_pg_lower: buck_stage.stk:77:85: the landing of `pg` on the wire of "pg" on `t_pg_lower` beside its contacts
   well@vdd_lower.pin: buck_stage.stk:81:47: the pin of `vdd_lower` where `well` lands on `vdd_lower`
   well@vdd_lower: buck_stage.stk:81:47: the via where `well` lands on `vdd_lower`
   outer_landing.pin: buck_stage.stk:82:47: the pin of `outer_top` where `well` lands on `outer_top`
@@ -1633,86 +1633,86 @@ provenance:
   ringtop/nrow.vss.sd.77: buck_stage.stk:85:21: the pin of `ringtop` where one of `nrow`'s contacts of "vss" is strapped to it
   ring_landing.pin: buck_stage.stk:86:21: the pin of `ringtop` where `vss` lands on `ringtop`
   ring_landing: buck_stage.stk:86:21: the via where `vss` lands on `ringtop`
-  nrow.lx.sd.1: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.1.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.2: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.2.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.3: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.3.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.4: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.4.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.5: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.5.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.6: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.6.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.7: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.7.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.8: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.8.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.9: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.9.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.10: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.10.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.11: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.11.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.12: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.12.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.13: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.13.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.14: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.14.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.15: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.15.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.16: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.16.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.17: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.17.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.18: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.18.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.19: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.19.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.20: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.20.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.21: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.21.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.22: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.22.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.23: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.23.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.24: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.24.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.25: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.25.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.26: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.26.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.27: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.27.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.28: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.28.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.29: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.29.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.30: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.30.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.31: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.31.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.32: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.32.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.33: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.33.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.34: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.34.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.35: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.35.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.36: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.36.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.37: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.37.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  nrow.lx.sd.38: buck_stage.stk:90:53: one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.38.via: buck_stage.stk:90:53: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  lx@t_lx_nrow: buck_stage.stk:90:69: the landing of `lx` on the wire of "lx" on `t_lx_nrow` among the sets in its brackets
-  nrow.ng.gate.0: buck_stage.stk:93:66: one of `nrow`'s gate straps of "ng"
-  t_ng_nrow.ng/nrow.ng.gate.0.via: buck_stage.stk:93:66: the via of the wire of "ng" on `t_ng_nrow` over one of `nrow`'s gate straps of "ng"
-  ng@t_ng_nrow: buck_stage.stk:93:78: the landing of `ng` on the wire of "ng" on `t_ng_nrow` among the sets in its brackets
+  nrow.lx.sd.1: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.1.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.2: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.2.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.3: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.3.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.4: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.4.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.5: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.5.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.6: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.6.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.7: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.7.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.8: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.8.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.9: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.9.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.10: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.10.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.11: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.11.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.12: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.12.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.13: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.13.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.14: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.14.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.15: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.15.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.16: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.16.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.17: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.17.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.18: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.18.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.19: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.19.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.20: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.20.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.21: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.21.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.22: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.22.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.23: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.23.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.24: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.24.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.25: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.25.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.26: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.26.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.27: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.27.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.28: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.28.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.29: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.29.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.30: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.30.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.31: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.31.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.32: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.32.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.33: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.33.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.34: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.34.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.35: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.35.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.36: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.36.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.37: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.37.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  nrow.lx.sd.38: buck_stage.stk:90:58: one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.38.via: buck_stage.stk:90:58: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
+  lx@t_lx_nrow: buck_stage.stk:90:74: the landing of `lx` on the wire of "lx" on `t_lx_nrow` beside its contacts
+  nrow.ng.gate.0: buck_stage.stk:93:71: one of `nrow`'s gate straps of "ng"
+  t_ng_nrow.ng/nrow.ng.gate.0.via: buck_stage.stk:93:71: the via of the wire of "ng" on `t_ng_nrow` over one of `nrow`'s gate straps of "ng"
+  ng@t_ng_nrow: buck_stage.stk:93:83: the landing of `ng` on the wire of "ng" on `t_ng_nrow` beside its contacts
   pg/t_pg_upper-top: buck_stage.stk:38:17: a piece of `pg`
   pg/t_pg_lower-t_pg_upper: buck_stage.stk:38:17: a piece of `pg`
   ng/bottom-t_ng_nrow: buck_stage.stk:39:17: a piece of `ng`
@@ -1724,52 +1724,52 @@ provenance:
   well/mid-vdd_upper: buck_stage.stk:43:17: a piece of `well`
   well/vdd_lower-mid: buck_stage.stk:43:17: a piece of `well`
   well/outer_top-vdd_lower: buck_stage.stk:43:17: a piece of `well`
-  t_pg_upper.pg/upper.pg.gate.0.escape: buck_stage.stk:61:67: the escape from one of `upper`'s gate straps of "pg" to the wire of "pg" on `t_pg_upper`
-  t_lx_upper.lx/upper.lx.sd.1.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.2.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.3.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.4.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.5.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.6.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.7.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.8.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.9.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.10.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.11.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.12.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.13.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.14.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.15.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.16.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.17.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.18.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.19.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.20.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.21.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.22.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.23.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.24.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.25.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.26.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.27.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.28.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.29.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.30.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.31.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.32.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.33.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.34.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.35.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.36.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.37.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.38.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.39.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.40.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.41.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.42.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.43.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.44.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
-  t_lx_upper.lx/upper.lx.sd.45.escape: buck_stage.stk:65:54: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_pg_upper.pg/upper.pg.gate.0.escape: buck_stage.stk:61:72: the escape from one of `upper`'s gate straps of "pg" to the wire of "pg" on `t_pg_upper`
+  t_lx_upper.lx/upper.lx.sd.1.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.2.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.3.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.4.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.5.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.6.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.7.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.8.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.9.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.10.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.11.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.12.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.13.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.14.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.15.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.16.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.17.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.18.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.19.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.20.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.21.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.22.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.23.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.24.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.25.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.26.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.27.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.28.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.29.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.30.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.31.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.32.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.33.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.34.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.35.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.36.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.37.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.38.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.39.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.40.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.41.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.42.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.43.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.44.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
+  t_lx_upper.lx/upper.lx.sd.45.escape: buck_stage.stk:65:59: the escape from one of `upper`'s contacts of "lx" to the wire of "lx" on `t_lx_upper`
   t_lx_upper.lx/upper.lx.sd.1-upper.lx.sd.2: buck_stage.stk:65:37: a piece of the wire of "lx" on `t_lx_upper`
   t_lx_upper.lx/upper.lx.sd.2-upper.lx.sd.3: buck_stage.stk:65:37: a piece of the wire of "lx" on `t_lx_upper`
   t_lx_upper.lx/upper.lx.sd.3-upper.lx.sd.4: buck_stage.stk:65:37: a piece of the wire of "lx" on `t_lx_upper`
@@ -1906,51 +1906,51 @@ provenance:
   mid/lower.vdd.sd.89.strap: buck_stage.stk:69:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
   mid/lower.vdd.sd.90.strap: buck_stage.stk:69:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
   mid/lower.vdd.sd.91.strap: buck_stage.stk:69:21: the strap on m1 from one of `lower`'s contacts of "vdd" to `mid`
-  t_lx_lower.lx/lower.lx.sd.1.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.2.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.3.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.4.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.5.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.6.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.7.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.8.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.9.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.10.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.11.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.12.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.13.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.14.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.15.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.16.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.17.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.18.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.19.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.20.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.21.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.22.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.23.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.24.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.25.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.26.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.27.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.28.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.29.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.30.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.31.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.32.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.33.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.34.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.35.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.36.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.37.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.38.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.39.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.40.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.41.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.42.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.43.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.44.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
-  t_lx_lower.lx/lower.lx.sd.45.escape: buck_stage.stk:74:54: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.1.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.2.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.3.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.4.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.5.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.6.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.7.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.8.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.9.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.10.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.11.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.12.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.13.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.14.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.15.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.16.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.17.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.18.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.19.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.20.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.21.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.22.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.23.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.24.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.25.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.26.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.27.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.28.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.29.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.30.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.31.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.32.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.33.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.34.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.35.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.36.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.37.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.38.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.39.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.40.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.41.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.42.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.43.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.44.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
+  t_lx_lower.lx/lower.lx.sd.45.escape: buck_stage.stk:74:59: the escape from one of `lower`'s contacts of "lx" to the wire of "lx" on `t_lx_lower`
   t_lx_lower.lx/lower.lx.sd.1-lower.lx.sd.2: buck_stage.stk:74:37: a piece of the wire of "lx" on `t_lx_lower`
   t_lx_lower.lx/lower.lx.sd.2-lower.lx.sd.3: buck_stage.stk:74:37: a piece of the wire of "lx" on `t_lx_lower`
   t_lx_lower.lx/lower.lx.sd.3-lower.lx.sd.4: buck_stage.stk:74:37: a piece of the wire of "lx" on `t_lx_lower`
@@ -1995,7 +1995,7 @@ provenance:
   t_lx_lower.lx/lower.lx.sd.42-lower.lx.sd.43: buck_stage.stk:74:37: a piece of the wire of "lx" on `t_lx_lower`
   t_lx_lower.lx/lower.lx.sd.43-lower.lx.sd.44: buck_stage.stk:74:37: a piece of the wire of "lx" on `t_lx_lower`
   t_lx_lower.lx/lower.lx.sd.44-lower.lx.sd.45: buck_stage.stk:74:37: a piece of the wire of "lx" on `t_lx_lower`
-  t_pg_lower.pg/lower.pg.gate.0.escape: buck_stage.stk:77:67: the escape from one of `lower`'s gate straps of "pg" to the wire of "pg" on `t_pg_lower`
+  t_pg_lower.pg/lower.pg.gate.0.escape: buck_stage.stk:77:72: the escape from one of `lower`'s gate straps of "pg" to the wire of "pg" on `t_pg_lower`
   ringtop/nrow.vss.sd.39.strap: buck_stage.stk:85:21: the strap on m1 from one of `nrow`'s contacts of "vss" to `ringtop`
   ringtop/nrow.vss.sd.40.strap: buck_stage.stk:85:21: the strap on m1 from one of `nrow`'s contacts of "vss" to `ringtop`
   ringtop/nrow.vss.sd.41.strap: buck_stage.stk:85:21: the strap on m1 from one of `nrow`'s contacts of "vss" to `ringtop`
@@ -2035,44 +2035,44 @@ provenance:
   ringtop/nrow.vss.sd.75.strap: buck_stage.stk:85:21: the strap on m1 from one of `nrow`'s contacts of "vss" to `ringtop`
   ringtop/nrow.vss.sd.76.strap: buck_stage.stk:85:21: the strap on m1 from one of `nrow`'s contacts of "vss" to `ringtop`
   ringtop/nrow.vss.sd.77.strap: buck_stage.stk:85:21: the strap on m1 from one of `nrow`'s contacts of "vss" to `ringtop`
-  t_lx_nrow.lx/nrow.lx.sd.1.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.2.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.3.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.4.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.5.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.6.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.7.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.8.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.9.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.10.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.11.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.12.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.13.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.14.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.15.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.16.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.17.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.18.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.19.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.20.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.21.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.22.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.23.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.24.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.25.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.26.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.27.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.28.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.29.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.30.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.31.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.32.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.33.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.34.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.35.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.36.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.37.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
-  t_lx_nrow.lx/nrow.lx.sd.38.escape: buck_stage.stk:90:53: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.1.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.2.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.3.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.4.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.5.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.6.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.7.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.8.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.9.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.10.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.11.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.12.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.13.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.14.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.15.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.16.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.17.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.18.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.19.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.20.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.21.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.22.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.23.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.24.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.25.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.26.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.27.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.28.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.29.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.30.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.31.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.32.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.33.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.34.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.35.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.36.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.37.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
+  t_lx_nrow.lx/nrow.lx.sd.38.escape: buck_stage.stk:90:58: the escape from one of `nrow`'s contacts of "lx" to the wire of "lx" on `t_lx_nrow`
   t_lx_nrow.lx/nrow.lx.sd.1-nrow.lx.sd.2: buck_stage.stk:90:36: a piece of the wire of "lx" on `t_lx_nrow`
   t_lx_nrow.lx/nrow.lx.sd.2-nrow.lx.sd.3: buck_stage.stk:90:36: a piece of the wire of "lx" on `t_lx_nrow`
   t_lx_nrow.lx/nrow.lx.sd.3-nrow.lx.sd.4: buck_stage.stk:90:36: a piece of the wire of "lx" on `t_lx_nrow`
@@ -2110,138 +2110,138 @@ provenance:
   t_lx_nrow.lx/nrow.lx.sd.35-nrow.lx.sd.36: buck_stage.stk:90:36: a piece of the wire of "lx" on `t_lx_nrow`
   t_lx_nrow.lx/nrow.lx.sd.36-nrow.lx.sd.37: buck_stage.stk:90:36: a piece of the wire of "lx" on `t_lx_nrow`
   t_lx_nrow.lx/nrow.lx.sd.37-nrow.lx.sd.38: buck_stage.stk:90:36: a piece of the wire of "lx" on `t_lx_nrow`
-  t_ng_nrow.ng/nrow.ng.gate.0.escape: buck_stage.stk:93:66: the escape from one of `nrow`'s gate straps of "ng" to the wire of "ng" on `t_ng_nrow`
-  t_pg_upper.pg/upper.pg.gate.0: buck_stage.stk:61:67: the access from the wire of "pg" on `t_pg_upper` to one of `upper`'s gate straps of "pg"
-  t_lx_upper.lx/upper.lx.sd.1: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.2: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.3: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.4: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.5: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.6: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.7: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.8: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.9: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.10: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.11: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.12: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.13: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.14: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.15: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.16: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.17: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.18: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.19: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.20: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.21: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.22: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.23: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.24: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.25: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.26: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.27: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.28: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.29: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.30: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.31: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.32: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.33: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.34: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.35: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.36: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.37: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.38: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.39: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.40: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.41: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.42: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.43: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.44: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_upper.lx/upper.lx.sd.45: buck_stage.stk:65:54: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.1: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.2: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.3: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.4: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.5: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.6: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.7: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.8: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.9: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.10: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.11: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.12: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.13: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.14: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.15: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.16: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.17: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.18: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.19: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.20: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.21: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.22: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.23: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.24: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.25: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.26: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.27: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.28: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.29: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.30: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.31: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.32: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.33: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.34: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.35: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.36: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.37: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.38: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.39: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.40: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.41: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.42: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.43: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.44: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_lx_lower.lx/lower.lx.sd.45: buck_stage.stk:74:54: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
-  t_pg_lower.pg/lower.pg.gate.0: buck_stage.stk:77:67: the access from the wire of "pg" on `t_pg_lower` to one of `lower`'s gate straps of "pg"
-  t_lx_nrow.lx/nrow.lx.sd.1: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.2: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.3: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.4: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.5: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.6: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.7: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.8: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.9: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.10: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.11: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.12: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.13: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.14: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.15: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.16: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.17: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.18: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.19: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.20: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.21: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.22: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.23: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.24: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.25: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.26: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.27: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.28: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.29: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.30: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.31: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.32: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.33: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.34: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.35: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.36: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.37: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_lx_nrow.lx/nrow.lx.sd.38: buck_stage.stk:90:53: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
-  t_ng_nrow.ng/nrow.ng.gate.0: buck_stage.stk:93:66: the access from the wire of "ng" on `t_ng_nrow` to one of `nrow`'s gate straps of "ng"
+  t_ng_nrow.ng/nrow.ng.gate.0.escape: buck_stage.stk:93:71: the escape from one of `nrow`'s gate straps of "ng" to the wire of "ng" on `t_ng_nrow`
+  t_pg_upper.pg/upper.pg.gate.0: buck_stage.stk:61:72: the access from the wire of "pg" on `t_pg_upper` to one of `upper`'s gate straps of "pg"
+  t_lx_upper.lx/upper.lx.sd.1: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.2: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.3: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.4: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.5: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.6: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.7: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.8: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.9: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.10: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.11: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.12: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.13: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.14: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.15: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.16: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.17: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.18: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.19: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.20: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.21: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.22: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.23: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.24: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.25: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.26: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.27: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.28: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.29: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.30: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.31: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.32: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.33: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.34: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.35: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.36: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.37: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.38: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.39: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.40: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.41: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.42: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.43: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.44: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_upper.lx/upper.lx.sd.45: buck_stage.stk:65:59: the access from the wire of "lx" on `t_lx_upper` to one of `upper`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.1: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.2: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.3: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.4: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.5: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.6: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.7: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.8: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.9: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.10: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.11: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.12: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.13: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.14: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.15: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.16: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.17: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.18: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.19: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.20: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.21: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.22: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.23: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.24: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.25: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.26: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.27: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.28: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.29: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.30: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.31: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.32: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.33: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.34: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.35: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.36: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.37: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.38: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.39: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.40: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.41: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.42: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.43: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.44: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_lx_lower.lx/lower.lx.sd.45: buck_stage.stk:74:59: the access from the wire of "lx" on `t_lx_lower` to one of `lower`'s contacts of "lx"
+  t_pg_lower.pg/lower.pg.gate.0: buck_stage.stk:77:72: the access from the wire of "pg" on `t_pg_lower` to one of `lower`'s gate straps of "pg"
+  t_lx_nrow.lx/nrow.lx.sd.1: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.2: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.3: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.4: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.5: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.6: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.7: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.8: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.9: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.10: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.11: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.12: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.13: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.14: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.15: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.16: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.17: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.18: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.19: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.20: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.21: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.22: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.23: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.24: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.25: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.26: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.27: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.28: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.29: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.30: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.31: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.32: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.33: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.34: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.35: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.36: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.37: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_lx_nrow.lx/nrow.lx.sd.38: buck_stage.stk:90:58: the access from the wire of "lx" on `t_lx_nrow` to one of `nrow`'s contacts of "lx"
+  t_ng_nrow.ng/nrow.ng.gate.0: buck_stage.stk:93:71: the access from the wire of "ng" on `t_ng_nrow` to one of `nrow`'s gate straps of "ng"
   left_to_right(pg, vdd)/pg/t_pg_upper-top/vdd/mid-top: buck_stage.stk:40:17: the order of `pg` left of `vdd`, as `columns` writes them and their metal on m3 overlaps in height
   left_to_right(pg, lx)/pg/t_pg_upper-top/lx/t_lx_lower-t_lx_upper: buck_stage.stk:41:17: the order of `pg` left of `lx`, as `columns` writes them and their metal on m3 overlaps in height
   left_to_right(pg, well)/pg/t_pg_upper-top/well@vdd_upper: buck_stage.stk:43:17: the order of `pg` left of `well`, as `columns` writes them and their metal on m3 overlaps in height

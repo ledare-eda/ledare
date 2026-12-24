@@ -44,8 +44,8 @@ def upper():
                 ],
                 straps = [
                     strap(net("out1"), contacts(cap), out_pin, layer = top),
-                    strap(net("vss"), vss_pin, contacts(cap), layer = top),
-                    strap(net("in1"), in_pin, contacts(load)),
+                    strap(net("vss"), contacts(cap), vss_pin, layer = top),
+                    strap(net("in1"), contacts(load), in_pin),
                     strap(net("out1"), contacts(load), out_pin),
                     strap(net("vss"), vss_pin, body, layer = "m2"),
                 ],
@@ -93,7 +93,7 @@ def capped():
                     cap := capacitors("C2", contacts = "left", turned = {part("C2"): 90}),
                 ],
                 straps = [
-                    strap(net("in2"), in_pin, contacts(cap), layer = top),
+                    strap(net("in2"), contacts(cap), in_pin, layer = top),
                     strap(net("out2"), contacts(cap), out_pin, layer = top),
                 ],
             ),

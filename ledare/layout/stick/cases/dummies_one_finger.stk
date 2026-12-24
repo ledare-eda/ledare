@@ -25,14 +25,14 @@ layout(
                     "M2 M3",
                     above = [
                         t_bc := track(
-                            wire(net("b"), b_pin, gate(m23)),
-                            wire(net("c"), gate(m23), c_pin),
+                            wire(net("b"), in_order(b_pin, gate(m23))),
+                            wire(net("c"), in_order(gate(m23), c_pin)),
                         ),
                     ],
                     sd = "down",
                     dummies = p().dummies,
                 ),
-                t_y := track(wire(net("y"), contacts(m23), y_pin)),
+                t_y := track(wire(net("y"), in_order(contacts(m23), y_pin))),
                 taps := rail(net("vss"), contacts(m23), vss_pin),
             ],
         ),

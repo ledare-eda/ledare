@@ -23,7 +23,7 @@ layout(
                 ringtop := rail(net("vss"), bulk_pin),
                 m1 := row(
                     "M1",
-                    above = [t_g := track(wire(net("g"), gate(m1), g_col))],
+                    above = [t_g := track(wire(net("g"), in_order(gate(m1), g_col)))],
                     sd = "down",
                 ),
                 t_a := track(

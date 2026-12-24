@@ -24,7 +24,7 @@ fn upright(column: &str, rows: &str) -> String {
 {rows}                stages := cell(part(\"X2\"), turned = 90),
             ],
             straps = [
-                strap(net(\"vss\"), [contacts(stages), up], layer = \"m1\"),
+                strap(net(\"vss\"), among(contacts(stages), up), layer = \"m1\"),
             ],
         ),
     ],
@@ -130,7 +130,7 @@ fn upright_orders(column: &str) -> Vec<Vec<String>> {
                 t := track(wire(net(\"mid\"), c, layer = \"m1\", to = [\"right\"])),
             ],
             straps = [
-                strap(net(\"vss\"), [contacts(stages), up], layer = \"m1\"),
+                strap(net(\"vss\"), among(contacts(stages), up), layer = \"m1\"),
             ],
         ),
     ],
@@ -194,8 +194,8 @@ fn a_column_continued_through_two_rails_is_ordered_by_each_of_its_runs() {
                 t := track(wire(net(\"mid\"), c, layer = \"m1\", to = [\"right\"])),
             ],
             straps = [
-                strap(net(\"vss\"), [contacts(upper), up], layer = \"m1\"),
-                strap(net(\"vss\"), [contacts(lower), up], layer = \"m1\"),
+                strap(net(\"vss\"), among(contacts(upper), up), layer = \"m1\"),
+                strap(net(\"vss\"), among(contacts(lower), up), layer = \"m1\"),
             ],
         ),
     ],
@@ -318,14 +318,14 @@ fn a_column_of_its_own_width_that_continues_an_upright_rail_pin_is_refused() {
 
 #[test]
 fn a_column_on_an_upright_rail_pin_that_a_wire_crosses_continues_nothing() {
-    // A wire on m1 that takes the pin with the column in brackets, on to
+    // A wire on m1 that takes the pin with the column in an `among`, on to
     // the cell's left edge, crosses the rail where the column stands on it:
     // the column stands on the pin, its pieces plain, as before.
     let found = expanded(
         &upright("column(net(\"vss\"), layer = \"m1\", to = [\"top\"])", "")
             .replace(
                 "            straps = [
-                strap(net(\"vss\"), [contacts(stages), up], layer = \"m1\"),
+                strap(net(\"vss\"), among(contacts(stages), up), layer = \"m1\"),
             ],
 ",
                 "",
@@ -337,7 +337,7 @@ fn a_column_on_an_upright_rail_pin_that_a_wire_crosses_continues_nothing() {
                     turned = 90,
                     above = [
                         t := track(
-                            wire(net(\"vss\"), [contacts(stages), up], layer = \"m1\", to = [\"left\"]),
+                            wire(net(\"vss\"), among(contacts(stages), up), layer = \"m1\", to = [\"left\"]),
                         ),
                     ],
                 )",

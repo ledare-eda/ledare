@@ -36,8 +36,8 @@ layout(
                     "MPA MPB",
                     above = [
                         t_ab := track(
-                            wire(net("a"), a_pin, gate(pmos)),
-                            wire(net("b"), gate(pmos), b_pin),
+                            wire(net("a"), in_order(a_pin, gate(pmos))),
+                            wire(net("b"), in_order(gate(pmos), b_pin)),
                         ),
                     ],
                     sd = "down",
@@ -58,7 +58,7 @@ layout(
             rows = [
                 otop := rail(net("x")),
                 ringtop := rail(net("vdd")),
-                t_g := track(wire(net("g"), g_pin, gate(other))),
+                t_g := track(wire(net("g"), in_order(g_pin, gate(other)))),
                 other := row("MPC", sd = "down"),
                 t_d := track(wire(net("d"), contacts(other), d_pin)),
                 bottom := rail(net("vdd"), contacts(other), ring = ringtop),

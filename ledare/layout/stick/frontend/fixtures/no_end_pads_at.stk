@@ -20,7 +20,7 @@ layout(
                     wire(net("tail"), tail_set := contacts(right(pair))),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
-                t_gate := track(wire(net("inp"), gates := gate(pair), inp_via := via(a))),
+                t_gate := track(wire(net("inp"), in_order(gates := gate(pair), inp_via := via(a)))),
                 ground := rail(net("vss")),
             ],
             straps = [

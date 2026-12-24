@@ -222,7 +222,7 @@ gates in the channels between and beside its rows, and each output's column the
 gate of its load, a diode whose drain is strapped to its gate. The inputs'
 columns stand on the upper row's gates, over both rows' drains on the same x
 (and `inn`'s left one and `inp`'s right one over the lower row's gate there):
-each stands in brackets with its gate strap (`[gate(left(quad1)), inn]`), and
+each stands on its gate strap's via (`among(gate(left(quad1)), inn)`), and
 passes the drains' vias, which it doesn't list. The outputs' columns that end at
 their crossing, `outp`'s on the left and `outn`'s on the right, stand beside the
 quad's rows rather than over them, so that no other net's conductor covers the
@@ -239,12 +239,12 @@ rail: `vss`'s at ±5.72 µm, between the tail row's straps at ±3.04 and ±6.08 
 310 nm wide on `m3` (see below), and `vdd`'s at ±4.86 µm, beyond the loads'
 outermost straps at ±1.60 µm. The tail's columns, ±6.34 µm from the axis, join
 the quad's sources, collected above each of its rows, and land on the track
-below its row that collects the tail's drains, where they stand, in brackets
-with them (`[contacts(tail), tail_left, tail_right]`): between its first and
-second drains and its fifth and sixth. The bias diode's drains collect on a
-track below the tail's, which rises to `ibias`'s pin; the picture didn't strap
-them to their gate as its diode connection would read (`ibias.sd+g`), as it
-couldn't draw them beside the access to that gate (gap 18 of
+below its row that collects the tail's drains, where they stand, among them
+(`among(contacts(tail), tail_left, tail_right)`): between its first and second
+drains and its fifth and sixth. The bias diode's drains collect on a track below
+the tail's, which rises to `ibias`'s pin; the picture didn't strap them to their
+gate as its diode connection would read (`ibias.sd+g`), as it couldn't draw them
+beside the access to that gate (gap 18 of
 [the proposal](../../docs/proposals/done/routing_pictures.md)), and the diagram
 keeps its track.
 

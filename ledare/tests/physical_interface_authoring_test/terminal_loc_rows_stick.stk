@@ -27,9 +27,9 @@ layout(
                 xl_row := cell(
                     part("XL"),
                     above = [
-                        t_vdd := track(wire(net("vdd"), vdd_col, contacts(xl_row), layer = "m4")),
+                        t_vdd := track(wire(net("vdd"), contacts(xl_row), vdd_col, layer = "m4")),
                         t_yl_top := track(
-                            wire(net("yl"), yl_col, contacts(xl_row, key = "left"), layer = "m4"),
+                            wire(net("yl"), contacts(xl_row, key = "left"), yl_col, layer = "m4"),
                         ),
                         t_vss := track(wire(net("vss"), contacts(xl_row), vss_col, layer = "m4")),
                     ],
@@ -37,13 +37,17 @@ layout(
                 vdd := rail(net("vdd"), contacts(pmos), vdd_col, to = ["left", "right"]),
                 pmos := row(
                     "MP",
-                    below = [t_yr_pmos := track(wire(net("yr"), yr_pin, contacts(pmos)))],
+                    below = [t_yr_pmos := track(wire(net("yr"), in_order(yr_pin, contacts(pmos))))],
                     sd = "up",
                 ),
-                t_yl := track(wire(net("yl"), yl_col, gate(pmos), gate(nmos_top))),
+                t_yl := track(wire(net("yl"), gate(pmos), gate(nmos_top), yl_col)),
                 nmos_top := row(
                     "MN",
-                    below = [t_yr_nmos_top := track(wire(net("yr"), yr_pin, contacts(nmos_top)))],
+                    below = [
+                        t_yr_nmos_top := track(
+                            wire(net("yr"), in_order(yr_pin, contacts(nmos_top))),
+                        ),
+                    ],
                     sd = "down",
                 ),
                 vss := rail(
@@ -55,10 +59,10 @@ layout(
                 ),
                 rows := row(
                     "MN",
-                    above = [t_yr_rows := track(wire(net("yr"), yr_pin, contacts(rows)))],
+                    above = [t_yr_rows := track(wire(net("yr"), in_order(yr_pin, contacts(rows))))],
                     sd = "up",
                 ),
-                t_yl_rows := track(wire(net("yl"), yl_col, gate(rows))),
+                t_yl_rows := track(wire(net("yl"), gate(rows), yl_col)),
             ],
         ),
     ],

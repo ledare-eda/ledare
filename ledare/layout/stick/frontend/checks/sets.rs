@@ -494,7 +494,7 @@ impl<'a> Checker<'a> {
             let (of, net, gate, parts, range) = match join {
                 Join::Contacts(c) => (c.of, c.net.as_str(), false, &c.parts, c.range),
                 Join::Gate(g) => (g.of, g.net.as_str(), true, &g.parts, g.range),
-                Join::Via(_) | Join::End(_) => continue,
+                Join::Via(_) | Join::End(..) => continue,
             };
             if !gate && mixed_bands.contains(&(of.band, net)) {
                 continue;

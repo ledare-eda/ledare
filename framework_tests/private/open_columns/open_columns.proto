@@ -1,0 +1,28 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The parameters of the fixtures of wires with a column whose side is open.
+
+edition = "2023";
+
+package framework_tests.open_columns;
+
+import "ledare/parameters.proto";
+import "ledare/units.proto";
+
+message OpenColumnsParameters {
+  // Each finger's width.
+  ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+
+  // The channel lengths of the upper row's outer NMOS and of the lower row's,
+  // which place their drains across.
+  ledare.Length upper = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length lower = 3 [features.field_presence = LEGACY_REQUIRED];
+
+  // Of `facing`, the channel length of the row that its column runs on to, and
+  // the fingers of its lower row's and its far row's NMOS: one finger's drain
+  // stands right of the middle by half its length, two fingers' on it.
+  ledare.Length far = 4;
+  int32 lower_fingers = 5 [default = 1];
+  int32 far_fingers = 6 [default = 1];
+}

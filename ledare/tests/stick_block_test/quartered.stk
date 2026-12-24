@@ -32,7 +32,7 @@ layout(
                     above = [
                         t_1s := track(wire(net("s"), contacts(r90), s_col, layer = "m4")),
                         t_1 := track(
-                            wire(net("d"), d_left, contacts(r90), layer = "m4"),
+                            wire(net("d"), contacts(r90), d_left, layer = "m4"),
                             wire(net("g"), contacts(r90), g_right, layer = "m4"),
                         ),
                     ],
@@ -42,7 +42,7 @@ layout(
                     turned = 270,
                     above = [
                         t_2 := track(
-                            wire(net("g"), g_left, contacts(r270), layer = "m4"),
+                            wire(net("g"), contacts(r270), g_left, layer = "m4"),
                             wire(net("d"), contacts(r270), d_right, layer = "m4"),
                         ),
                         t_2s := track(wire(net("s"), contacts(r270), s_col, layer = "m4")),
@@ -54,7 +54,7 @@ layout(
                     turned = 90,
                     above = [
                         t_3 := track(
-                            wire(net("d"), d_left, contacts(m90), layer = "m4"),
+                            wire(net("d"), contacts(m90), d_left, layer = "m4"),
                             wire(net("g"), contacts(m90), g_right, layer = "m4"),
                         ),
                         t_3s := track(wire(net("s"), contacts(m90), s_col, layer = "m4")),
@@ -67,7 +67,7 @@ layout(
                     above = [
                         t_4s := track(wire(net("s"), contacts(m270), s_col, layer = "m4")),
                         t_4 := track(
-                            wire(net("g"), g_left, contacts(m270), layer = "m4"),
+                            wire(net("g"), contacts(m270), g_left, layer = "m4"),
                             wire(net("d"), contacts(m270), d_right, layer = "m4"),
                         ),
                     ],

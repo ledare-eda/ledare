@@ -46,9 +46,9 @@ def railed():
                 ],
                 rows = [
                     tap := rail(net("s"), contacts(m), to = ["left", "right"]),
-                    t_d := track(wire(net("d"), contacts(m), d_col)),
+                    t_d := track(wire(net("d"), in_order(contacts(m), d_col))),
                     m := row("M1", sd = "up"),
-                    t_g := track(wire(net("g"), gate(m), g_col)),
+                    t_g := track(wire(net("g"), in_order(gate(m), g_col))),
                 ],
             ),
         ],
@@ -92,7 +92,7 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("s"), [contacts(a, continues = True), s_col], layer = "m1"),
+                strap(net("s"), among(contacts(a, continues = True), s_col), layer = "m1"),
             ],
         ),
     ],

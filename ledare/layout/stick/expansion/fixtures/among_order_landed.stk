@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    `placed_order`'s rows, `a` in brackets with `pair`'s three contacts of tail and `tail`'s contact
-    written after them, which the rows place under `pair`'s middle one: `a` lands on `pair`'s
-    leftmost contact alone, the one left of `tail`'s.
+    `placed_order`'s rows, `a` in an `among` with `pair`'s three contacts of tail and `tail`'s
+    contact written after them, which the rows place under `pair`'s middle one: `a` lands on
+    `pair`'s leftmost contact alone, the one left of `tail`'s.
 """
 
 layout(
@@ -17,7 +17,9 @@ layout(
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
-                t_tail := track(wire(net("tail"), [contacts(pair), a], contacts(tail))),
+                t_tail := track(
+                    wire(net("tail"), in_order(among(contacts(pair), a), contacts(tail))),
+                ),
                 tail := row("M0", sd = "up"),
                 ground := rail(net("vss")),
             ],

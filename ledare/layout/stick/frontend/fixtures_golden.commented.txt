@@ -247,20 +247,22 @@ layout(
                 top := rail(net("vss"), vss_left, vss_right, contact_rows = 2, width = p().gap),
                 pair := row(
                     "M1 M2 | M2 M1",
-                    above = [t_out := track(wire(net("out"), contacts(pair), end()))],
+                    above = [t_out := track(wire(net("out"), contacts(pair), free_end("right")))],
                     sd = "up",
                     dummies = 1,
                     butted = False,
                 ),
                 t_inputs := track(
-                    wire(net("inp"), [gate(left(pair)), inp]),
-                    wire(net("inn"), inn, gate(right(pair))),
+                    wire(net("inp"), among(gate(left(pair)), inp)),
+                    wire(net("inn"), in_order(inn, gate(right(pair)))),
                 ),
                 t_tail := track(
                     tail_wire := wire(
                         net("tail"),
-                        [contacts(pair), contacts(tail, cuts = "two_x"), tail_mid],
-                        tail_via := via(tail_left, cuts = "one"),
+                        in_order(
+                            among(contacts(pair), contacts(tail, cuts = "two_x"), tail_mid),
+                            tail_via := via(tail_left, cuts = "one"),
+                        ),
                         layer = "m2",
                         cuts = None,
                         to = "right",
@@ -290,8 +292,7 @@ layout(
             straps = [
                 strap(
                     net("tail"),
-                    tail_mid,
-                    [contacts(tail), tail_left],
+                    in_order(tail_mid, among(contacts(tail), tail_left)),
                     layer = "m3",
                     cuts = "one",
                 ),
@@ -555,15 +556,15 @@ c = c
 reads, and prints back to itself
 
 == head_cuts_refused.stk
-head_cuts_refused.stk:17:51: unknown keyword: `via` has no `head_cuts`, which states the cuts of the heads that a `gate` join lands on, so only a `gate` join takes it
-                    wire(net("inp"), via(inp_col, head_cuts = "one"), gate(left(pair))),
-                                                  ^^^^^^^^^^^^^^^^^
-head_cuts_refused.stk:18:54: unknown keyword: `contacts` has no `head_cuts`, which states the cuts of the heads that a `gate` join lands on, so only a `gate` join takes it
-                    wire(net("outn"), contacts(pair, head_cuts = "one"), outn_col),
-                                                     ^^^^^^^^^^^^^^^^^
-head_cuts_refused.stk:19:68: `gate`'s `head_cuts` is of type `HeadCuts?`, and this formula is of type `"two_x"`
-                    wire(net("inn"), gate(right(pair), head_cuts = "two_x"), inn_col),
-                                                                   ^^^^^^^
+head_cuts_refused.stk:17:60: unknown keyword: `via` has no `head_cuts`, which states the cuts of the heads that a `gate` join lands on, so only a `gate` join takes it
+                    wire(net("inp"), in_order(via(inp_col, head_cuts = "one"), gate(left(pair)))),
+                                                           ^^^^^^^^^^^^^^^^^
+head_cuts_refused.stk:18:63: unknown keyword: `contacts` has no `head_cuts`, which states the cuts of the heads that a `gate` join lands on, so only a `gate` join takes it
+                    wire(net("outn"), in_order(contacts(pair, head_cuts = "one"), outn_col)),
+                                                              ^^^^^^^^^^^^^^^^^
+head_cuts_refused.stk:19:77: `gate`'s `head_cuts` is of type `HeadCuts?`, and this formula is of type `"two_x"`
+                    wire(net("inn"), in_order(gate(right(pair), head_cuts = "two_x"), inn_col)),
+                                                                            ^^^^^^^
 head_cuts_refused.stk:21:67: `gate`'s `head_cuts` is of type `HeadCuts?`, and this formula is of type `Int`
                 bottom := rail(net("vss"), gate(pair, head_cuts = 1)),
                                                                   ^
@@ -642,31 +643,121 @@ interface_references_refused.stk:76:71: `continuable`'s `port` is `net("vss")`: 
         guarantees = [reaches(net("vss"), to = "bottom"), continuable(net("vss"))],
                                                                       ^^^^^^^^^^
 
+== join_forms.stk
+reads, and prints:
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, upper, lower),
+                a := column(net("a")),
+                right_end(top, upper, lower),
+                b := column(net("a")),
+                c := column(net("a")),
+            ],
+            rows = [
+                top := rail(net("a"), a),
+                t_plain := track(
+                    wire(
+                        net("a"),
+                        contacts(upper),
+                        contacts(lower),
+                        a,
+                        b,
+                        c,
+                        free_end("left"),
+                        free_end("right"),
+                    ),
+                ),
+                upper := row("M1 | M2", sd = "up"),
+                t_among := track(
+                    wire(
+                        net("a"),
+                        gate(upper),
+                        among(contacts(upper), contacts(lower), a, c),
+                        b,
+                        layer = "m2",
+                    ),
+                ),
+                t_in_order := track(
+                    wire(
+                        net("a"),
+                        contacts(upper),
+                        in_order(b, among(gate(lower), a), c, contacts(lower)),
+                    ),
+                ),
+                lower := row("M3 | M4", sd = "up"),
+            ],
+            straps = [
+                strap(net("a"), top, b, c, layer = "m2"),
+                strap(net("a"), contacts(lower), b, c, top, layer = "m2"),
+                strap(net("a"), in_order(c, contacts(lower), b), a),
+            ],
+        ),
+    ],
+)
+
 == joins.stk
-joins.stk:15:49: brackets inside brackets among a wire's joins: there is one level
-                t := track(wire(net("a"), [vss, [vss]], [end()], gate(nope(pair)), contacts(pair, 1))),
-                                                ^^^^^
-joins.stk:15:58: `end()` stands outside brackets, first or last among a wire's joins
-                t := track(wire(net("a"), [vss, [vss]], [end()], gate(nope(pair)), contacts(pair, 1))),
-                                                         ^^^^^
-joins.stk:15:71: `gate`'s `of` is a row's name, `left(row)` or `right(row)`
-                t := track(wire(net("a"), [vss, [vss]], [end()], gate(nope(pair)), contacts(pair, 1))),
-                                                                      ^^^^^^^^^^
-joins.stk:15:99: `contacts` takes 1 positional argument: its net is that of its wire, rail or strap
-                t := track(wire(net("a"), [vss, [vss]], [end()], gate(nope(pair)), contacts(pair, 1))),
-                                                                                                  ^
-joins.stk:16:44: brackets among a rail's joins: the order of a rail's joins says nothing of where they stand
-                bottom := rail(net("vss"), [vss], gate(pair), end()),
-                                           ^^^^^
-joins.stk:16:63: `end(...)` can't stand here: a rail's joins takes `via(...)`, `contacts(...)` or `gate(...)`
-                bottom := rail(net("vss"), [vss], gate(pair), end()),
-                                                              ^^^^^
-joins.stk:19:35: `end(...)` can't stand here: a strap's joins takes `via(...)`, `contacts(...)` or `gate(...)`
-                strap(net("vss"), end(), contacts(left(top))),
-                                  ^^^^^
-joins.stk:19:56: `top` is a rail, and this position takes a Row | Cells | CapacitorUnits
-                strap(net("vss"), end(), contacts(left(top))),
-                                                       ^^^
+joins.stk:15:61: `among` inside `among`: it takes joins alone
+                t_groups := track(wire(net("a"), among(vss, among(vss), in_order(vss), free_end("left")))),
+                                                            ^^^^^^^^^^
+joins.stk:15:73: `in_order` inside `among`: it takes joins alone
+                t_groups := track(wire(net("a"), among(vss, among(vss), in_order(vss), free_end("left")))),
+                                                                        ^^^^^^^^^^^^^
+joins.stk:15:88: `free_end` inside `among`: it names its side, so it stands among the wire's own joins
+                t_groups := track(wire(net("a"), among(vss, among(vss), in_order(vss), free_end("left")))),
+                                                                                       ^^^^^^^^^^^^^^^^
+joins.stk:16:64: `in_order` inside `in_order`: it takes joins and `among(...)`
+                t_orders := track(wire(net("a"), in_order(vss, in_order(vss, vss), among(vss, g := among(vss))))),
+                                                               ^^^^^^^^^^^^^^^^^^
+joins.stk:16:95: `among` inside `among`: it takes joins alone
+                t_orders := track(wire(net("a"), in_order(vss, in_order(vss, vss), among(vss, g := among(vss))))),
+                                                                                              ^^^^^^^^^^^^^^^
+joins.stk:17:47: an `in_order` orders two items or more
+                t_one := track(wire(net("a"), in_order(among(contacts(pair), vss)), in_order(vss))),
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+joins.stk:17:85: an `in_order` orders two items or more
+                t_one := track(wire(net("a"), in_order(among(contacts(pair), vss)), in_order(vss))),
+                                                                                    ^^^^^^^^^^^^^
+joins.stk:18:66: a wire has one left end
+                t_ends := track(wire(net("a"), free_end("left"), free_end("left"), free_end("top"), e := free_end("right"))),
+                                                                 ^^^^^^^^^^^^^^^^
+joins.stk:18:93: `free_end` takes the side on which the wire ends, `"left"` or `"right"`
+                t_ends := track(wire(net("a"), free_end("left"), free_end("left"), free_end("top"), e := free_end("right"))),
+                                                                                            ^^^^^
+joins.stk:18:101: `free_end(...)` makes no thing, so nothing labels it
+                t_ends := track(wire(net("a"), free_end("left"), free_end("left"), free_end("top"), e := free_end("right"))),
+                                                                                                    ^
+joins.stk:19:62: `gate`'s `of` is a row's name, `left(row)` or `right(row)`
+                t_sets := track(wire(net("a"), in_order(gate(nope(pair)), free_end("right")), x := among(contacts(pair, 1), vss))),
+                                                             ^^^^^^^^^^
+joins.stk:19:75: `free_end` inside `in_order`: it names its side, so it stands among the wire's own joins
+                t_sets := track(wire(net("a"), in_order(gate(nope(pair)), free_end("right")), x := among(contacts(pair, 1), vss))),
+                                                                          ^^^^^^^^^^^^^^^^^
+joins.stk:19:95: `among(...)` makes no thing, so nothing labels it
+                t_sets := track(wire(net("a"), in_order(gate(nope(pair)), free_end("right")), x := among(contacts(pair, 1), vss))),
+                                                                                              ^
+joins.stk:19:121: `contacts` takes 1 positional argument: its net is that of its wire, rail or strap
+                t_sets := track(wire(net("a"), in_order(gate(nope(pair)), free_end("right")), x := among(contacts(pair, 1), vss))),
+                                                                                                                        ^
+joins.stk:20:44: `among` among a rail's joins: a rail takes a plain list of them
+                bottom := rail(net("vss"), among(vss, gate(pair)), gate(pair), free_end("left")),
+                                           ^^^^^^^^^^^^^^^^^^^^^^
+joins.stk:20:80: `free_end(...)` can't stand here: a rail's joins takes `via(...)`, `contacts(...)` or `gate(...)`
+                bottom := rail(net("vss"), among(vss, gate(pair)), gate(pair), free_end("left")),
+                                                                               ^^^^^^^^^^^^^^^^
+joins.stk:23:49: `top` is a rail, and this position takes a Row | Cells | CapacitorUnits
+                strap(net("vss"), contacts(left(top)), free_end("left"), among(contacts(pair), free_end("left"))),
+                                                ^^^
+joins.stk:23:56: `free_end(...)` can't stand here: a strap's joins takes `via(...)`, `contacts(...)`, `gate(...)`, `among(...)` or `in_order(...)`
+                strap(net("vss"), contacts(left(top)), free_end("left"), among(contacts(pair), free_end("left"))),
+                                                       ^^^^^^^^^^^^^^^^
+joins.stk:23:96: `free_end` inside `among`: it names its side, so it stands among the wire's own joins
+                strap(net("vss"), contacts(left(top)), free_end("left"), among(contacts(pair), free_end("left"))),
+                                                                                               ^^^^^^^^^^^^^^^^
 
 == keyword_twice.stk
 keyword_twice.stk:10:53: the keyword `layer` is written twice
@@ -688,10 +779,10 @@ label_on_what_makes_no_thing.stk:10:17: `left_end(...)` makes no thing, so nothi
                 ends := left_end(top),
                 ^^^^
 label_on_what_makes_no_thing.stk:15:43: nothing names `j`: a join is labelled only where a statement names it
-                t := track(wire(net("a"), j := contacts(pair), e := end())),
+                t := track(wire(net("a"), j := contacts(pair), e := free_end("right"))),
                                           ^
-label_on_what_makes_no_thing.stk:15:64: `end(...)` makes no thing, so nothing labels it
-                t := track(wire(net("a"), j := contacts(pair), e := end())),
+label_on_what_makes_no_thing.stk:15:64: `free_end(...)` makes no thing, so nothing labels it
+                t := track(wire(net("a"), j := contacts(pair), e := free_end("right"))),
                                                                ^
 label_on_what_makes_no_thing.stk:19:17: nothing names `s`: a strap is labelled only where a statement names it
                 s := strap(net("vss"), top, vss),
@@ -781,9 +872,9 @@ max_centre_distance_refused.stk:25:29: `max_centre_distance`'s `a` is a referenc
 reads, and prints back to itself
 
 == no_end_pads_at_refused.stk
-no_end_pads_at_refused.stk:13:66: nothing names `inp_via`: a via is labelled only where a statement names it
-                t := track(wire(net("inp"), gates := gate(pair), inp_via := via(a))),
-                                                                 ^^^^^^^
+no_end_pads_at_refused.stk:13:75: nothing names `inp_via`: a via is labelled only where a statement names it
+                t := track(wire(net("inp"), in_order(gates := gate(pair), inp_via := via(a)))),
+                                                                          ^^^^^^^
 no_end_pads_at_refused.stk:19:43: `no_end_pads`' `at` is a list of labels of joins, `[a, b]`
         no_end_pads(layers = ["m2"], at = inp_via, why = "not a list"),
                                           ^^^^^^^
@@ -923,24 +1014,24 @@ i = p().set_share.numerator
 reads, and prints back to itself
 
 == part_joins_refused.stk
-part_joins_refused.stk:14:48: `inner` takes a part of a half's contacts or gate straps, `contacts(left(row))` or `gate(right(row))`: a part is counted from the frame's axis, which a whole row's stand on both sides of
-                    wire(net("outn"), a, inner(contacts(pair)), outer(gate(pair), -1)),
-                                               ^^^^^^^^^^^^^^
-part_joins_refused.stk:14:71: `outer` takes a part of a half's contacts or gate straps, `contacts(left(row))` or `gate(right(row))`: a part is counted from the frame's axis, which a whole row's stand on both sides of
-                    wire(net("outn"), a, inner(contacts(pair)), outer(gate(pair), -1)),
-                                                                      ^^^^^^^^^^
-part_joins_refused.stk:15:39: nothing names `x`: a join is labelled only where a statement names it
-                    wire(net("outp"), x := inner(contacts(left(pair))), outer(a, 2)),
-                                      ^
-part_joins_refused.stk:15:79: `outer`'s `set` among a wire's joins is a join on a set, `contacts(of)` or `gate(of)`, or a part of one
-                    wire(net("outp"), x := inner(contacts(left(pair))), outer(a, 2)),
-                                                                              ^
-part_joins_refused.stk:16:45: `inner`'s `set` among a wire's joins is a join on a set, `contacts(of)` or `gate(of)`, or a part of one
-                    wire(net("tail"), inner(contact_set(left(pair), net("tail"))), inner(contacts(left(pair)), "two")),
-                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-part_joins_refused.stk:16:112: `inner`'s `n` is of type `Int`, and this formula is of type `"two"`
-                    wire(net("tail"), inner(contact_set(left(pair), net("tail"))), inner(contacts(left(pair)), "two")),
-                                                                                                               ^^^^^
+part_joins_refused.stk:14:57: `inner` takes a part of a half's contacts or gate straps, `contacts(left(row))` or `gate(right(row))`: a part is counted from the frame's axis, which a whole row's stand on both sides of
+                    wire(net("outn"), in_order(a, inner(contacts(pair)), outer(gate(pair), -1))),
+                                                        ^^^^^^^^^^^^^^
+part_joins_refused.stk:14:80: `outer` takes a part of a half's contacts or gate straps, `contacts(left(row))` or `gate(right(row))`: a part is counted from the frame's axis, which a whole row's stand on both sides of
+                    wire(net("outn"), in_order(a, inner(contacts(pair)), outer(gate(pair), -1))),
+                                                                               ^^^^^^^^^^
+part_joins_refused.stk:15:48: nothing names `x`: a join is labelled only where a statement names it
+                    wire(net("outp"), in_order(x := inner(contacts(left(pair))), outer(a, 2))),
+                                               ^
+part_joins_refused.stk:15:88: `outer`'s `set` among a wire's joins is a join on a set, `contacts(of)` or `gate(of)`, or a part of one
+                    wire(net("outp"), in_order(x := inner(contacts(left(pair))), outer(a, 2))),
+                                                                                       ^
+part_joins_refused.stk:16:54: `inner`'s `set` among a wire's joins is a join on a set, `contacts(of)` or `gate(of)`, or a part of one
+                    wire(net("tail"), in_order(inner(contact_set(left(pair), net("tail"))), inner(contacts(left(pair)), "two"))),
+                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_joins_refused.stk:16:121: `inner`'s `n` is of type `Int`, and this formula is of type `"two"`
+                    wire(net("tail"), in_order(inner(contact_set(left(pair), net("tail"))), inner(contacts(left(pair)), "two"))),
+                                                                                                                        ^^^^^
 part_joins_refused.stk:19:41: `inner` among a rail's joins: a part of a set is a wire's join, and a rail takes a set whole
                 vss := rail(net("vss"), inner(contacts(left(pair)))),
                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -972,8 +1063,8 @@ layout(
             ],
             rows = [
                 t := track(
-                    wire(net("outn"), [contacts(left(pair)), a]),
-                    wire(net("outp"), [contacts(right(pair)), b]),
+                    wire(net("outn"), among(contacts(left(pair)), a)),
+                    wire(net("outp"), among(contacts(right(pair)), b)),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
             ],
@@ -1348,7 +1439,7 @@ layout(
             ],
             straps = [
                 strap(net("vss"), top, a, layer = "m2", min_width = 1000),
-                s_vss := strap(net("vss"), [a, b], layer = "m2", min_width = wide),
+                s_vss := strap(net("vss"), a, b, layer = "m2", min_width = wide),
             ],
         ),
     ],

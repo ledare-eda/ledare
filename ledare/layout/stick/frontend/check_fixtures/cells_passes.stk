@@ -38,8 +38,8 @@ layout(
                     ],
                     below = [
                         t_a := track(
-                            wire(net("a"), a_col, contacts(stages), layer = "m4"),
-                            wire(net("y"), contacts(stages), y_col, layer = "m4"),
+                            wire(net("a"), in_order(a_col, contacts(stages)), layer = "m4"),
+                            wire(net("y"), in_order(contacts(stages), y_col), layer = "m4"),
                         ),
                     ],
                 ),
@@ -56,8 +56,10 @@ layout(
                         t_vss := track(
                             wire(
                                 net("vss"),
-                                [contacts(left(arrays)), vss_left],
-                                [contacts(right(arrays)), vss_right],
+                                in_order(
+                                    among(contacts(left(arrays)), vss_left),
+                                    among(contacts(right(arrays)), vss_right),
+                                ),
                                 layer = "m1",
                             ),
                         ),

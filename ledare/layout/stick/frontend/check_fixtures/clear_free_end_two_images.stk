@@ -16,9 +16,12 @@ layout(
             rows = [
                 pair := row(
                     "M1 | M2",
-                    above = [tu := track(wire(net("tail"), c2, end()))],
+                    above = [tu := track(wire(net("tail"), c2, free_end("right")))],
                     below = [
-                        t := track(wire(net("bias"), a, end()), wire(net("tail"), t_col, end())),
+                        t := track(
+                            wire(net("bias"), a, free_end("right")),
+                            wire(net("tail"), t_col, free_end("right")),
+                        ),
                     ],
                     sd = "up",
                 ),

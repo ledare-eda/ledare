@@ -173,7 +173,7 @@ axis as the order between it and what faces it lets it. It refuses a reaching
 junction that ends more than one wire or that no correspondence pairs. A
 correspondence's `free=("y",)` reflects its pairs about a centre across the rows
 that is a variable of its own, the same for all of them, rather than its `about`
-pins'. A stick diagram writes a reaching junction as a wire's free end, `end()`
+pins'. A stick diagram writes a reaching junction as a wire's `free_end`
 ([stick_format.md](stick_format.md#free-ends)), whose image must hold it.
 
 A copper group (graph.py's `CopperGroup`) is metal of one net on one metal that
@@ -230,13 +230,13 @@ to `top`, which the lowering keeps on the track's line, at or between the x of
 its first and last contacts, wherever the column's other relations put it. Its
 pad on the track's layer is the track's metal, so no order ties it to the
 track's contacts, and unlike a spine it takes no contact. A stick diagram writes
-it as a column in brackets with the wire's contacts
-([stick_format.md](stick_format.md#where-the-joins-stand)). Their
-native-clearance bounds remove some repetitive order statements; their layers
-and access sides remain explicit. Bundle sources are supplied left to right. A
-native access expects a fixed-x landing window covered by real same-net metal;
-rows/window.rs's `vertical_window` can derive that window from a native strap
-and its supporting shapes. It does not obtain or place rows.
+it as a column in an `among` with the wire's contacts, or as one whose side of
+them it leaves open ([stick_format.md](stick_format.md#where-the-joins-stand)).
+Their native-clearance bounds remove some repetitive order statements; their
+layers and access sides remain explicit. Bundle sources are supplied left to
+right. A native access expects a fixed-x landing window covered by real same-net
+metal; rows/window.rs's `vertical_window` can derive that window from a native
+strap and its supporting shapes. It does not obtain or place rows.
 
 An access's landing, a collector's contacts' included, is a contact's via: the
 lowering draws as many cuts between the native layer and the next as fit within

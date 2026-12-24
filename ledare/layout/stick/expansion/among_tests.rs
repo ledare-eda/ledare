@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Where a column in brackets stands against the stops written before and
-//! after its brackets ([`super::brackets::stand`]), each stop by its index
+//! Where a column in an `among` stands against the stops written before and
+//! after its `among` ([`super::among::stand`]), each stop by its index
 //! and its x.
 
-use super::brackets::{Stand, Written, stand};
+use super::among::{Stand, Written, stand};
 
 /// Stops of indices from `first`, one at each of `xs`.
 fn at(first: usize, xs: &[i64]) -> Vec<Written> {
@@ -107,9 +107,9 @@ fn members_on_both_sides_and_none_between() {
 }
 
 #[test]
-fn a_member_stop_that_a_join_after_the_brackets_shares_is_not_left_to_right_it() {
+fn a_member_stop_that_a_join_after_the_among_shares_is_not_left_to_right_it() {
     // One via, kept by the member at 10, that a join written after the
-    // brackets shares: its occurrence stands at the same stop.
+    // `among` shares: its occurrence stands at the same stop.
     let shared = Written {
         index: 1,
         stop: 0,
@@ -125,8 +125,8 @@ fn a_member_stop_that_a_join_after_the_brackets_shares_is_not_left_to_right_it()
 }
 
 #[test]
-fn a_stop_in_the_brackets_and_written_after_them_lands_on_the_others() {
-    // Members at 10 and 30, the one at 30 also written after the brackets,
+fn a_stop_in_the_among_and_written_after_them_lands_on_the_others() {
+    // Members at 10 and 30, the one at 30 also written after the `among`,
     // as a contact on the axis is in both halves.
     let again = Written {
         index: 5,

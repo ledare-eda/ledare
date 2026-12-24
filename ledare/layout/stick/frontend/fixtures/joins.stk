@@ -12,11 +12,15 @@ layout(
             rows = [
                 top := rail(net("vss"), vss),
                 pair := row("M1 | M2", sd = "up"),
-                t := track(wire(net("a"), [vss, [vss]], [end()], gate(nope(pair)), contacts(pair, 1))),
-                bottom := rail(net("vss"), [vss], gate(pair), end()),
+                t_groups := track(wire(net("a"), among(vss, among(vss), in_order(vss), free_end("left")))),
+                t_orders := track(wire(net("a"), in_order(vss, in_order(vss, vss), among(vss, g := among(vss))))),
+                t_one := track(wire(net("a"), in_order(among(contacts(pair), vss)), in_order(vss))),
+                t_ends := track(wire(net("a"), free_end("left"), free_end("left"), free_end("top"), e := free_end("right"))),
+                t_sets := track(wire(net("a"), in_order(gate(nope(pair)), free_end("right")), x := among(contacts(pair, 1), vss))),
+                bottom := rail(net("vss"), among(vss, gate(pair)), gate(pair), free_end("left")),
             ],
             straps = [
-                strap(net("vss"), end(), contacts(left(top))),
+                strap(net("vss"), contacts(left(top)), free_end("left"), among(contacts(pair), free_end("left"))),
             ],
         ),
     ],

@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""A strap on each of a resistor's terminals, to a column with no side of it."""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(chain, body),
+                mid_col := column(net("mid"), to = "bottom"),
+                out_col := column(net("outp"), to = "top"),
+                right_end(chain, body),
+            ],
+            rows = [
+                chain := resistors("R1", body := rail(net("vss")), tap = "down"),
+            ],
+            straps = [
+                strap(net("mid"), contacts(chain), mid_col, layer = "m2"),
+                strap(net("outp"), contacts(chain), out_col, layer = "m2"),
+            ],
+        ),
+    ],
+)

@@ -12,12 +12,12 @@ layout(
             ],
             rows = [
                 a := row("MA", sd = "down"),
-                t_out_a := track(wire(net("outp"), [contacts(a), out_col])),
-                t_vss_a := track(wire(net("vss"), [contacts(a), vss_col])),
+                t_out_a := track(wire(net("outp"), among(contacts(a), out_col))),
+                t_vss_a := track(wire(net("vss"), among(contacts(a), vss_col))),
                 b := row("MB", sd = "up"),
                 ground := rail(net("vss")),
                 c := row("MB", sd = "down"),
-                t_out_d := track(wire(net("outp"), [contacts(d), out_col])),
+                t_out_d := track(wire(net("outp"), among(contacts(d), out_col))),
                 d := row("MA", sd = "up"),
             ],
             symmetry = [

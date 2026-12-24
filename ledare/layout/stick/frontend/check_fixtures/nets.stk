@@ -14,15 +14,15 @@ layout(
             rows = [
                 top := rail(net("vdd"), vss_col),
                 t_out := track(
-                    wire(net("outn"), [contacts(pair), outp_col]),
-                    wire(net("outp"), [contacts(pair), outn_col]),
+                    wire(net("outn"), among(contacts(pair), outp_col)),
+                    wire(net("outp"), among(contacts(pair), outn_col)),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 bottom := rail(net("vss"), contacts(pair)),
             ],
             straps = [
                 strap(net("vss"), top, vss_col, layer = "m2"),
-                strap(net("vss"), gate(pair), contacts(pair)),
+                strap(net("vss"), contacts(pair), gate(pair)),
             ],
         ),
     ],

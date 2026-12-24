@@ -14,8 +14,8 @@ layout(
             ],
             rows = [
                 upper := row("M1 M2", sd = "down"),
-                t_a := track(wire(net("vdd"), a, end())),
-                t_b := track(wire(net("tail"), t_col, end())),
+                t_a := track(wire(net("vdd"), a, free_end("right"))),
+                t_b := track(wire(net("tail"), t_col, free_end("right"))),
                 lower := row("M0", sd = "up"),
             ],
             symmetry = [

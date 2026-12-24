@@ -20,11 +20,11 @@ layout(
             rows = [
                 upper := row(
                     "M0",
-                    above = [t_x := track(wire(net("x"), [gate(upper), x_pin]))],
+                    above = [t_x := track(wire(net("x"), among(gate(upper), x_pin)))],
                     sd = "down",
                 ),
                 taps := rail(net("vss"), contacts(upper), t_col),
-                t_lower := track(wire(net("vss"), [contacts(lower), t_col])),
+                t_lower := track(wire(net("vss"), among(contacts(lower), t_col))),
                 lower := row(
                     "M1 | M1",
                     above = [t_y := track(wire(net("y"), contacts(lower)))],

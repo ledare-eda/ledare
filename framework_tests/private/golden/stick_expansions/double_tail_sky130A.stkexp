@@ -996,9 +996,9 @@ provenance:
   vdd_top/latch_p.vdd.sd.22: double_tail.stk:50:45: the pin of `vdd_top` where one of `latch_p`'s contacts of "vdd" is strapped to it
   k@t_clkb: double_tail.stk:51:59: the junction where `k` joins the wire of "clkb" on `t_clkb`
   l@t_clkb: double_tail.stk:51:62: the junction where `l` joins the wire of "clkb" on `t_clkb`
-  latch_p.outp.sd.7: double_tail.stk:56:50: one of `latch_p`'s contacts of "outp"
-  t_latch_p.outp/latch_p.outp.sd.7.via: double_tail.stk:56:50: the via of the wire of "outp" on `t_latch_p` over one of `latch_p`'s contacts of "outp"
-  o@t_latch_p: double_tail.stk:56:47: the via where `o` joins the wire of "outp" on `t_latch_p`
+  latch_p.outp.sd.7: double_tail.stk:56:47: one of `latch_p`'s contacts of "outp"
+  t_latch_p.outp/latch_p.outp.sd.7.via: double_tail.stk:56:47: the via of the wire of "outp" on `t_latch_p` over one of `latch_p`'s contacts of "outp"
+  o@t_latch_p: double_tail.stk:56:66: the via where `o` joins the wire of "outp" on `t_latch_p`
   latch_p.outn.sd.6: double_tail.stk:57:47: one of `latch_p`'s contacts of "outn"
   t_latch_p.outn/latch_p.outn.sd.6.via: double_tail.stk:57:47: the via of the wire of "outn" on `t_latch_p` over one of `latch_p`'s contacts of "outn"
   q@t_latch_p: double_tail.stk:57:66: the via where `q` joins the wire of "outn" on `t_latch_p`
@@ -1024,55 +1024,55 @@ provenance:
   t_tail2.tail2/latch_p.tail2.sd.17.via: double_tail.stk:59:61: the via of the wire of "tail2" on `t_tail2` over one of `latch_p`'s contacts of "tail2"
   latch_p.tail2.sd.18: double_tail.stk:59:61: one of `latch_p`'s contacts of "tail2"
   t_tail2.tail2/latch_p.tail2.sd.18.via: double_tail.stk:59:61: the via of the wire of "tail2" on `t_tail2` over one of `latch_p`'s contacts of "tail2"
-  latch_p.clk.gate.0: double_tail.stk:64:39: one of `latch_p`'s gate straps of "clk" in its left half
-  t_gates.clk.latch_p.left.gate/latch_p.clk.gate.0.via: double_tail.stk:64:39: the via of the wire of "clk" on `t_gates` over one of `latch_p`'s gate straps of "clk" in its left half
-  c@t_gates: double_tail.stk:64:60: the landing of `c` on the wire of "clk" on `t_gates` among the sets in its brackets
-  latch_p.clkb.gate.2: double_tail.stk:65:40: one of `latch_p`'s gate straps of "clkb" in its left half
-  t_gates.clkb.latch_p.left.gate/latch_p.clkb.gate.2.via: double_tail.stk:65:40: the via of the wire of "clkb" on `t_gates` over one of `latch_p`'s gate straps of "clkb" in its left half
-  k@t_gates: double_tail.stk:65:61: the landing of `k` on the wire of "clkb" on `t_gates` among the sets in its brackets
-  latch_p.clkb.gate.3: double_tail.stk:66:40: one of `latch_p`'s gate straps of "clkb" in its right half
-  t_gates.clkb.latch_p.right.gate/latch_p.clkb.gate.3.via: double_tail.stk:66:40: the via of the wire of "clkb" on `t_gates` over one of `latch_p`'s gate straps of "clkb" in its right half
-  l@t_gates: double_tail.stk:66:62: the landing of `l` on the wire of "clkb" on `t_gates` among the sets in its brackets
-  latch_p.clk.gate.1: double_tail.stk:67:39: one of `latch_p`'s gate straps of "clk" in its right half
-  t_gates.clk.latch_p.right.gate/latch_p.clk.gate.1.via: double_tail.stk:67:39: the via of the wire of "clk" on `t_gates` over one of `latch_p`'s gate straps of "clk" in its right half
-  d@t_gates: double_tail.stk:67:61: the landing of `d` on the wire of "clk" on `t_gates` among the sets in its brackets
+  latch_p.clk.gate.0: double_tail.stk:64:44: one of `latch_p`'s gate straps of "clk" in its left half
+  t_gates.clk.latch_p.left.gate/latch_p.clk.gate.0.via: double_tail.stk:64:44: the via of the wire of "clk" on `t_gates` over one of `latch_p`'s gate straps of "clk" in its left half
+  c@t_gates: double_tail.stk:64:65: the landing of `c` on the wire of "clk" on `t_gates` beside its contacts
+  latch_p.clkb.gate.2: double_tail.stk:65:45: one of `latch_p`'s gate straps of "clkb" in its left half
+  t_gates.clkb.latch_p.left.gate/latch_p.clkb.gate.2.via: double_tail.stk:65:45: the via of the wire of "clkb" on `t_gates` over one of `latch_p`'s gate straps of "clkb" in its left half
+  k@t_gates: double_tail.stk:65:66: the landing of `k` on the wire of "clkb" on `t_gates` beside its contacts
+  latch_p.clkb.gate.3: double_tail.stk:66:45: one of `latch_p`'s gate straps of "clkb" in its right half
+  t_gates.clkb.latch_p.right.gate/latch_p.clkb.gate.3.via: double_tail.stk:66:45: the via of the wire of "clkb" on `t_gates` over one of `latch_p`'s gate straps of "clkb" in its right half
+  l@t_gates: double_tail.stk:66:67: the landing of `l` on the wire of "clkb" on `t_gates` beside its contacts
+  latch_p.clk.gate.1: double_tail.stk:67:44: one of `latch_p`'s gate straps of "clk" in its right half
+  t_gates.clk.latch_p.right.gate/latch_p.clk.gate.1.via: double_tail.stk:67:44: the via of the wire of "clk" on `t_gates` over one of `latch_p`'s gate straps of "clk" in its right half
+  d@t_gates: double_tail.stk:67:66: the landing of `d` on the wire of "clk" on `t_gates` beside its contacts
   o@high: double_tail.stk:70:39: the via where `o` joins the wire of "outp" on `high`
   t@high: double_tail.stk:70:42: the junction where `t` joins the wire of "outp" on `high`
   high.outp.o.right: double_tail.stk:70:45: the free end of the wire of "outp" on `high`
-  latch_p.outn.gate.4: double_tail.stk:71:42: one of `latch_p`'s gate straps of "outn"
-  high.outn.n/latch_p.outn.gate.4.via: double_tail.stk:71:42: the via of the wire of "outn" on `high` over one of `latch_p`'s gate straps of "outn"
-  n@high: double_tail.stk:71:39: the via where `n` joins the wire of "outn" on `high`
+  latch_p.outn.gate.4: double_tail.stk:71:51: one of `latch_p`'s gate straps of "outn"
+  high.outn.n/latch_p.outn.gate.4.via: double_tail.stk:71:51: the via of the wire of "outn" on `high` over one of `latch_p`'s gate straps of "outn"
+  n@high: double_tail.stk:71:48: the via where `n` joins the wire of "outn" on `high`
   u@high: double_tail.stk:72:57: the junction where `u` joins the wire of "outn" on `high`
   q@high: double_tail.stk:72:60: the via where `q` joins the wire of "outn" on `high`
-  latch_p.outp.gate.5: double_tail.stk:73:39: one of `latch_p`'s gate straps of "outp"
-  high.outp.latch_p.gate/latch_p.outp.gate.5.via: double_tail.stk:73:39: the via of the wire of "outp" on `high` over one of `latch_p`'s gate straps of "outp"
-  p@high: double_tail.stk:73:54: the via where `p` joins the wire of "outp" on `high`
+  latch_p.outp.gate.5: double_tail.stk:73:48: one of `latch_p`'s gate straps of "outp"
+  high.outp.latch_p.gate/latch_p.outp.gate.5.via: double_tail.stk:73:48: the via of the wire of "outp" on `high` over one of `latch_p`'s gate straps of "outp"
+  p@high: double_tail.stk:73:63: the via where `p` joins the wire of "outp" on `high`
   o@low: double_tail.stk:76:39: the via where `o` joins the wire of "outp" on `low`
   t@low: double_tail.stk:76:42: the junction where `t` joins the wire of "outp" on `low`
   p_low: double_tail.stk:76:45: the via where `p` joins the wire of "outp" on `low`
-  latch_n.outn.gate.2: double_tail.stk:77:39: one of `latch_n`'s gate straps of "outn"
-  low.outn.latch_n.gate/latch_n.outn.gate.2.via: double_tail.stk:77:39: the via of the wire of "outn" on `low` over one of `latch_n`'s gate straps of "outn"
-  n@low: double_tail.stk:77:54: the via where `n` joins the wire of "outn" on `low`
-  latch_n.outp.gate.3: double_tail.stk:78:42: one of `latch_n`'s gate straps of "outp"
-  low.outp.p/latch_n.outp.gate.3.via: double_tail.stk:78:42: the via of the wire of "outp" on `low` over one of `latch_n`'s gate straps of "outp"
-  low.outn.end.left: double_tail.stk:79:39: the free end of the wire of "outn" on `low`
-  u@low: double_tail.stk:79:46: the junction where `u` joins the wire of "outn" on `low`
-  q@low: double_tail.stk:79:49: the via where `q` joins the wire of "outn" on `low`
+  latch_n.outn.gate.2: double_tail.stk:77:48: one of `latch_n`'s gate straps of "outn"
+  low.outn.latch_n.gate/latch_n.outn.gate.2.via: double_tail.stk:77:48: the via of the wire of "outn" on `low` over one of `latch_n`'s gate straps of "outn"
+  n@low: double_tail.stk:77:63: the via where `n` joins the wire of "outn" on `low`
+  latch_n.outp.gate.3: double_tail.stk:78:51: one of `latch_n`'s gate straps of "outp"
+  low.outp.p/latch_n.outp.gate.3.via: double_tail.stk:78:51: the via of the wire of "outp" on `low` over one of `latch_n`'s gate straps of "outp"
+  low.outn.end.left: double_tail.stk:79:45: the free end of the wire of "outn" on `low`
+  u@low: double_tail.stk:79:39: the junction where `u` joins the wire of "outn" on `low`
+  q@low: double_tail.stk:79:42: the via where `q` joins the wire of "outn" on `low`
   k@t_jogs: double_tail.stk:81:51: the via where `k` joins the wire of "clkb" on `t_jogs`
   e@t_jogs: double_tail.stk:81:54: the via where `e` joins the wire of "clkb" on `t_jogs`
   h@t_jogs: double_tail.stk:81:76: the via where `h` joins the wire of "clkb" on `t_jogs`
   l@t_jogs: double_tail.stk:81:79: the via where `l` joins the wire of "clkb" on `t_jogs`
-  latch_n.fn.gate.0: double_tail.stk:83:40: one of `latch_n`'s gate straps of "fn"
-  t_feedback.fn/latch_n.fn.gate.0.via: double_tail.stk:83:40: the via of the wire of "fn" on `t_feedback` over one of `latch_n`'s gate straps of "fn"
-  f@t_feedback: double_tail.stk:83:37: the via where `f` joins the wire of "fn" on `t_feedback`
+  latch_n.fn.gate.0: double_tail.stk:83:37: one of `latch_n`'s gate straps of "fn"
+  t_feedback.fn/latch_n.fn.gate.0.via: double_tail.stk:83:37: the via of the wire of "fn" on `t_feedback` over one of `latch_n`'s gate straps of "fn"
+  f@t_feedback: double_tail.stk:83:52: the via where `f` joins the wire of "fn" on `t_feedback`
   latch_n.fp.gate.1: double_tail.stk:84:37: one of `latch_n`'s gate straps of "fp"
   t_feedback.fp/latch_n.fp.gate.1.via: double_tail.stk:84:37: the via of the wire of "fp" on `t_feedback` over one of `latch_n`'s gate straps of "fp"
   g@t_feedback: double_tail.stk:84:52: the via where `g` joins the wire of "fp" on `t_feedback`
-  latch_n.outp.sd.6: double_tail.stk:90:50: one of `latch_n`'s contacts of "outp"
-  t_latch_n.outp/latch_n.outp.sd.6.via: double_tail.stk:90:50: the via of the wire of "outp" on `t_latch_n` over one of `latch_n`'s contacts of "outp"
-  latch_n.outp.sd.7: double_tail.stk:90:50: one of `latch_n`'s contacts of "outp"
-  t_latch_n.outp/latch_n.outp.sd.7.via: double_tail.stk:90:50: the via of the wire of "outp" on `t_latch_n` over one of `latch_n`'s contacts of "outp"
-  o@t_latch_n: double_tail.stk:90:47: the via where `o` joins the wire of "outp" on `t_latch_n`
+  latch_n.outp.sd.6: double_tail.stk:90:47: one of `latch_n`'s contacts of "outp"
+  t_latch_n.outp/latch_n.outp.sd.6.via: double_tail.stk:90:47: the via of the wire of "outp" on `t_latch_n` over one of `latch_n`'s contacts of "outp"
+  latch_n.outp.sd.7: double_tail.stk:90:47: one of `latch_n`'s contacts of "outp"
+  t_latch_n.outp/latch_n.outp.sd.7.via: double_tail.stk:90:47: the via of the wire of "outp" on `t_latch_n` over one of `latch_n`'s contacts of "outp"
+  o@t_latch_n: double_tail.stk:90:66: the via where `o` joins the wire of "outp" on `t_latch_n`
   latch_n.outn.sd.4: double_tail.stk:91:47: one of `latch_n`'s contacts of "outn"
   t_latch_n.outn/latch_n.outn.sd.4.via: double_tail.stk:91:47: the via of the wire of "outn" on `t_latch_n` over one of `latch_n`'s contacts of "outn"
   latch_n.outn.sd.5: double_tail.stk:91:47: one of `latch_n`'s contacts of "outn"
@@ -1090,11 +1090,11 @@ provenance:
   vss/latch_n.vss.sd.12: double_tail.stk:98:21: the pin of `vss` where one of `latch_n`'s contacts of "vss" is strapped to it
   input.vss.sd.15: double_tail.stk:99:21: one of `input`'s contacts of "vss"
   vss/input.vss.sd.15: double_tail.stk:99:21: the pin of `vss` where one of `input`'s contacts of "vss" is strapped to it
-  input.fn.sd.3: double_tail.stk:111:48: one of `input`'s contacts of "fn"
-  t_input.fn/input.fn.sd.3.via: double_tail.stk:111:48: the via of the wire of "fn" on `t_input` over one of `input`'s contacts of "fn"
-  input.fn.sd.4: double_tail.stk:111:48: one of `input`'s contacts of "fn"
-  t_input.fn/input.fn.sd.4.via: double_tail.stk:111:48: the via of the wire of "fn" on `t_input` over one of `input`'s contacts of "fn"
-  f@t_input: double_tail.stk:111:45: the via where `f` joins the wire of "fn" on `t_input`
+  input.fn.sd.3: double_tail.stk:111:45: one of `input`'s contacts of "fn"
+  t_input.fn/input.fn.sd.3.via: double_tail.stk:111:45: the via of the wire of "fn" on `t_input` over one of `input`'s contacts of "fn"
+  input.fn.sd.4: double_tail.stk:111:45: one of `input`'s contacts of "fn"
+  t_input.fn/input.fn.sd.4.via: double_tail.stk:111:45: the via of the wire of "fn" on `t_input` over one of `input`'s contacts of "fn"
+  f@t_input: double_tail.stk:111:62: the via where `f` joins the wire of "fn" on `t_input`
   input.fp.sd.5: double_tail.stk:112:45: one of `input`'s contacts of "fp"
   t_input.fp/input.fp.sd.5.via: double_tail.stk:112:45: the via of the wire of "fp" on `t_input` over one of `input`'s contacts of "fp"
   input.fp.sd.6: double_tail.stk:112:45: one of `input`'s contacts of "fp"
@@ -1116,47 +1116,47 @@ provenance:
   t_tail1.tail1/input.tail1.sd.13.via: double_tail.stk:114:61: the via of the wire of "tail1" on `t_tail1` over one of `input`'s contacts of "tail1"
   input.tail1.sd.14: double_tail.stk:114:61: one of `input`'s contacts of "tail1"
   t_tail1.tail1/input.tail1.sd.14.via: double_tail.stk:114:61: the via of the wire of "tail1" on `t_tail1` over one of `input`'s contacts of "tail1"
-  input.inp.gate.2: double_tail.stk:119:52: one of `input`'s gate straps of "inp"
-  inp/input.inp.gate.2.via: double_tail.stk:119:52: the via of the wire of "inp" on `t_inputs` over one of `input`'s gate straps of "inp"
-  inp.left: double_tail.stk:119:45: the free end of the wire of "inp" on `t_inputs`
+  input.inp.gate.2: double_tail.stk:119:45: one of `input`'s gate straps of "inp"
+  inp/input.inp.gate.2.via: double_tail.stk:119:45: the via of the wire of "inp" on `t_inputs` over one of `input`'s gate straps of "inp"
+  inp.left: double_tail.stk:119:58: the free end of the wire of "inp" on `t_inputs`
   input.inn.gate.1: double_tail.stk:120:45: one of `input`'s gate straps of "inn"
   inn/input.inn.gate.1.via: double_tail.stk:120:45: the via of the wire of "inn" on `t_inputs` over one of `input`'s gate straps of "inn"
   inn.right: double_tail.stk:120:58: the free end of the wire of "inn" on `t_inputs`
-  precharge.clkb.gate.1: double_tail.stk:123:40: one of `precharge`'s gate straps of "clkb" in its left half
-  t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via: double_tail.stk:123:40: the via of the wire of "clkb" on `t_dummy_gates` over one of `precharge`'s gate straps of "clkb" in its left half
-  e@t_dummy_gates: double_tail.stk:123:63: the landing of `e` on the wire of "clkb" on `t_dummy_gates` among the sets in its brackets
-  precharge.clkb.gate.2: double_tail.stk:124:40: one of `precharge`'s gate straps of "clkb" in its right half
-  t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:124:40: the via of the wire of "clkb" on `t_dummy_gates` over one of `precharge`'s gate straps of "clkb" in its right half
-  h@t_dummy_gates: double_tail.stk:124:64: the landing of `h` on the wire of "clkb" on `t_dummy_gates` among the sets in its brackets
-  input.clk.gate.0: double_tail.stk:128:53: one of `input`'s gate straps of "clk"
-  clk_wire/input.clk.gate.0.via: double_tail.stk:128:53: the via of the wire of "clk" on `t_clk` over one of `input`'s gate straps of "clk" and the one of `precharge`'s gate straps of "clk" that faces it
-  precharge.clk.gate.0: double_tail.stk:128:66: one of `precharge`'s gate straps of "clk"
-  c@t_clk: double_tail.stk:128:50: the via where `c` joins the wire of "clk" on `t_clk`
-  d@t_clk: double_tail.stk:128:83: the via where `d` joins the wire of "clk" on `t_clk`
-  precharge.fn.sd.3: double_tail.stk:135:48: one of `precharge`'s contacts of "fn"
-  t_precharge.fn/precharge.fn.sd.3.via: double_tail.stk:135:48: the via of the wire of "fn" on `t_precharge` over one of `precharge`'s contacts of "fn"
-  precharge.fn.sd.4: double_tail.stk:135:48: one of `precharge`'s contacts of "fn"
-  t_precharge.fn/precharge.fn.sd.4.via: double_tail.stk:135:48: the via of the wire of "fn" on `t_precharge` over one of `precharge`'s contacts of "fn"
-  f@t_precharge: double_tail.stk:135:45: the via where `f` joins the wire of "fn" on `t_precharge`
-  precharge.fp.sd.5: double_tail.stk:136:45: one of `precharge`'s contacts of "fp"
-  t_precharge.fp/precharge.fp.sd.5.via: double_tail.stk:136:45: the via of the wire of "fp" on `t_precharge` over one of `precharge`'s contacts of "fp"
-  precharge.fp.sd.6: double_tail.stk:136:45: one of `precharge`'s contacts of "fp"
-  t_precharge.fp/precharge.fp.sd.6.via: double_tail.stk:136:45: the via of the wire of "fp" on `t_precharge` over one of `precharge`'s contacts of "fp"
-  g@t_precharge: double_tail.stk:136:66: the via where `g` joins the wire of "fp" on `t_precharge`
-  precharge.vdd.sd.7: double_tail.stk:141:48: one of `precharge`'s contacts of "vdd"
-  vdd_bottom/precharge.vdd.sd.7: double_tail.stk:141:48: the pin of `vdd_bottom` where one of `precharge`'s contacts of "vdd" is strapped to it
-  v@strap.vdd.v-vdd_top: double_tail.stk:144:35: the via where `v` joins the strap strap.vdd.v-vdd_top
-  strap.vdd.v-vdd_top/vdd_top.pin: double_tail.stk:144:17: the pin where the strap strap.vdd.v-vdd_top lands on `vdd_top`
-  strap.vdd.v-vdd_top/vdd_top: double_tail.stk:144:17: the via where the strap strap.vdd.v-vdd_top lands on `vdd_top`
-  strap.vdd.vdd_top-w/vdd_top.pin: double_tail.stk:145:17: the pin where the strap strap.vdd.vdd_top-w lands on `vdd_top`
-  strap.vdd.vdd_top-w/vdd_top: double_tail.stk:145:17: the via where the strap strap.vdd.vdd_top-w lands on `vdd_top`
-  w@strap.vdd.vdd_top-w: double_tail.stk:145:44: the via where `w` joins the strap strap.vdd.vdd_top-w
-  v@strap.vdd.v-vdd_bottom: double_tail.stk:146:35: the via where `v` joins the strap strap.vdd.v-vdd_bottom
-  strap.vdd.v-vdd_bottom/vdd_bottom.pin: double_tail.stk:146:17: the pin where the strap strap.vdd.v-vdd_bottom lands on `vdd_bottom`
-  strap.vdd.v-vdd_bottom/vdd_bottom: double_tail.stk:146:17: the via where the strap strap.vdd.v-vdd_bottom lands on `vdd_bottom`
-  strap.vdd.vdd_bottom-w/vdd_bottom.pin: double_tail.stk:147:17: the pin where the strap strap.vdd.vdd_bottom-w lands on `vdd_bottom`
-  strap.vdd.vdd_bottom-w/vdd_bottom: double_tail.stk:147:17: the via where the strap strap.vdd.vdd_bottom-w lands on `vdd_bottom`
-  w@strap.vdd.vdd_bottom-w: double_tail.stk:147:47: the via where `w` joins the strap strap.vdd.vdd_bottom-w
+  precharge.clkb.gate.1: double_tail.stk:123:45: one of `precharge`'s gate straps of "clkb" in its left half
+  t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via: double_tail.stk:123:45: the via of the wire of "clkb" on `t_dummy_gates` over one of `precharge`'s gate straps of "clkb" in its left half
+  e@t_dummy_gates: double_tail.stk:123:68: the landing of `e` on the wire of "clkb" on `t_dummy_gates` beside its contacts
+  precharge.clkb.gate.2: double_tail.stk:124:45: one of `precharge`'s gate straps of "clkb" in its right half
+  t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:124:45: the via of the wire of "clkb" on `t_dummy_gates` over one of `precharge`'s gate straps of "clkb" in its right half
+  h@t_dummy_gates: double_tail.stk:124:69: the landing of `h` on the wire of "clkb" on `t_dummy_gates` beside its contacts
+  input.clk.gate.0: double_tail.stk:130:37: one of `input`'s gate straps of "clk"
+  clk_wire/input.clk.gate.0.via: double_tail.stk:130:37: the via of the wire of "clk" on `t_clk` over one of `input`'s gate straps of "clk" and the one of `precharge`'s gate straps of "clk" that faces it
+  precharge.clk.gate.0: double_tail.stk:130:50: one of `precharge`'s gate straps of "clk"
+  c@t_clk: double_tail.stk:130:34: the via where `c` joins the wire of "clk" on `t_clk`
+  d@t_clk: double_tail.stk:130:67: the via where `d` joins the wire of "clk" on `t_clk`
+  precharge.fn.sd.3: double_tail.stk:139:45: one of `precharge`'s contacts of "fn"
+  t_precharge.fn/precharge.fn.sd.3.via: double_tail.stk:139:45: the via of the wire of "fn" on `t_precharge` over one of `precharge`'s contacts of "fn"
+  precharge.fn.sd.4: double_tail.stk:139:45: one of `precharge`'s contacts of "fn"
+  t_precharge.fn/precharge.fn.sd.4.via: double_tail.stk:139:45: the via of the wire of "fn" on `t_precharge` over one of `precharge`'s contacts of "fn"
+  f@t_precharge: double_tail.stk:139:66: the via where `f` joins the wire of "fn" on `t_precharge`
+  precharge.fp.sd.5: double_tail.stk:140:45: one of `precharge`'s contacts of "fp"
+  t_precharge.fp/precharge.fp.sd.5.via: double_tail.stk:140:45: the via of the wire of "fp" on `t_precharge` over one of `precharge`'s contacts of "fp"
+  precharge.fp.sd.6: double_tail.stk:140:45: one of `precharge`'s contacts of "fp"
+  t_precharge.fp/precharge.fp.sd.6.via: double_tail.stk:140:45: the via of the wire of "fp" on `t_precharge` over one of `precharge`'s contacts of "fp"
+  g@t_precharge: double_tail.stk:140:66: the via where `g` joins the wire of "fp" on `t_precharge`
+  precharge.vdd.sd.7: double_tail.stk:145:48: one of `precharge`'s contacts of "vdd"
+  vdd_bottom/precharge.vdd.sd.7: double_tail.stk:145:48: the pin of `vdd_bottom` where one of `precharge`'s contacts of "vdd" is strapped to it
+  v@strap.vdd.v-vdd_top: double_tail.stk:148:35: the via where `v` joins the strap strap.vdd.v-vdd_top
+  strap.vdd.v-vdd_top/vdd_top.pin: double_tail.stk:148:17: the pin where the strap strap.vdd.v-vdd_top lands on `vdd_top`
+  strap.vdd.v-vdd_top/vdd_top: double_tail.stk:148:17: the via where the strap strap.vdd.v-vdd_top lands on `vdd_top`
+  strap.vdd.vdd_top-w/vdd_top.pin: double_tail.stk:149:17: the pin where the strap strap.vdd.vdd_top-w lands on `vdd_top`
+  strap.vdd.vdd_top-w/vdd_top: double_tail.stk:149:17: the via where the strap strap.vdd.vdd_top-w lands on `vdd_top`
+  w@strap.vdd.vdd_top-w: double_tail.stk:149:44: the via where `w` joins the strap strap.vdd.vdd_top-w
+  v@strap.vdd.v-vdd_bottom: double_tail.stk:150:35: the via where `v` joins the strap strap.vdd.v-vdd_bottom
+  strap.vdd.v-vdd_bottom/vdd_bottom.pin: double_tail.stk:150:17: the pin where the strap strap.vdd.v-vdd_bottom lands on `vdd_bottom`
+  strap.vdd.v-vdd_bottom/vdd_bottom: double_tail.stk:150:17: the via where the strap strap.vdd.v-vdd_bottom lands on `vdd_bottom`
+  strap.vdd.vdd_bottom-w/vdd_bottom.pin: double_tail.stk:151:17: the pin where the strap strap.vdd.vdd_bottom-w lands on `vdd_bottom`
+  strap.vdd.vdd_bottom-w/vdd_bottom: double_tail.stk:151:17: the via where the strap strap.vdd.vdd_bottom-w lands on `vdd_bottom`
+  w@strap.vdd.vdd_bottom-w: double_tail.stk:151:47: the via where `w` joins the strap strap.vdd.vdd_bottom-w
   v/vdd_bottom-vdd_top: double_tail.stk:26:17: a piece of `v`
   o/high-t_latch_p: double_tail.stk:27:17: a piece of `o`
   o/low-high: double_tail.stk:27:17: a piece of `o`
@@ -1186,7 +1186,7 @@ provenance:
   vdd_top/latch_p.vdd.sd.21.strap: double_tail.stk:50:45: the strap on m1 from one of `latch_p`'s contacts of "vdd" to `vdd_top`
   vdd_top/latch_p.vdd.sd.22.strap: double_tail.stk:50:45: the strap on m1 from one of `latch_p`'s contacts of "vdd" to `vdd_top`
   clkb/k-l: double_tail.stk:51:33: a piece of the wire of "clkb" on `t_clkb`
-  t_latch_p.outp/latch_p.outp.sd.7.escape: double_tail.stk:56:50: the escape from one of `latch_p`'s contacts of "outp" to the wire of "outp" on `t_latch_p`
+  t_latch_p.outp/latch_p.outp.sd.7.escape: double_tail.stk:56:47: the escape from one of `latch_p`'s contacts of "outp" to the wire of "outp" on `t_latch_p`
   t_latch_p.outp/o-latch_p.outp.sd.7: double_tail.stk:56:29: a piece of the wire of "outp" on `t_latch_p`
   t_latch_p.outn/latch_p.outn.sd.6.escape: double_tail.stk:57:47: the escape from one of `latch_p`'s contacts of "outn" to the wire of "outn" on `t_latch_p`
   t_latch_p.outn/latch_p.outn.sd.6-q: double_tail.stk:57:29: a piece of the wire of "outn" on `t_latch_p`
@@ -1211,34 +1211,34 @@ provenance:
   t_tail2.tail2/latch_p.tail2.sd.15-latch_p.tail2.sd.16: double_tail.stk:59:42: a piece of the wire of "tail2" on `t_tail2`
   t_tail2.tail2/latch_p.tail2.sd.16-latch_p.tail2.sd.17: double_tail.stk:59:42: a piece of the wire of "tail2" on `t_tail2`
   t_tail2.tail2/latch_p.tail2.sd.17-latch_p.tail2.sd.18: double_tail.stk:59:42: a piece of the wire of "tail2" on `t_tail2`
-  t_gates.clk.latch_p.left.gate/latch_p.clk.gate.0.escape: double_tail.stk:64:39: the escape from one of `latch_p`'s gate straps of "clk" in its left half to the wire of "clk" on `t_gates`
-  t_gates.clkb.latch_p.left.gate/latch_p.clkb.gate.2.escape: double_tail.stk:65:40: the escape from one of `latch_p`'s gate straps of "clkb" in its left half to the wire of "clkb" on `t_gates`
-  t_gates.clkb.latch_p.right.gate/latch_p.clkb.gate.3.escape: double_tail.stk:66:40: the escape from one of `latch_p`'s gate straps of "clkb" in its right half to the wire of "clkb" on `t_gates`
-  t_gates.clk.latch_p.right.gate/latch_p.clk.gate.1.escape: double_tail.stk:67:39: the escape from one of `latch_p`'s gate straps of "clk" in its right half to the wire of "clk" on `t_gates`
+  t_gates.clk.latch_p.left.gate/latch_p.clk.gate.0.escape: double_tail.stk:64:44: the escape from one of `latch_p`'s gate straps of "clk" in its left half to the wire of "clk" on `t_gates`
+  t_gates.clkb.latch_p.left.gate/latch_p.clkb.gate.2.escape: double_tail.stk:65:45: the escape from one of `latch_p`'s gate straps of "clkb" in its left half to the wire of "clkb" on `t_gates`
+  t_gates.clkb.latch_p.right.gate/latch_p.clkb.gate.3.escape: double_tail.stk:66:45: the escape from one of `latch_p`'s gate straps of "clkb" in its right half to the wire of "clkb" on `t_gates`
+  t_gates.clk.latch_p.right.gate/latch_p.clk.gate.1.escape: double_tail.stk:67:44: the escape from one of `latch_p`'s gate straps of "clk" in its right half to the wire of "clk" on `t_gates`
   high.outp.o/o-t: double_tail.stk:70:21: a piece of the wire of "outp" on `high`
   high.outp.o/t-right: double_tail.stk:70:21: a piece of the wire of "outp" on `high`
-  high.outn.n/latch_p.outn.gate.4.escape: double_tail.stk:71:42: the escape from one of `latch_p`'s gate straps of "outn" to the wire of "outn" on `high`
+  high.outn.n/latch_p.outn.gate.4.escape: double_tail.stk:71:51: the escape from one of `latch_p`'s gate straps of "outn" to the wire of "outn" on `high`
   high.outn.n/n-latch_p.outn.gate.4: double_tail.stk:71:21: a piece of the wire of "outn" on `high`
   high.outn.n_high/n-u: double_tail.stk:72:21: a piece of the wire of "outn" on `high`
   high.outn.n_high/u-q: double_tail.stk:72:21: a piece of the wire of "outn" on `high`
-  high.outp.latch_p.gate/latch_p.outp.gate.5.escape: double_tail.stk:73:39: the escape from one of `latch_p`'s gate straps of "outp" to the wire of "outp" on `high`
+  high.outp.latch_p.gate/latch_p.outp.gate.5.escape: double_tail.stk:73:48: the escape from one of `latch_p`'s gate straps of "outp" to the wire of "outp" on `high`
   high.outp.latch_p.gate/latch_p.outp.gate.5-p: double_tail.stk:73:21: a piece of the wire of "outp" on `high`
   low.outp.o/o-t: double_tail.stk:76:21: a piece of the wire of "outp" on `low`
   low.outp.o/t-p: double_tail.stk:76:21: a piece of the wire of "outp" on `low`
-  low.outn.latch_n.gate/latch_n.outn.gate.2.escape: double_tail.stk:77:39: the escape from one of `latch_n`'s gate straps of "outn" to the wire of "outn" on `low`
+  low.outn.latch_n.gate/latch_n.outn.gate.2.escape: double_tail.stk:77:48: the escape from one of `latch_n`'s gate straps of "outn" to the wire of "outn" on `low`
   low.outn.latch_n.gate/latch_n.outn.gate.2-n: double_tail.stk:77:21: a piece of the wire of "outn" on `low`
-  low.outp.p/latch_n.outp.gate.3.escape: double_tail.stk:78:42: the escape from one of `latch_n`'s gate straps of "outp" to the wire of "outp" on `low`
+  low.outp.p/latch_n.outp.gate.3.escape: double_tail.stk:78:51: the escape from one of `latch_n`'s gate straps of "outp" to the wire of "outp" on `low`
   low.outp.p/p-latch_n.outp.gate.3: double_tail.stk:78:21: a piece of the wire of "outp" on `low`
   low.outn.end/left-u: double_tail.stk:79:21: a piece of the wire of "outn" on `low`
   low.outn.end/u-q: double_tail.stk:79:21: a piece of the wire of "outn" on `low`
   t_jogs.clkb.k/k-e: double_tail.stk:81:33: a piece of the wire of "clkb" on `t_jogs`
   t_jogs.clkb.h/h-l: double_tail.stk:81:58: a piece of the wire of "clkb" on `t_jogs`
-  t_feedback.fn/latch_n.fn.gate.0.escape: double_tail.stk:83:40: the escape from one of `latch_n`'s gate straps of "fn" to the wire of "fn" on `t_feedback`
+  t_feedback.fn/latch_n.fn.gate.0.escape: double_tail.stk:83:37: the escape from one of `latch_n`'s gate straps of "fn" to the wire of "fn" on `t_feedback`
   t_feedback.fn/f-latch_n.fn.gate.0: double_tail.stk:83:21: a piece of the wire of "fn" on `t_feedback`
   t_feedback.fp/latch_n.fp.gate.1.escape: double_tail.stk:84:37: the escape from one of `latch_n`'s gate straps of "fp" to the wire of "fp" on `t_feedback`
   t_feedback.fp/latch_n.fp.gate.1-g: double_tail.stk:84:21: a piece of the wire of "fp" on `t_feedback`
-  t_latch_n.outp/latch_n.outp.sd.6.escape: double_tail.stk:90:50: the escape from one of `latch_n`'s contacts of "outp" to the wire of "outp" on `t_latch_n`
-  t_latch_n.outp/latch_n.outp.sd.7.escape: double_tail.stk:90:50: the escape from one of `latch_n`'s contacts of "outp" to the wire of "outp" on `t_latch_n`
+  t_latch_n.outp/latch_n.outp.sd.6.escape: double_tail.stk:90:47: the escape from one of `latch_n`'s contacts of "outp" to the wire of "outp" on `t_latch_n`
+  t_latch_n.outp/latch_n.outp.sd.7.escape: double_tail.stk:90:47: the escape from one of `latch_n`'s contacts of "outp" to the wire of "outp" on `t_latch_n`
   t_latch_n.outp/o-latch_n.outp.sd.6: double_tail.stk:90:29: a piece of the wire of "outp" on `t_latch_n`
   t_latch_n.outp/latch_n.outp.sd.6-latch_n.outp.sd.7: double_tail.stk:90:29: a piece of the wire of "outp" on `t_latch_n`
   t_latch_n.outn/latch_n.outn.sd.4.escape: double_tail.stk:91:47: the escape from one of `latch_n`'s contacts of "outn" to the wire of "outn" on `t_latch_n`
@@ -1251,8 +1251,8 @@ provenance:
   vss/latch_n.vss.sd.11.strap: double_tail.stk:98:21: the strap on m1 from one of `latch_n`'s contacts of "vss" to `vss`
   vss/latch_n.vss.sd.12.strap: double_tail.stk:98:21: the strap on m1 from one of `latch_n`'s contacts of "vss" to `vss`
   vss/input.vss.sd.15.strap: double_tail.stk:99:21: the strap on m1 from one of `input`'s contacts of "vss" to `vss`
-  t_input.fn/input.fn.sd.3.escape: double_tail.stk:111:48: the escape from one of `input`'s contacts of "fn" to the wire of "fn" on `t_input`
-  t_input.fn/input.fn.sd.4.escape: double_tail.stk:111:48: the escape from one of `input`'s contacts of "fn" to the wire of "fn" on `t_input`
+  t_input.fn/input.fn.sd.3.escape: double_tail.stk:111:45: the escape from one of `input`'s contacts of "fn" to the wire of "fn" on `t_input`
+  t_input.fn/input.fn.sd.4.escape: double_tail.stk:111:45: the escape from one of `input`'s contacts of "fn" to the wire of "fn" on `t_input`
   t_input.fn/f-input.fn.sd.3: double_tail.stk:111:29: a piece of the wire of "fn" on `t_input`
   t_input.fn/input.fn.sd.3-input.fn.sd.4: double_tail.stk:111:29: a piece of the wire of "fn" on `t_input`
   t_input.fp/input.fp.sd.5.escape: double_tail.stk:112:45: the escape from one of `input`'s contacts of "fp" to the wire of "fp" on `t_input`
@@ -1274,30 +1274,30 @@ provenance:
   t_tail1.tail1/input.tail1.sd.11-input.tail1.sd.12: double_tail.stk:114:42: a piece of the wire of "tail1" on `t_tail1`
   t_tail1.tail1/input.tail1.sd.12-input.tail1.sd.13: double_tail.stk:114:42: a piece of the wire of "tail1" on `t_tail1`
   t_tail1.tail1/input.tail1.sd.13-input.tail1.sd.14: double_tail.stk:114:42: a piece of the wire of "tail1" on `t_tail1`
-  inp/input.inp.gate.2.escape: double_tail.stk:119:52: the escape from one of `input`'s gate straps of "inp" to the wire of "inp" on `t_inputs`
+  inp/input.inp.gate.2.escape: double_tail.stk:119:45: the escape from one of `input`'s gate straps of "inp" to the wire of "inp" on `t_inputs`
   inp/left-input.inp.gate.2: double_tail.stk:119:21: a piece of the wire of "inp" on `t_inputs`
   inn/input.inn.gate.1.escape: double_tail.stk:120:45: the escape from one of `input`'s gate straps of "inn" to the wire of "inn" on `t_inputs`
   inn/input.inn.gate.1-right: double_tail.stk:120:21: a piece of the wire of "inn" on `t_inputs`
-  t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.escape: double_tail.stk:123:40: the escape from one of `precharge`'s gate straps of "clkb" in its left half to the wire of "clkb" on `t_dummy_gates`
-  t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.escape: double_tail.stk:124:40: the escape from one of `precharge`'s gate straps of "clkb" in its right half to the wire of "clkb" on `t_dummy_gates`
-  clk_wire/input.clk.gate.0.escape: double_tail.stk:128:53: the escape from one of `input`'s gate straps of "clk" to the wire of "clk" on `t_clk`
-  clk_wire/precharge.clk.gate.0.escape: double_tail.stk:128:66: the escape from one of `precharge`'s gate straps of "clk" to the wire of "clk" on `t_clk`
+  t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.escape: double_tail.stk:123:45: the escape from one of `precharge`'s gate straps of "clkb" in its left half to the wire of "clkb" on `t_dummy_gates`
+  t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.escape: double_tail.stk:124:45: the escape from one of `precharge`'s gate straps of "clkb" in its right half to the wire of "clkb" on `t_dummy_gates`
+  clk_wire/input.clk.gate.0.escape: double_tail.stk:130:37: the escape from one of `input`'s gate straps of "clk" to the wire of "clk" on `t_clk`
+  clk_wire/precharge.clk.gate.0.escape: double_tail.stk:130:50: the escape from one of `precharge`'s gate straps of "clk" to the wire of "clk" on `t_clk`
   clk_wire/c-input.clk.gate.0: double_tail.stk:128:21: a piece of the wire of "clk" on `t_clk`
   clk_wire/input.clk.gate.0-d: double_tail.stk:128:21: a piece of the wire of "clk" on `t_clk`
-  t_precharge.fn/precharge.fn.sd.3.escape: double_tail.stk:135:48: the escape from one of `precharge`'s contacts of "fn" to the wire of "fn" on `t_precharge`
-  t_precharge.fn/precharge.fn.sd.4.escape: double_tail.stk:135:48: the escape from one of `precharge`'s contacts of "fn" to the wire of "fn" on `t_precharge`
-  t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:135:29: a piece of the wire of "fn" on `t_precharge`
-  t_precharge.fn/precharge.fn.sd.3-precharge.fn.sd.4: double_tail.stk:135:29: a piece of the wire of "fn" on `t_precharge`
-  t_precharge.fp/precharge.fp.sd.5.escape: double_tail.stk:136:45: the escape from one of `precharge`'s contacts of "fp" to the wire of "fp" on `t_precharge`
-  t_precharge.fp/precharge.fp.sd.6.escape: double_tail.stk:136:45: the escape from one of `precharge`'s contacts of "fp" to the wire of "fp" on `t_precharge`
-  t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:136:29: a piece of the wire of "fp" on `t_precharge`
-  t_precharge.fp/precharge.fp.sd.6-g: double_tail.stk:136:29: a piece of the wire of "fp" on `t_precharge`
-  vdd_bottom/precharge.vdd.sd.7.strap: double_tail.stk:141:48: the strap on m1 from one of `precharge`'s contacts of "vdd" to `vdd_bottom`
-  strap.vdd.v-vdd_top/v-vdd_top: double_tail.stk:144:17: a piece of the strap strap.vdd.v-vdd_top
-  strap.vdd.vdd_top-w/vdd_top-w: double_tail.stk:145:17: a piece of the strap strap.vdd.vdd_top-w
-  strap.vdd.v-vdd_bottom/v-vdd_bottom: double_tail.stk:146:17: a piece of the strap strap.vdd.v-vdd_bottom
-  strap.vdd.vdd_bottom-w/vdd_bottom-w: double_tail.stk:147:17: a piece of the strap strap.vdd.vdd_bottom-w
-  t_latch_p.outp/latch_p.outp.sd.7: double_tail.stk:56:50: the access from the wire of "outp" on `t_latch_p` to one of `latch_p`'s contacts of "outp"
+  t_precharge.fn/precharge.fn.sd.3.escape: double_tail.stk:139:45: the escape from one of `precharge`'s contacts of "fn" to the wire of "fn" on `t_precharge`
+  t_precharge.fn/precharge.fn.sd.4.escape: double_tail.stk:139:45: the escape from one of `precharge`'s contacts of "fn" to the wire of "fn" on `t_precharge`
+  t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:139:29: a piece of the wire of "fn" on `t_precharge`
+  t_precharge.fn/precharge.fn.sd.3-precharge.fn.sd.4: double_tail.stk:139:29: a piece of the wire of "fn" on `t_precharge`
+  t_precharge.fp/precharge.fp.sd.5.escape: double_tail.stk:140:45: the escape from one of `precharge`'s contacts of "fp" to the wire of "fp" on `t_precharge`
+  t_precharge.fp/precharge.fp.sd.6.escape: double_tail.stk:140:45: the escape from one of `precharge`'s contacts of "fp" to the wire of "fp" on `t_precharge`
+  t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:140:29: a piece of the wire of "fp" on `t_precharge`
+  t_precharge.fp/precharge.fp.sd.6-g: double_tail.stk:140:29: a piece of the wire of "fp" on `t_precharge`
+  vdd_bottom/precharge.vdd.sd.7.strap: double_tail.stk:145:48: the strap on m1 from one of `precharge`'s contacts of "vdd" to `vdd_bottom`
+  strap.vdd.v-vdd_top/v-vdd_top: double_tail.stk:148:17: a piece of the strap strap.vdd.v-vdd_top
+  strap.vdd.vdd_top-w/vdd_top-w: double_tail.stk:149:17: a piece of the strap strap.vdd.vdd_top-w
+  strap.vdd.v-vdd_bottom/v-vdd_bottom: double_tail.stk:150:17: a piece of the strap strap.vdd.v-vdd_bottom
+  strap.vdd.vdd_bottom-w/vdd_bottom-w: double_tail.stk:151:17: a piece of the strap strap.vdd.vdd_bottom-w
+  t_latch_p.outp/latch_p.outp.sd.7: double_tail.stk:56:47: the access from the wire of "outp" on `t_latch_p` to one of `latch_p`'s contacts of "outp"
   t_latch_p.outn/latch_p.outn.sd.6: double_tail.stk:57:47: the access from the wire of "outn" on `t_latch_p` to one of `latch_p`'s contacts of "outn"
   t_tail2.tail2/latch_p.tail2.sd.8: double_tail.stk:59:61: the access from the wire of "tail2" on `t_tail2` to one of `latch_p`'s contacts of "tail2"
   t_tail2.tail2/latch_p.tail2.sd.9: double_tail.stk:59:61: the access from the wire of "tail2" on `t_tail2` to one of `latch_p`'s contacts of "tail2"
@@ -1310,22 +1310,22 @@ provenance:
   t_tail2.tail2/latch_p.tail2.sd.16: double_tail.stk:59:61: the access from the wire of "tail2" on `t_tail2` to one of `latch_p`'s contacts of "tail2"
   t_tail2.tail2/latch_p.tail2.sd.17: double_tail.stk:59:61: the access from the wire of "tail2" on `t_tail2` to one of `latch_p`'s contacts of "tail2"
   t_tail2.tail2/latch_p.tail2.sd.18: double_tail.stk:59:61: the access from the wire of "tail2" on `t_tail2` to one of `latch_p`'s contacts of "tail2"
-  t_gates.clk.latch_p.left.gate/latch_p.clk.gate.0: double_tail.stk:64:39: the access from the wire of "clk" on `t_gates` to one of `latch_p`'s gate straps of "clk" in its left half
-  t_gates.clkb.latch_p.left.gate/latch_p.clkb.gate.2: double_tail.stk:65:40: the access from the wire of "clkb" on `t_gates` to one of `latch_p`'s gate straps of "clkb" in its left half
-  t_gates.clkb.latch_p.right.gate/latch_p.clkb.gate.3: double_tail.stk:66:40: the access from the wire of "clkb" on `t_gates` to one of `latch_p`'s gate straps of "clkb" in its right half
-  t_gates.clk.latch_p.right.gate/latch_p.clk.gate.1: double_tail.stk:67:39: the access from the wire of "clk" on `t_gates` to one of `latch_p`'s gate straps of "clk" in its right half
-  high.outn.n/latch_p.outn.gate.4: double_tail.stk:71:42: the access from the wire of "outn" on `high` to one of `latch_p`'s gate straps of "outn"
-  high.outp.latch_p.gate/latch_p.outp.gate.5: double_tail.stk:73:39: the access from the wire of "outp" on `high` to one of `latch_p`'s gate straps of "outp"
-  low.outn.latch_n.gate/latch_n.outn.gate.2: double_tail.stk:77:39: the access from the wire of "outn" on `low` to one of `latch_n`'s gate straps of "outn"
-  low.outp.p/latch_n.outp.gate.3: double_tail.stk:78:42: the access from the wire of "outp" on `low` to one of `latch_n`'s gate straps of "outp"
-  t_feedback.fn/latch_n.fn.gate.0: double_tail.stk:83:40: the access from the wire of "fn" on `t_feedback` to one of `latch_n`'s gate straps of "fn"
+  t_gates.clk.latch_p.left.gate/latch_p.clk.gate.0: double_tail.stk:64:44: the access from the wire of "clk" on `t_gates` to one of `latch_p`'s gate straps of "clk" in its left half
+  t_gates.clkb.latch_p.left.gate/latch_p.clkb.gate.2: double_tail.stk:65:45: the access from the wire of "clkb" on `t_gates` to one of `latch_p`'s gate straps of "clkb" in its left half
+  t_gates.clkb.latch_p.right.gate/latch_p.clkb.gate.3: double_tail.stk:66:45: the access from the wire of "clkb" on `t_gates` to one of `latch_p`'s gate straps of "clkb" in its right half
+  t_gates.clk.latch_p.right.gate/latch_p.clk.gate.1: double_tail.stk:67:44: the access from the wire of "clk" on `t_gates` to one of `latch_p`'s gate straps of "clk" in its right half
+  high.outn.n/latch_p.outn.gate.4: double_tail.stk:71:51: the access from the wire of "outn" on `high` to one of `latch_p`'s gate straps of "outn"
+  high.outp.latch_p.gate/latch_p.outp.gate.5: double_tail.stk:73:48: the access from the wire of "outp" on `high` to one of `latch_p`'s gate straps of "outp"
+  low.outn.latch_n.gate/latch_n.outn.gate.2: double_tail.stk:77:48: the access from the wire of "outn" on `low` to one of `latch_n`'s gate straps of "outn"
+  low.outp.p/latch_n.outp.gate.3: double_tail.stk:78:51: the access from the wire of "outp" on `low` to one of `latch_n`'s gate straps of "outp"
+  t_feedback.fn/latch_n.fn.gate.0: double_tail.stk:83:37: the access from the wire of "fn" on `t_feedback` to one of `latch_n`'s gate straps of "fn"
   t_feedback.fp/latch_n.fp.gate.1: double_tail.stk:84:37: the access from the wire of "fp" on `t_feedback` to one of `latch_n`'s gate straps of "fp"
-  t_latch_n.outp/latch_n.outp.sd.6: double_tail.stk:90:50: the access from the wire of "outp" on `t_latch_n` to one of `latch_n`'s contacts of "outp"
-  t_latch_n.outp/latch_n.outp.sd.7: double_tail.stk:90:50: the access from the wire of "outp" on `t_latch_n` to one of `latch_n`'s contacts of "outp"
+  t_latch_n.outp/latch_n.outp.sd.6: double_tail.stk:90:47: the access from the wire of "outp" on `t_latch_n` to one of `latch_n`'s contacts of "outp"
+  t_latch_n.outp/latch_n.outp.sd.7: double_tail.stk:90:47: the access from the wire of "outp" on `t_latch_n` to one of `latch_n`'s contacts of "outp"
   t_latch_n.outn/latch_n.outn.sd.4: double_tail.stk:91:47: the access from the wire of "outn" on `t_latch_n` to one of `latch_n`'s contacts of "outn"
   t_latch_n.outn/latch_n.outn.sd.5: double_tail.stk:91:47: the access from the wire of "outn" on `t_latch_n` to one of `latch_n`'s contacts of "outn"
-  t_input.fn/input.fn.sd.3: double_tail.stk:111:48: the access from the wire of "fn" on `t_input` to one of `input`'s contacts of "fn"
-  t_input.fn/input.fn.sd.4: double_tail.stk:111:48: the access from the wire of "fn" on `t_input` to one of `input`'s contacts of "fn"
+  t_input.fn/input.fn.sd.3: double_tail.stk:111:45: the access from the wire of "fn" on `t_input` to one of `input`'s contacts of "fn"
+  t_input.fn/input.fn.sd.4: double_tail.stk:111:45: the access from the wire of "fn" on `t_input` to one of `input`'s contacts of "fn"
   t_input.fp/input.fp.sd.5: double_tail.stk:112:45: the access from the wire of "fp" on `t_input` to one of `input`'s contacts of "fp"
   t_input.fp/input.fp.sd.6: double_tail.stk:112:45: the access from the wire of "fp" on `t_input` to one of `input`'s contacts of "fp"
   t_tail1.tail1/input.tail1.sd.7: double_tail.stk:114:61: the access from the wire of "tail1" on `t_tail1` to one of `input`'s contacts of "tail1"
@@ -1336,16 +1336,16 @@ provenance:
   t_tail1.tail1/input.tail1.sd.12: double_tail.stk:114:61: the access from the wire of "tail1" on `t_tail1` to one of `input`'s contacts of "tail1"
   t_tail1.tail1/input.tail1.sd.13: double_tail.stk:114:61: the access from the wire of "tail1" on `t_tail1` to one of `input`'s contacts of "tail1"
   t_tail1.tail1/input.tail1.sd.14: double_tail.stk:114:61: the access from the wire of "tail1" on `t_tail1` to one of `input`'s contacts of "tail1"
-  inp/input.inp.gate.2: double_tail.stk:119:52: the access from the wire of "inp" on `t_inputs` to one of `input`'s gate straps of "inp"
+  inp/input.inp.gate.2: double_tail.stk:119:45: the access from the wire of "inp" on `t_inputs` to one of `input`'s gate straps of "inp"
   inn/input.inn.gate.1: double_tail.stk:120:45: the access from the wire of "inn" on `t_inputs` to one of `input`'s gate straps of "inn"
-  t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1: double_tail.stk:123:40: the access from the wire of "clkb" on `t_dummy_gates` to one of `precharge`'s gate straps of "clkb" in its left half
-  t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2: double_tail.stk:124:40: the access from the wire of "clkb" on `t_dummy_gates` to one of `precharge`'s gate straps of "clkb" in its right half
-  clk_wire/input.clk.gate.0: double_tail.stk:128:53: the access from the wire of "clk" on `t_clk` to one of `input`'s gate straps of "clk"
-  clk_wire/precharge.clk.gate.0: double_tail.stk:128:66: the access from the wire of "clk" on `t_clk` to one of `precharge`'s gate straps of "clk"
-  t_precharge.fn/precharge.fn.sd.3: double_tail.stk:135:48: the access from the wire of "fn" on `t_precharge` to one of `precharge`'s contacts of "fn"
-  t_precharge.fn/precharge.fn.sd.4: double_tail.stk:135:48: the access from the wire of "fn" on `t_precharge` to one of `precharge`'s contacts of "fn"
-  t_precharge.fp/precharge.fp.sd.5: double_tail.stk:136:45: the access from the wire of "fp" on `t_precharge` to one of `precharge`'s contacts of "fp"
-  t_precharge.fp/precharge.fp.sd.6: double_tail.stk:136:45: the access from the wire of "fp" on `t_precharge` to one of `precharge`'s contacts of "fp"
+  t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1: double_tail.stk:123:45: the access from the wire of "clkb" on `t_dummy_gates` to one of `precharge`'s gate straps of "clkb" in its left half
+  t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2: double_tail.stk:124:45: the access from the wire of "clkb" on `t_dummy_gates` to one of `precharge`'s gate straps of "clkb" in its right half
+  clk_wire/input.clk.gate.0: double_tail.stk:130:37: the access from the wire of "clk" on `t_clk` to one of `input`'s gate straps of "clk"
+  clk_wire/precharge.clk.gate.0: double_tail.stk:130:50: the access from the wire of "clk" on `t_clk` to one of `precharge`'s gate straps of "clk"
+  t_precharge.fn/precharge.fn.sd.3: double_tail.stk:139:45: the access from the wire of "fn" on `t_precharge` to one of `precharge`'s contacts of "fn"
+  t_precharge.fn/precharge.fn.sd.4: double_tail.stk:139:45: the access from the wire of "fn" on `t_precharge` to one of `precharge`'s contacts of "fn"
+  t_precharge.fp/precharge.fp.sd.5: double_tail.stk:140:45: the access from the wire of "fp" on `t_precharge` to one of `precharge`'s contacts of "fp"
+  t_precharge.fp/precharge.fp.sd.6: double_tail.stk:140:45: the access from the wire of "fp" on `t_precharge` to one of `precharge`'s contacts of "fp"
   left_to_right(v, o)/v/vdd_bottom-vdd_top/o/high-t_latch_p: double_tail.stk:27:17: the order of `v` left of `o`, as `columns` writes them and their metal on m3 overlaps in height
   left_to_right(v, f)/v/vdd_bottom-vdd_top/f/t_input-t_feedback: double_tail.stk:28:17: the order of `v` left of `f`, as `columns` writes them and their metal on m3 overlaps in height
   left_to_right(v, c)/v/vdd_bottom-vdd_top/c/t_clk-t_gates: double_tail.stk:32:17: the order of `v` left of `c`, as `columns` writes them and their metal on m3 overlaps in height
@@ -1502,10 +1502,10 @@ provenance:
   top_to_bottom(t_latch_p, t_dummy_gates)/t_latch_p.outp/o-latch_p.outp.sd.7/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_latch_p` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_latch_p, t_dummy_gates)/t_latch_p.outn/latch_p.outn.sd.6-q/t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via: double_tail.stk:122:17: the order of `t_latch_p` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_latch_p, t_dummy_gates)/t_latch_p.outn/latch_p.outn.sd.6-q/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_latch_p` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_latch_p, t_precharge)/t_latch_p.outp/o-latch_p.outp.sd.7/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_latch_p` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_latch_p, t_precharge)/t_latch_p.outp/o-latch_p.outp.sd.7/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_latch_p` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_latch_p, t_precharge)/t_latch_p.outn/latch_p.outn.sd.6-q/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_latch_p` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_latch_p, t_precharge)/t_latch_p.outn/latch_p.outn.sd.6-q/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_latch_p` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_latch_p, t_precharge)/t_latch_p.outp/o-latch_p.outp.sd.7/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_latch_p` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_latch_p, t_precharge)/t_latch_p.outp/o-latch_p.outp.sd.7/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_latch_p` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_latch_p, t_precharge)/t_latch_p.outn/latch_p.outn.sd.6-q/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_latch_p` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_latch_p, t_precharge)/t_latch_p.outn/latch_p.outn.sd.6-q/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_latch_p` above `t_precharge`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_tail2, t_gates)/t_tail2.tail2/latch_p.tail2.sd.8-latch_p.tail2.sd.9/t_gates.clk.latch_p.left.gate/latch_p.clk.gate.0.via: double_tail.stk:63:17: the order of `t_tail2` above `t_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_tail2, t_gates)/t_tail2.tail2/latch_p.tail2.sd.8-latch_p.tail2.sd.9/t_gates.clkb.latch_p.left.gate/latch_p.clkb.gate.2.via: double_tail.stk:63:17: the order of `t_tail2` above `t_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_tail2, t_gates)/t_tail2.tail2/latch_p.tail2.sd.8-latch_p.tail2.sd.9/t_gates.clkb.latch_p.right.gate/latch_p.clkb.gate.3.via: double_tail.stk:63:17: the order of `t_tail2` above `t_gates`, as the frame's lines write them and both have wires on m2
@@ -1527,8 +1527,8 @@ provenance:
   top_to_bottom(t_tail2, t_inputs)/t_tail2.tail2/latch_p.tail2.sd.8-latch_p.tail2.sd.9/inn/input.inn.gate.1-right: double_tail.stk:118:17: the order of `t_tail2` above `t_inputs`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_tail2, t_dummy_gates)/t_tail2.tail2/latch_p.tail2.sd.8-latch_p.tail2.sd.9/t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via: double_tail.stk:122:17: the order of `t_tail2` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_tail2, t_dummy_gates)/t_tail2.tail2/latch_p.tail2.sd.8-latch_p.tail2.sd.9/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_tail2` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_tail2, t_precharge)/t_tail2.tail2/latch_p.tail2.sd.8-latch_p.tail2.sd.9/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_tail2` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_tail2, t_precharge)/t_tail2.tail2/latch_p.tail2.sd.8-latch_p.tail2.sd.9/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_tail2` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_tail2, t_precharge)/t_tail2.tail2/latch_p.tail2.sd.8-latch_p.tail2.sd.9/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_tail2` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_tail2, t_precharge)/t_tail2.tail2/latch_p.tail2.sd.8-latch_p.tail2.sd.9/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_tail2` above `t_precharge`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_gates, high)/t_gates.clk.latch_p.left.gate/latch_p.clk.gate.0.via/high.outn.n/n-latch_p.outn.gate.4: double_tail.stk:69:17: the order of `t_gates` above `high`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_gates, high)/t_gates.clk.latch_p.left.gate/latch_p.clk.gate.0.via/high.outp.latch_p.gate/latch_p.outp.gate.5-p: double_tail.stk:69:17: the order of `t_gates` above `high`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_gates, high)/t_gates.clkb.latch_p.left.gate/latch_p.clkb.gate.2.via/high.outn.n/n-latch_p.outn.gate.4: double_tail.stk:69:17: the order of `t_gates` above `high`, as the frame's lines write them and both have wires on m2
@@ -1597,14 +1597,14 @@ provenance:
   top_to_bottom(t_gates, t_dummy_gates)/t_gates.clkb.latch_p.right.gate/latch_p.clkb.gate.3.via/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_gates` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_gates, t_dummy_gates)/t_gates.clk.latch_p.right.gate/latch_p.clk.gate.1.via/t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via: double_tail.stk:122:17: the order of `t_gates` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_gates, t_dummy_gates)/t_gates.clk.latch_p.right.gate/latch_p.clk.gate.1.via/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_gates` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_gates, t_precharge)/t_gates.clk.latch_p.left.gate/latch_p.clk.gate.0.via/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_gates, t_precharge)/t_gates.clk.latch_p.left.gate/latch_p.clk.gate.0.via/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_gates, t_precharge)/t_gates.clkb.latch_p.left.gate/latch_p.clkb.gate.2.via/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_gates, t_precharge)/t_gates.clkb.latch_p.left.gate/latch_p.clkb.gate.2.via/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_gates, t_precharge)/t_gates.clkb.latch_p.right.gate/latch_p.clkb.gate.3.via/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_gates, t_precharge)/t_gates.clkb.latch_p.right.gate/latch_p.clkb.gate.3.via/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_gates, t_precharge)/t_gates.clk.latch_p.right.gate/latch_p.clk.gate.1.via/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_gates, t_precharge)/t_gates.clk.latch_p.right.gate/latch_p.clk.gate.1.via/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_gates, t_precharge)/t_gates.clk.latch_p.left.gate/latch_p.clk.gate.0.via/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_gates, t_precharge)/t_gates.clk.latch_p.left.gate/latch_p.clk.gate.0.via/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_gates, t_precharge)/t_gates.clkb.latch_p.left.gate/latch_p.clkb.gate.2.via/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_gates, t_precharge)/t_gates.clkb.latch_p.left.gate/latch_p.clkb.gate.2.via/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_gates, t_precharge)/t_gates.clkb.latch_p.right.gate/latch_p.clkb.gate.3.via/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_gates, t_precharge)/t_gates.clkb.latch_p.right.gate/latch_p.clkb.gate.3.via/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_gates, t_precharge)/t_gates.clk.latch_p.right.gate/latch_p.clk.gate.1.via/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_gates, t_precharge)/t_gates.clk.latch_p.right.gate/latch_p.clk.gate.1.via/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
   top_to_bottom(high, low)/high.outp.o/o-t/low.outp.o/o-t: double_tail.stk:75:17: the order of `high` above `low`, as the frame's lines write them and both have wires on m4
   top_to_bottom(high, low)/high.outp.o/o-t/low.outn.end/left-u: double_tail.stk:75:17: the order of `high` above `low`, as the frame's lines write them and both have wires on m4
   top_to_bottom(high, low)/high.outn.n/n-latch_p.outn.gate.4/low.outn.latch_n.gate/latch_n.outn.gate.2-n: double_tail.stk:75:17: the order of `high` above `low`, as the frame's lines write them and both have wires on m2
@@ -1641,10 +1641,10 @@ provenance:
   top_to_bottom(high, t_dummy_gates)/high.outp.latch_p.gate/latch_p.outp.gate.5-p/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `high` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(high, t_clk)/high.outp.o/o-t/clk_wire/c-input.clk.gate.0: double_tail.stk:127:17: the order of `high` above `t_clk`, as the frame's lines write them and both have wires on m4
   top_to_bottom(high, t_clk)/high.outn.n_high/n-u/clk_wire/c-input.clk.gate.0: double_tail.stk:127:17: the order of `high` above `t_clk`, as the frame's lines write them and both have wires on m4
-  top_to_bottom(high, t_precharge)/high.outn.n/n-latch_p.outn.gate.4/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `high` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(high, t_precharge)/high.outn.n/n-latch_p.outn.gate.4/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `high` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(high, t_precharge)/high.outp.latch_p.gate/latch_p.outp.gate.5-p/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `high` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(high, t_precharge)/high.outp.latch_p.gate/latch_p.outp.gate.5-p/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `high` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(high, t_precharge)/high.outn.n/n-latch_p.outn.gate.4/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `high` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(high, t_precharge)/high.outn.n/n-latch_p.outn.gate.4/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `high` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(high, t_precharge)/high.outp.latch_p.gate/latch_p.outp.gate.5-p/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `high` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(high, t_precharge)/high.outp.latch_p.gate/latch_p.outp.gate.5-p/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `high` above `t_precharge`, as the frame's lines write them and both have wires on m2
   top_to_bottom(low, t_jogs)/low.outn.latch_n.gate/latch_n.outn.gate.2-n/t_jogs.clkb.k/k-e: double_tail.stk:81:17: the order of `low` above `t_jogs`, as the frame's lines write them and both have wires on m2
   top_to_bottom(low, t_jogs)/low.outn.latch_n.gate/latch_n.outn.gate.2-n/t_jogs.clkb.h/h-l: double_tail.stk:81:17: the order of `low` above `t_jogs`, as the frame's lines write them and both have wires on m2
   top_to_bottom(low, t_jogs)/low.outp.p/p-latch_n.outp.gate.3/t_jogs.clkb.k/k-e: double_tail.stk:81:17: the order of `low` above `t_jogs`, as the frame's lines write them and both have wires on m2
@@ -1673,10 +1673,10 @@ provenance:
   top_to_bottom(low, t_dummy_gates)/low.outp.p/p-latch_n.outp.gate.3/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `low` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(low, t_clk)/low.outp.o/o-t/clk_wire/c-input.clk.gate.0: double_tail.stk:127:17: the order of `low` above `t_clk`, as the frame's lines write them and both have wires on m4
   top_to_bottom(low, t_clk)/low.outn.end/left-u/clk_wire/c-input.clk.gate.0: double_tail.stk:127:17: the order of `low` above `t_clk`, as the frame's lines write them and both have wires on m4
-  top_to_bottom(low, t_precharge)/low.outn.latch_n.gate/latch_n.outn.gate.2-n/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `low` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(low, t_precharge)/low.outn.latch_n.gate/latch_n.outn.gate.2-n/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `low` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(low, t_precharge)/low.outp.p/p-latch_n.outp.gate.3/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `low` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(low, t_precharge)/low.outp.p/p-latch_n.outp.gate.3/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `low` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(low, t_precharge)/low.outn.latch_n.gate/latch_n.outn.gate.2-n/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `low` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(low, t_precharge)/low.outn.latch_n.gate/latch_n.outn.gate.2-n/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `low` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(low, t_precharge)/low.outp.p/p-latch_n.outp.gate.3/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `low` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(low, t_precharge)/low.outp.p/p-latch_n.outp.gate.3/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `low` above `t_precharge`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_jogs, t_feedback)/t_jogs.clkb.k/k-e/t_feedback.fn/f-latch_n.fn.gate.0: double_tail.stk:82:17: the order of `t_jogs` above `t_feedback`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_jogs, t_feedback)/t_jogs.clkb.k/k-e/t_feedback.fp/latch_n.fp.gate.1-g: double_tail.stk:82:17: the order of `t_jogs` above `t_feedback`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_jogs, t_feedback)/t_jogs.clkb.h/h-l/t_feedback.fn/f-latch_n.fn.gate.0: double_tail.stk:82:17: the order of `t_jogs` above `t_feedback`, as the frame's lines write them and both have wires on m2
@@ -1699,10 +1699,10 @@ provenance:
   top_to_bottom(t_jogs, t_dummy_gates)/t_jogs.clkb.k/k-e/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_jogs` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_jogs, t_dummy_gates)/t_jogs.clkb.h/h-l/t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via: double_tail.stk:122:17: the order of `t_jogs` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_jogs, t_dummy_gates)/t_jogs.clkb.h/h-l/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_jogs` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_jogs, t_precharge)/t_jogs.clkb.k/k-e/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_jogs` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_jogs, t_precharge)/t_jogs.clkb.k/k-e/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_jogs` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_jogs, t_precharge)/t_jogs.clkb.h/h-l/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_jogs` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_jogs, t_precharge)/t_jogs.clkb.h/h-l/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_jogs` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_jogs, t_precharge)/t_jogs.clkb.k/k-e/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_jogs` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_jogs, t_precharge)/t_jogs.clkb.k/k-e/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_jogs` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_jogs, t_precharge)/t_jogs.clkb.h/h-l/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_jogs` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_jogs, t_precharge)/t_jogs.clkb.h/h-l/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_jogs` above `t_precharge`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_feedback, t_latch_n)/t_feedback.fn/f-latch_n.fn.gate.0/t_latch_n.outp/o-latch_n.outp.sd.6: double_tail.stk:89:25: the order of `t_feedback` above `t_latch_n`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_feedback, t_latch_n)/t_feedback.fn/f-latch_n.fn.gate.0/t_latch_n.outn/latch_n.outn.sd.4-latch_n.outn.sd.5: double_tail.stk:89:25: the order of `t_feedback` above `t_latch_n`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_feedback, t_latch_n)/t_feedback.fp/latch_n.fp.gate.1-g/t_latch_n.outp/o-latch_n.outp.sd.6: double_tail.stk:89:25: the order of `t_feedback` above `t_latch_n`, as the frame's lines write them and both have wires on m2
@@ -1721,10 +1721,10 @@ provenance:
   top_to_bottom(t_feedback, t_dummy_gates)/t_feedback.fn/f-latch_n.fn.gate.0/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_feedback` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_feedback, t_dummy_gates)/t_feedback.fp/latch_n.fp.gate.1-g/t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via: double_tail.stk:122:17: the order of `t_feedback` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_feedback, t_dummy_gates)/t_feedback.fp/latch_n.fp.gate.1-g/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_feedback` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_feedback, t_precharge)/t_feedback.fn/f-latch_n.fn.gate.0/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_feedback` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_feedback, t_precharge)/t_feedback.fn/f-latch_n.fn.gate.0/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_feedback` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_feedback, t_precharge)/t_feedback.fp/latch_n.fp.gate.1-g/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_feedback` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_feedback, t_precharge)/t_feedback.fp/latch_n.fp.gate.1-g/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_feedback` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_feedback, t_precharge)/t_feedback.fn/f-latch_n.fn.gate.0/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_feedback` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_feedback, t_precharge)/t_feedback.fn/f-latch_n.fn.gate.0/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_feedback` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_feedback, t_precharge)/t_feedback.fp/latch_n.fp.gate.1-g/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_feedback` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_feedback, t_precharge)/t_feedback.fp/latch_n.fp.gate.1-g/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_feedback` above `t_precharge`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_latch_n, t_input)/t_latch_n.outp/o-latch_n.outp.sd.6/t_input.fn/f-input.fn.sd.3: double_tail.stk:110:25: the order of `t_latch_n` above `t_input`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_latch_n, t_input)/t_latch_n.outp/o-latch_n.outp.sd.6/t_input.fp/input.fp.sd.5-input.fp.sd.6: double_tail.stk:110:25: the order of `t_latch_n` above `t_input`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_latch_n, t_input)/t_latch_n.outn/latch_n.outn.sd.4-latch_n.outn.sd.5/t_input.fn/f-input.fn.sd.3: double_tail.stk:110:25: the order of `t_latch_n` above `t_input`, as the frame's lines write them and both have wires on m2
@@ -1739,10 +1739,10 @@ provenance:
   top_to_bottom(t_latch_n, t_dummy_gates)/t_latch_n.outp/o-latch_n.outp.sd.6/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_latch_n` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_latch_n, t_dummy_gates)/t_latch_n.outn/latch_n.outn.sd.4-latch_n.outn.sd.5/t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via: double_tail.stk:122:17: the order of `t_latch_n` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_latch_n, t_dummy_gates)/t_latch_n.outn/latch_n.outn.sd.4-latch_n.outn.sd.5/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_latch_n` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_latch_n, t_precharge)/t_latch_n.outp/o-latch_n.outp.sd.6/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_latch_n` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_latch_n, t_precharge)/t_latch_n.outp/o-latch_n.outp.sd.6/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_latch_n` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_latch_n, t_precharge)/t_latch_n.outn/latch_n.outn.sd.4-latch_n.outn.sd.5/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_latch_n` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_latch_n, t_precharge)/t_latch_n.outn/latch_n.outn.sd.4-latch_n.outn.sd.5/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_latch_n` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_latch_n, t_precharge)/t_latch_n.outp/o-latch_n.outp.sd.6/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_latch_n` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_latch_n, t_precharge)/t_latch_n.outp/o-latch_n.outp.sd.6/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_latch_n` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_latch_n, t_precharge)/t_latch_n.outn/latch_n.outn.sd.4-latch_n.outn.sd.5/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_latch_n` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_latch_n, t_precharge)/t_latch_n.outn/latch_n.outn.sd.4-latch_n.outn.sd.5/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_latch_n` above `t_precharge`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_input, t_tail1)/t_input.fn/f-input.fn.sd.3/t_tail1.tail1/input.tail1.sd.7-input.tail1.sd.8: double_tail.stk:114:25: the order of `t_input` above `t_tail1`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_input, t_tail1)/t_input.fp/input.fp.sd.5-input.fp.sd.6/t_tail1.tail1/input.tail1.sd.7-input.tail1.sd.8: double_tail.stk:114:25: the order of `t_input` above `t_tail1`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_input, t_inputs)/t_input.fn/f-input.fn.sd.3/inp/left-input.inp.gate.2: double_tail.stk:118:17: the order of `t_input` above `t_inputs`, as the frame's lines write them and both have wires on m2
@@ -1753,28 +1753,28 @@ provenance:
   top_to_bottom(t_input, t_dummy_gates)/t_input.fn/f-input.fn.sd.3/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_input` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_input, t_dummy_gates)/t_input.fp/input.fp.sd.5-input.fp.sd.6/t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via: double_tail.stk:122:17: the order of `t_input` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_input, t_dummy_gates)/t_input.fp/input.fp.sd.5-input.fp.sd.6/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_input` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_input, t_precharge)/t_input.fn/f-input.fn.sd.3/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_input` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_input, t_precharge)/t_input.fn/f-input.fn.sd.3/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_input` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_input, t_precharge)/t_input.fp/input.fp.sd.5-input.fp.sd.6/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_input` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_input, t_precharge)/t_input.fp/input.fp.sd.5-input.fp.sd.6/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_input` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_input, t_precharge)/t_input.fn/f-input.fn.sd.3/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_input` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_input, t_precharge)/t_input.fn/f-input.fn.sd.3/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_input` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_input, t_precharge)/t_input.fp/input.fp.sd.5-input.fp.sd.6/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_input` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_input, t_precharge)/t_input.fp/input.fp.sd.5-input.fp.sd.6/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_input` above `t_precharge`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_tail1, t_inputs)/t_tail1.tail1/input.tail1.sd.7-input.tail1.sd.8/inp/left-input.inp.gate.2: double_tail.stk:118:17: the order of `t_tail1` above `t_inputs`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_tail1, t_inputs)/t_tail1.tail1/input.tail1.sd.7-input.tail1.sd.8/inn/input.inn.gate.1-right: double_tail.stk:118:17: the order of `t_tail1` above `t_inputs`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_tail1, t_dummy_gates)/t_tail1.tail1/input.tail1.sd.7-input.tail1.sd.8/t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via: double_tail.stk:122:17: the order of `t_tail1` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_tail1, t_dummy_gates)/t_tail1.tail1/input.tail1.sd.7-input.tail1.sd.8/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_tail1` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_tail1, t_precharge)/t_tail1.tail1/input.tail1.sd.7-input.tail1.sd.8/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_tail1` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_tail1, t_precharge)/t_tail1.tail1/input.tail1.sd.7-input.tail1.sd.8/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_tail1` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_tail1, t_precharge)/t_tail1.tail1/input.tail1.sd.7-input.tail1.sd.8/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_tail1` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_tail1, t_precharge)/t_tail1.tail1/input.tail1.sd.7-input.tail1.sd.8/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_tail1` above `t_precharge`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_inputs, t_dummy_gates)/inp/left-input.inp.gate.2/t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via: double_tail.stk:122:17: the order of `t_inputs` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_inputs, t_dummy_gates)/inp/left-input.inp.gate.2/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_inputs` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_inputs, t_dummy_gates)/inn/input.inn.gate.1-right/t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via: double_tail.stk:122:17: the order of `t_inputs` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
   top_to_bottom(t_inputs, t_dummy_gates)/inn/input.inn.gate.1-right/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via: double_tail.stk:122:17: the order of `t_inputs` above `t_dummy_gates`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_inputs, t_precharge)/inp/left-input.inp.gate.2/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_inputs` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_inputs, t_precharge)/inp/left-input.inp.gate.2/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_inputs` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_inputs, t_precharge)/inn/input.inn.gate.1-right/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_inputs` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_inputs, t_precharge)/inn/input.inn.gate.1-right/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_inputs` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_dummy_gates, t_precharge)/t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_dummy_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_dummy_gates, t_precharge)/t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_dummy_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_dummy_gates, t_precharge)/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_dummy_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
-  top_to_bottom(t_dummy_gates, t_precharge)/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_dummy_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_inputs, t_precharge)/inp/left-input.inp.gate.2/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_inputs` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_inputs, t_precharge)/inp/left-input.inp.gate.2/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_inputs` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_inputs, t_precharge)/inn/input.inn.gate.1-right/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_inputs` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_inputs, t_precharge)/inn/input.inn.gate.1-right/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_inputs` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_dummy_gates, t_precharge)/t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_dummy_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_dummy_gates, t_precharge)/t_dummy_gates.clkb.precharge.left.gate/precharge.clkb.gate.1.via/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_dummy_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_dummy_gates, t_precharge)/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_dummy_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_dummy_gates, t_precharge)/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_dummy_gates` above `t_precharge`, as the frame's lines write them and both have wires on m2
   left_to_right(v, vdd_top)/v/vdd_bottom-vdd_top/row.vdd_top: double_tail.stk:26:17: the order of `v` left of the left end of `vdd_top`, as `columns` writes them
   left_to_right(v, latch_p)/v/vdd_bottom-vdd_top/row.latch_p: double_tail.stk:26:17: the order of `v` left of the left end of `latch_p`, as `columns` writes them
   left_to_right(v, latch_n)/v/vdd_bottom-vdd_top/row.latch_n: double_tail.stk:26:17: the order of `v` left of the left end of `latch_n`, as `columns` writes them
@@ -1869,24 +1869,24 @@ provenance:
   top_to_bottom(t_dummy_gates, precharge)/t_dummy_gates.clkb.precharge.right.gate/precharge.clkb.gate.2.via/row.precharge: double_tail.stk:122:17: the order of `t_dummy_gates` above `precharge`, the nearest band below it in `rows`
   top_to_bottom(input, t_clk)/row.input/clk_wire/c-input.clk.gate.0: double_tail.stk:127:17: the order of `t_clk` below `input`, the nearest band above it in `rows`
   top_to_bottom(t_clk, precharge)/clk_wire/c-input.clk.gate.0/row.precharge: double_tail.stk:127:17: the order of `t_clk` above `precharge`, the nearest band below it in `rows`
-  top_to_bottom(input, t_precharge)/row.input/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:134:25: the order of `t_precharge` below `input`, the nearest band above its row `precharge`
-  top_to_bottom(t_precharge, vdd_bottom)/t_precharge.fn/f-precharge.fn.sd.3/strap.vdd.v-vdd_bottom/v-vdd_bottom: double_tail.stk:134:25: the order of `t_precharge` above the strap strap.vdd.v-vdd_bottom, which stands at the height of `vdd_bottom`, the nearest band below its row `precharge`
-  top_to_bottom(t_precharge, vdd_bottom)/t_precharge.fn/f-precharge.fn.sd.3/strap.vdd.vdd_bottom-w/vdd_bottom-w: double_tail.stk:134:25: the order of `t_precharge` above the strap strap.vdd.vdd_bottom-w, which stands at the height of `vdd_bottom`, the nearest band below its row `precharge`
-  top_to_bottom(t_precharge, vdd_bottom)/t_precharge.fn/f-precharge.fn.sd.3/row.vdd_bottom: double_tail.stk:134:25: the order of `t_precharge` above `vdd_bottom`, the nearest band below its row `precharge`
-  top_to_bottom(input, t_precharge)/row.input/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:134:25: the order of `t_precharge` below `input`, the nearest band above its row `precharge`
-  top_to_bottom(t_precharge, vdd_bottom)/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6/strap.vdd.v-vdd_bottom/v-vdd_bottom: double_tail.stk:134:25: the order of `t_precharge` above the strap strap.vdd.v-vdd_bottom, which stands at the height of `vdd_bottom`, the nearest band below its row `precharge`
-  top_to_bottom(t_precharge, vdd_bottom)/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6/strap.vdd.vdd_bottom-w/vdd_bottom-w: double_tail.stk:134:25: the order of `t_precharge` above the strap strap.vdd.vdd_bottom-w, which stands at the height of `vdd_bottom`, the nearest band below its row `precharge`
-  top_to_bottom(t_precharge, vdd_bottom)/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6/row.vdd_bottom: double_tail.stk:134:25: the order of `t_precharge` above `vdd_bottom`, the nearest band below its row `precharge`
-  left_to_right(t, n_high, layers = ["m4"], why = "the crossing's turn T left of outn's m4 via on N, as the picture draws them on high, and its half turn's image below: the labels name the m4 runs that start at n on high apart from high's m2 run of outn, whose name they would share")/t/low-high/n@high: double_tail.stk:170:9: the order that the statement left_to_right(t, n_high, layers = ["m4"], why = "the crossing's turn T left of outn's m4 via on N, as the picture draws them on high, and its half turn's image below: the labels name the m4 runs that start at n on high apart from high's m2 run of outn, whose name they would share") states
-  left_to_right(p_low, u, layers = ["m4"])/p_low/u/low-high: double_tail.stk:180:9: the order that the statement left_to_right(p_low, u, layers = ["m4"]) states
-  top_to_bottom(t_inputs, t_clk, layers = ["m2"], why = "keeps t_clk's m4 wire below t_inputs so it stays past Magic's 8 um sky130A sidewall halo from the half-turn output crossing on low", when = dummies and not gf180)/inp/left-input.inp.gate.2/clk_wire/input.clk.gate.0.via: double_tail.stk:181:9: the order that the statement top_to_bottom(t_inputs, t_clk, layers = ["m2"], why = "keeps t_clk's m4 wire below t_inputs so it stays past Magic's 8 um sky130A sidewall halo from the half-turn output crossing on low", when = dummies and not gf180) states
-  top_to_bottom(t_inputs, t_clk, layers = ["m2"], why = "keeps t_clk's m4 wire below t_inputs so it stays past Magic's 8 um sky130A sidewall halo from the half-turn output crossing on low", when = dummies and not gf180)/inn/input.inn.gate.1-right/clk_wire/input.clk.gate.0.via: double_tail.stk:181:9: the order that the statement top_to_bottom(t_inputs, t_clk, layers = ["m2"], why = "keeps t_clk's m4 wire below t_inputs so it stays past Magic's 8 um sky130A sidewall halo from the half-turn output crossing on low", when = dummies and not gf180) states
-  mirror_x(nets = {net("fn"): net("fp"), net("inp"): net("inn"), net("outp"): net("outn")}, columns = {v: w, o: q, f: g, c: d, k: l, t: u, e: h, n: p}): double_tail.stk:156:17: the correspondence of a mirror_x
-  half_turn(nets = {net("outp"): net("outn")}, columns = {o: q, t: u, n: p}, within = [high, low]): double_tail.stk:161:17: the correspondence of a half_turn
-  left_end(vdd_top)/strap.vdd.v-vdd_top/vdd_top: double_tail.stk:144:17: the landing strap.vdd.v-vdd_top/vdd_top held at `vdd_top`'s left end, as the rows place it
-  right_end(vdd_top)/strap.vdd.vdd_top-w/vdd_top: double_tail.stk:145:17: the landing strap.vdd.vdd_top-w/vdd_top held at `vdd_top`'s right end, as the rows place it
-  left_end(vdd_bottom)/strap.vdd.v-vdd_bottom/vdd_bottom: double_tail.stk:146:17: the landing strap.vdd.v-vdd_bottom/vdd_bottom held at `vdd_bottom`'s left end, as the rows place it
-  right_end(vdd_bottom)/strap.vdd.vdd_bottom-w/vdd_bottom: double_tail.stk:147:17: the landing strap.vdd.vdd_bottom-w/vdd_bottom held at `vdd_bottom`'s right end, as the rows place it
+  top_to_bottom(input, t_precharge)/row.input/t_precharge.fn/f-precharge.fn.sd.3: double_tail.stk:138:25: the order of `t_precharge` below `input`, the nearest band above its row `precharge`
+  top_to_bottom(t_precharge, vdd_bottom)/t_precharge.fn/f-precharge.fn.sd.3/strap.vdd.v-vdd_bottom/v-vdd_bottom: double_tail.stk:138:25: the order of `t_precharge` above the strap strap.vdd.v-vdd_bottom, which stands at the height of `vdd_bottom`, the nearest band below its row `precharge`
+  top_to_bottom(t_precharge, vdd_bottom)/t_precharge.fn/f-precharge.fn.sd.3/strap.vdd.vdd_bottom-w/vdd_bottom-w: double_tail.stk:138:25: the order of `t_precharge` above the strap strap.vdd.vdd_bottom-w, which stands at the height of `vdd_bottom`, the nearest band below its row `precharge`
+  top_to_bottom(t_precharge, vdd_bottom)/t_precharge.fn/f-precharge.fn.sd.3/row.vdd_bottom: double_tail.stk:138:25: the order of `t_precharge` above `vdd_bottom`, the nearest band below its row `precharge`
+  top_to_bottom(input, t_precharge)/row.input/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6: double_tail.stk:138:25: the order of `t_precharge` below `input`, the nearest band above its row `precharge`
+  top_to_bottom(t_precharge, vdd_bottom)/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6/strap.vdd.v-vdd_bottom/v-vdd_bottom: double_tail.stk:138:25: the order of `t_precharge` above the strap strap.vdd.v-vdd_bottom, which stands at the height of `vdd_bottom`, the nearest band below its row `precharge`
+  top_to_bottom(t_precharge, vdd_bottom)/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6/strap.vdd.vdd_bottom-w/vdd_bottom-w: double_tail.stk:138:25: the order of `t_precharge` above the strap strap.vdd.vdd_bottom-w, which stands at the height of `vdd_bottom`, the nearest band below its row `precharge`
+  top_to_bottom(t_precharge, vdd_bottom)/t_precharge.fp/precharge.fp.sd.5-precharge.fp.sd.6/row.vdd_bottom: double_tail.stk:138:25: the order of `t_precharge` above `vdd_bottom`, the nearest band below its row `precharge`
+  left_to_right(t, n_high, layers = ["m4"], why = "the crossing's turn T left of outn's m4 via on N, as the picture draws them on high, and its half turn's image below: the labels name the m4 runs that start at n on high apart from high's m2 run of outn, whose name they would share")/t/low-high/n@high: double_tail.stk:174:9: the order that the statement left_to_right(t, n_high, layers = ["m4"], why = "the crossing's turn T left of outn's m4 via on N, as the picture draws them on high, and its half turn's image below: the labels name the m4 runs that start at n on high apart from high's m2 run of outn, whose name they would share") states
+  left_to_right(p_low, u, layers = ["m4"])/p_low/u/low-high: double_tail.stk:184:9: the order that the statement left_to_right(p_low, u, layers = ["m4"]) states
+  top_to_bottom(t_inputs, t_clk, layers = ["m2"], why = "keeps t_clk's m4 wire below t_inputs so it stays past Magic's 8 um sky130A sidewall halo from the half-turn output crossing on low", when = dummies and not gf180)/inp/left-input.inp.gate.2/clk_wire/input.clk.gate.0.via: double_tail.stk:185:9: the order that the statement top_to_bottom(t_inputs, t_clk, layers = ["m2"], why = "keeps t_clk's m4 wire below t_inputs so it stays past Magic's 8 um sky130A sidewall halo from the half-turn output crossing on low", when = dummies and not gf180) states
+  top_to_bottom(t_inputs, t_clk, layers = ["m2"], why = "keeps t_clk's m4 wire below t_inputs so it stays past Magic's 8 um sky130A sidewall halo from the half-turn output crossing on low", when = dummies and not gf180)/inn/input.inn.gate.1-right/clk_wire/input.clk.gate.0.via: double_tail.stk:185:9: the order that the statement top_to_bottom(t_inputs, t_clk, layers = ["m2"], why = "keeps t_clk's m4 wire below t_inputs so it stays past Magic's 8 um sky130A sidewall halo from the half-turn output crossing on low", when = dummies and not gf180) states
+  mirror_x(nets = {net("fn"): net("fp"), net("inp"): net("inn"), net("outp"): net("outn")}, columns = {v: w, o: q, f: g, c: d, k: l, t: u, e: h, n: p}): double_tail.stk:160:17: the correspondence of a mirror_x
+  half_turn(nets = {net("outp"): net("outn")}, columns = {o: q, t: u, n: p}, within = [high, low]): double_tail.stk:165:17: the correspondence of a half_turn
+  left_end(vdd_top)/strap.vdd.v-vdd_top/vdd_top: double_tail.stk:148:17: the landing strap.vdd.v-vdd_top/vdd_top held at `vdd_top`'s left end, as the rows place it
+  right_end(vdd_top)/strap.vdd.vdd_top-w/vdd_top: double_tail.stk:149:17: the landing strap.vdd.vdd_top-w/vdd_top held at `vdd_top`'s right end, as the rows place it
+  left_end(vdd_bottom)/strap.vdd.v-vdd_bottom/vdd_bottom: double_tail.stk:150:17: the landing strap.vdd.v-vdd_bottom/vdd_bottom held at `vdd_bottom`'s left end, as the rows place it
+  right_end(vdd_bottom)/strap.vdd.vdd_bottom-w/vdd_bottom: double_tail.stk:151:17: the landing strap.vdd.vdd_bottom-w/vdd_bottom held at `vdd_bottom`'s right end, as the rows place it
   left_end(vss), c, right_end(vss)/c/t_clk-t_gates: double_tail.stk:32:17: the hold of `c` within the width of `vss`, as `columns` writes it between the band's ends
   left_end(latch_p), k, right_end(latch_p)/k/t_gates-t_clkb: double_tail.stk:33:17: the hold of `k` within the width of `latch_p`, as `columns` writes it between the band's ends
   left_end(latch_n), e, right_end(latch_n)/e/t_dummy_gates-t_jogs: double_tail.stk:35:17: the hold of `e` within the width of `latch_n`, as `columns` writes it between the band's ends
@@ -1976,20 +1976,20 @@ provenance:
   metal.input.inp: double_tail.stk:107:17: the metal on "inp" of `input`, as the rows place it
   metal.input.tail1: double_tail.stk:107:17: the metal on "tail1" of `input`, as the rows place it
   metal.input.vss: double_tail.stk:107:17: the metal on "vss" of `input`, as the rows place it
-  native.precharge.clk.gate.0: double_tail.stk:131:17: the support of one of `precharge`'s gate straps of "clk", as the rows place it
-  native.precharge.clkb.gate.1: double_tail.stk:131:17: the support of one of `precharge`'s gate straps of "clkb", as the rows place it
-  native.precharge.clkb.gate.2: double_tail.stk:131:17: the support of one of `precharge`'s gate straps of "clkb", as the rows place it
-  native.precharge.fn.sd.3: double_tail.stk:131:17: the support of one of `precharge`'s contacts of "fn", as the rows place it
-  native.precharge.fn.sd.4: double_tail.stk:131:17: the support of one of `precharge`'s contacts of "fn", as the rows place it
-  native.precharge.fp.sd.5: double_tail.stk:131:17: the support of one of `precharge`'s contacts of "fp", as the rows place it
-  native.precharge.fp.sd.6: double_tail.stk:131:17: the support of one of `precharge`'s contacts of "fp", as the rows place it
-  native.precharge.vdd.sd.7: double_tail.stk:131:17: the support of one of `precharge`'s contacts of "vdd", as the rows place it
-  row.precharge: double_tail.stk:131:17: the bound of `precharge`, as the rows place it
-  metal.precharge.clk: double_tail.stk:131:17: the metal on "clk" of `precharge`, as the rows place it
-  metal.precharge.clkb: double_tail.stk:131:17: the metal on "clkb" of `precharge`, as the rows place it
-  metal.precharge.fn: double_tail.stk:131:17: the metal on "fn" of `precharge`, as the rows place it
-  metal.precharge.fp: double_tail.stk:131:17: the metal on "fp" of `precharge`, as the rows place it
-  metal.precharge.vdd: double_tail.stk:131:17: the metal on "vdd" of `precharge`, as the rows place it
-  native.vdd_bottom.rail: double_tail.stk:141:17: the rail of `vdd_bottom`, as the rows place it
-  row.vdd_bottom: double_tail.stk:141:17: the bound of `vdd_bottom`, as the rows place it
-  metal.vdd_bottom.vdd: double_tail.stk:141:17: the metal on "vdd" of `vdd_bottom`, as the rows place it
+  native.precharge.clk.gate.0: double_tail.stk:135:17: the support of one of `precharge`'s gate straps of "clk", as the rows place it
+  native.precharge.clkb.gate.1: double_tail.stk:135:17: the support of one of `precharge`'s gate straps of "clkb", as the rows place it
+  native.precharge.clkb.gate.2: double_tail.stk:135:17: the support of one of `precharge`'s gate straps of "clkb", as the rows place it
+  native.precharge.fn.sd.3: double_tail.stk:135:17: the support of one of `precharge`'s contacts of "fn", as the rows place it
+  native.precharge.fn.sd.4: double_tail.stk:135:17: the support of one of `precharge`'s contacts of "fn", as the rows place it
+  native.precharge.fp.sd.5: double_tail.stk:135:17: the support of one of `precharge`'s contacts of "fp", as the rows place it
+  native.precharge.fp.sd.6: double_tail.stk:135:17: the support of one of `precharge`'s contacts of "fp", as the rows place it
+  native.precharge.vdd.sd.7: double_tail.stk:135:17: the support of one of `precharge`'s contacts of "vdd", as the rows place it
+  row.precharge: double_tail.stk:135:17: the bound of `precharge`, as the rows place it
+  metal.precharge.clk: double_tail.stk:135:17: the metal on "clk" of `precharge`, as the rows place it
+  metal.precharge.clkb: double_tail.stk:135:17: the metal on "clkb" of `precharge`, as the rows place it
+  metal.precharge.fn: double_tail.stk:135:17: the metal on "fn" of `precharge`, as the rows place it
+  metal.precharge.fp: double_tail.stk:135:17: the metal on "fp" of `precharge`, as the rows place it
+  metal.precharge.vdd: double_tail.stk:135:17: the metal on "vdd" of `precharge`, as the rows place it
+  native.vdd_bottom.rail: double_tail.stk:145:17: the rail of `vdd_bottom`, as the rows place it
+  row.vdd_bottom: double_tail.stk:145:17: the bound of `vdd_bottom`, as the rows place it
+  metal.vdd_bottom.vdd: double_tail.stk:145:17: the metal on "vdd" of `vdd_bottom`, as the rows place it

@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/stick/expansion/expansion_test.proto
+# proto-message: ledare.stick_expansion_test.ExpansionTestParameters

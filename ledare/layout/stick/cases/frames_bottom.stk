@@ -47,8 +47,8 @@ layout(
                 power2 := rail(net("vdd"), contacts(source), q_p2 := via(vdd_right)),
                 t_out_source := track(wire(net("out"), contacts(source), out_pin)),
                 source := row("MP2", sd = "up"),
-                t_bias_source := track(wire(net("bias"), b_src := via(bias_pin), gate(source))),
-                t_x_driver := track(wire(net("x"), x_drv := via(x_col), gate(driver))),
+                t_bias_source := track(wire(net("bias"), gate(source), b_src := via(bias_pin))),
+                t_x_driver := track(wire(net("x"), gate(driver), x_drv := via(x_col))),
                 driver := row("MN2", sd = "down"),
                 t_out_driver := track(wire(net("out"), contacts(driver), o_drv := via(out_pin))),
                 ground2 := rail(net("vss"), contacts(driver), v_g2 := via(vss_col)),
@@ -74,8 +74,8 @@ layout(
     ],
     align = "bottom",
     straps = [
-        strap(net("x"), x_rz := via(x_col), contacts(rz), layer = "m2"),
-        strap(net("out"), o_cc := via(out_pin), contacts(cc), layer = metal),
+        strap(net("x"), contacts(rz), x_rz := via(x_col), layer = "m2"),
+        strap(net("out"), contacts(cc), o_cc := via(out_pin), layer = metal),
         strap(net("vss"), ground, ground2, layer = "m2"),
     ],
     statements = [

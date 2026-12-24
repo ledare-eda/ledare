@@ -16,8 +16,8 @@ layout(
                 lone := cell(part("X7")),
             ],
             straps = [
-                strap(net("inp"), ci, contacts(lone), layer = "m4"),
-                strap(net("outp"), co, contacts(lone), layer = "m4"),
+                strap(net("inp"), contacts(lone), ci, layer = "m4"),
+                strap(net("outp"), contacts(lone), co, layer = "m4"),
                 strap(net("outn"), contacts(lone), cn, layer = "m4"),
                 strap(net("inn"), contacts(lone), cq, layer = "m4"),
             ],

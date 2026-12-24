@@ -35,13 +35,13 @@ layout(
                     "MPA MPB",
                     above = [
                         t_g := track(
-                            wire(net("a"), a_pin, gate(m1)),
-                            wire(net("b"), gate(m1), b_pin),
+                            wire(net("a"), in_order(a_pin, gate(m1))),
+                            wire(net("b"), in_order(gate(m1), b_pin)),
                         ),
                     ],
                     sd = "down",
                 ),
-                t_x := track(wire(net("x"), contacts(m1), x_col)),
+                t_x := track(wire(net("x"), in_order(contacts(m1), x_col))),
                 t_drain := track(wire(net("y"), contacts(m1), y_pin)),
                 bottom := rail(net("vdd"), contacts(m1), ring = ringtop),
                 obot := rail(net("x"), ring = otop),

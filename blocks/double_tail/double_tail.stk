@@ -53,7 +53,7 @@ layout(
                     "MD11 M11 M9 | M10 M11 MD11" if dummies else "M11 M9 | M10 M11",
                     above = [
                         t_latch_p := track(
-                            wire(net("outp"), o, contacts(latch_p)),
+                            wire(net("outp"), contacts(latch_p), o),
                             wire(net("outn"), contacts(latch_p), q),
                         ),
                         t_tail2 := track(wire(net("tail2"), contacts(latch_p))),
@@ -61,33 +61,33 @@ layout(
                     sd = "up",
                 ),
                 t_gates := track(
-                    wire(net("clk"), [gate(left(latch_p)), c], when = dummies),
-                    wire(net("clkb"), [gate(left(latch_p)), k]),
-                    wire(net("clkb"), [gate(right(latch_p)), l]),
-                    wire(net("clk"), [gate(right(latch_p)), d], when = dummies),
+                    wire(net("clk"), among(gate(left(latch_p)), c), when = dummies),
+                    wire(net("clkb"), among(gate(left(latch_p)), k)),
+                    wire(net("clkb"), among(gate(right(latch_p)), l)),
+                    wire(net("clk"), among(gate(right(latch_p)), d), when = dummies),
                 ),
                 high := track(
-                    wire(net("outp"), o, t, end(), layer = "m4"),
-                    wire(net("outn"), n, gate(latch_p)),
+                    wire(net("outp"), o, t, free_end("right"), layer = "m4"),
+                    wire(net("outn"), in_order(n, gate(latch_p))),
                     wire(net("outn"), n_high := via(n), u, q, layer = "m4"),
-                    wire(net("outp"), gate(latch_p), p),
+                    wire(net("outp"), in_order(gate(latch_p), p)),
                 ),
                 low := track(
                     wire(net("outp"), o, t, p_low := via(p), layer = "m4"),
-                    wire(net("outn"), gate(latch_n), n),
-                    wire(net("outp"), p, gate(latch_n)),
-                    wire(net("outn"), end(), u, q, layer = "m4"),
+                    wire(net("outn"), in_order(gate(latch_n), n)),
+                    wire(net("outp"), in_order(p, gate(latch_n))),
+                    wire(net("outn"), u, q, free_end("left"), layer = "m4"),
                 ),
                 t_jogs := track(wire(net("clkb"), k, e), wire(net("clkb"), h, l), when = dummies),
                 t_feedback := track(
-                    wire(net("fn"), f, gate(latch_n)),
+                    wire(net("fn"), gate(latch_n), f),
                     wire(net("fp"), gate(latch_n), g),
                 ),
                 latch_n := row(
                     "M7 M5 | M6 M8",
                     below = [
                         t_latch_n := track(
-                            wire(net("outp"), o, contacts(latch_n)),
+                            wire(net("outp"), contacts(latch_n), o),
                             wire(net("outn"), contacts(latch_n), q),
                         ),
                     ],
@@ -108,7 +108,7 @@ layout(
                     "M1 M0 | M0 M2",
                     above = [
                         t_input := track(
-                            wire(net("fn"), f, contacts(input)),
+                            wire(net("fn"), contacts(input), f),
                             wire(net("fp"), contacts(input), g),
                         ),
                         t_tail1 := track(wire(net("tail1"), contacts(input))),
@@ -116,23 +116,27 @@ layout(
                     sd = "up",
                 ),
                 t_inputs := track(
-                    inp := wire(net("inp"), end(), gate(input)),
-                    inn := wire(net("inn"), gate(input), end()),
+                    inp := wire(net("inp"), gate(input), free_end("left")),
+                    inn := wire(net("inn"), gate(input), free_end("right")),
                 ),
                 t_dummy_gates := track(
-                    wire(net("clkb"), [gate(left(precharge)), e]),
-                    wire(net("clkb"), [gate(right(precharge)), h]),
+                    wire(net("clkb"), among(gate(left(precharge)), e)),
+                    wire(net("clkb"), among(gate(right(precharge)), h)),
                     when = dummies,
                 ),
                 t_clk := track(
-                    clk_wire := wire(net("clk"), c, gate(input), gate(precharge), d, layer = "m4"),
+                    clk_wire := wire(
+                        net("clk"),
+                        in_order(c, gate(input), gate(precharge), d),
+                        layer = "m4",
+                    ),
                     when = dummies,
                 ),
                 precharge := row(
                     "MD3 ~ M3 | M4 ~ MD4" if dummies else "M3 | M4",
                     below = [
                         t_precharge := track(
-                            wire(net("fn"), f, contacts(precharge)),
+                            wire(net("fn"), contacts(precharge), f),
                             wire(net("fp"), contacts(precharge), g),
                         ),
                     ],

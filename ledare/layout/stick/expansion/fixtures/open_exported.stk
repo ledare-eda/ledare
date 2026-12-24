@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The pin of a wire with two columns that have no side of its contacts, whole, and of one between
+    its two columns.
+"""
+
+layout(
+    interface = interface(
+        exports = [
+            expose(port("outp"), between_joins(w_outp, a, b)),
+            expose(port("outn"), w_outn),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                a := column(net("outp"), to = "bottom"),
+                b := column(net("outp"), to = "bottom"),
+                c := column(net("outn"), to = "bottom"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                t_outp := track(w_outp := wire(net("outp"), contacts(pair), a, b)),
+                t_outn := track(w_outn := wire(net("outn"), contacts(pair), c)),
+                ground := rail(net("vss")),
+            ],
+        ),
+    ],
+)

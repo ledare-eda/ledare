@@ -12,8 +12,8 @@ layout(
             ],
             rows = [
                 t_out := track(
-                    wire(net("outn"), contacts(left(pair)), outn_col),
-                    wire(net("outp"), outp_col, contacts(right(pair))),
+                    wire(net("outn"), in_order(contacts(left(pair)), outn_col)),
+                    wire(net("outp"), in_order(outp_col, contacts(right(pair)))),
                 ),
                 pair := row("MA MB | MC MD", sd = "up"),
                 ground := rail(net("vss")),

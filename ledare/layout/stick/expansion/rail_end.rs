@@ -142,6 +142,9 @@ impl Expander<'_> {
     /// Records each landing of `strap`, named `name`, on a rail's end, as
     /// its run made it (`made`) ([`Landed`]).
     pub(super) fn rail_landings(&mut self, strap: &Strap, name: &str, made: &Made) {
+        // A column whose side is open may land between the rail and the stop
+        // that is held next to it.
+        let open = strap.joins.iter().any(|item| matches!(item, Item::Open(_)));
         let joins: Vec<(bool, &StrapJoin)> = strap
             .joins
             .iter()
@@ -169,7 +172,7 @@ impl Expander<'_> {
             let landing = format!("{name}/{}", self.label(*rail));
             let next = beside
                 .and_then(|b| joins.get(b))
-                .filter(|(other_group, _)| !group && !other_group)
+                .filter(|(other_group, _)| !open && !group && !other_group)
                 .and_then(|(_, other)| self.next_stop(other, edge, &landing, made));
             self.rail_landings.push(Landed {
                 strap: name.to_string(),

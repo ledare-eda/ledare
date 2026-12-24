@@ -35,13 +35,13 @@ layout(
             ],
             rows = [
                 t_gates := track(
-                    wire(net("inp"), [gate(pair), inp_pin]),
-                    wire(net("inn"), [gate(pair), inn_pin]),
+                    wire(net("inp"), among(gate(pair), inp_pin)),
+                    wire(net("inn"), among(gate(pair), inn_pin)),
                 ),
                 pair := row("M1 | M2", sd = "down"),
                 t_drains := track(
-                    wire(net("outn"), [contacts(pair), outn_pin]),
-                    wire(net("outp"), [contacts(pair), outp_pin]),
+                    wire(net("outn"), among(contacts(pair), outn_pin)),
+                    wire(net("outp"), among(contacts(pair), outp_pin)),
                 ),
                 ground := rail(net("vss"), contacts(pair)),
             ],

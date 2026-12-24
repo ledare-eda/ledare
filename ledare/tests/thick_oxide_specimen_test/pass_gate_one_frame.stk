@@ -45,7 +45,7 @@ layout(
                 vss := rail(net("vss"), contacts(nmos2)),
                 nmos1 := row(
                     "MN1",
-                    above = [t_a_n := track(wire(net("a"), a_pin, contacts(nmos1)))],
+                    above = [t_a_n := track(wire(net("a"), contacts(nmos1), a_pin))],
                     below = [t_y_n := track(wire(net("y"), contacts(nmos1), y_pin))],
                     sd = "up",
                 ),
@@ -54,7 +54,7 @@ layout(
                 pmos1 := row(
                     "MP1",
                     above = [t_y_p := track(wire(net("y"), contacts(pmos1), y_pin))],
-                    below = [t_a_p := track(wire(net("a"), a_pin, contacts(pmos1)))],
+                    below = [t_a_p := track(wire(net("a"), contacts(pmos1), a_pin))],
                     sd = "down",
                 ),
                 vdd1 := rail(net("vdd"), vdd_col),

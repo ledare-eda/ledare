@@ -87,62 +87,65 @@ def pmos_load():
                 ],
                 rows = [
                     vdd_top := rail(net("vdd"), vdd_left, vdd_right),
-                    gate := track(wire(net("x"), x, gate(mirror))),
+                    gate := track(wire(net("x"), in_order(x, gate(mirror)))),
                     mirror := row("M9 M10 M10 M9 | M10 M9 M9 M10", sd = "down"),
                     sources := track(
-                        wire(net("vdd"), [contacts(mirror), contacts(pcas), vdd_left, vdd_right]),
+                        wire(
+                            net("vdd"),
+                            among(contacts(mirror), contacts(pcas), vdd_left, vdd_right),
+                        ),
                     ),
                     t_p1_p2_mirror := track(
-                        wire(net("p1"), [contacts(left(mirror)), p1_left]),
-                        wire(net("p2"), [contacts(right(mirror)), p2_right]),
+                        wire(net("p1"), among(contacts(left(mirror)), p1_left)),
+                        wire(net("p2"), among(contacts(right(mirror)), p2_right)),
                     ),
                     t_p2_p1_mirror := track(
-                        wire(net("p2"), [contacts(left(mirror)), p2_left]),
-                        wire(net("p1"), [contacts(right(mirror)), p1_right]),
+                        wire(net("p2"), among(contacts(left(mirror)), p2_left)),
+                        wire(net("p1"), among(contacts(right(mirror)), p1_right)),
                     ),
                     pc3 := track(
-                        wire(net("p2"), p2_left, end()),
+                        wire(net("p2"), p2_left, free_end("right")),
                         wire(net("p1"), p1_step, p1_right),
                     ),
                     t_p1_p2 := track(
                         wire(net("p1"), p1_left, p1_step),
-                        wire(net("p2"), end(), p2_right),
+                        wire(net("p2"), p2_right, free_end("left")),
                     ),
                     t_p1_p2_2 := track(
-                        wire(net("p1"), p1_left, end()),
+                        wire(net("p1"), p1_left, free_end("right")),
                         wire(net("p2"), p2_step, p2_right),
                     ),
                     pc0 := track(
                         wire(net("p2"), p2_left, p2_step),
-                        wire(net("p1"), end(), p1_right),
+                        wire(net("p1"), p1_right, free_end("left")),
                     ),
                     casx := track(
-                        wire(net("bpc"), [contacts(left(pcas)), bpc_left]),
-                        wire(net("x"), [contacts(pcas), x]),
-                        wire(net("out"), [contacts(pcas), out]),
-                        wire(net("bpc"), [contacts(right(pcas)), bpc_right]),
+                        wire(net("bpc"), among(contacts(left(pcas)), bpc_left)),
+                        wire(net("x"), among(contacts(pcas), x)),
+                        wire(net("out"), among(contacts(pcas), out)),
+                        wire(net("bpc"), among(contacts(right(pcas)), bpc_right)),
                     ),
                     casp := track(
                         wire(
                             net("p1"),
-                            [
+                            among(
                                 outer(contacts(left(pcas)), -1),
                                 inner(contacts(left(pcas), cuts = "one")),
                                 p1_left,
-                            ],
+                            ),
                         ),
                         wire(
                             net("p2"),
-                            [
+                            among(
                                 inner(contacts(right(pcas), cuts = "one")),
                                 outer(contacts(right(pcas)), -1),
                                 p2_right,
-                            ],
+                            ),
                         ),
                     ),
                     t_pb_pcas := track(wire(net("pb"), contacts(pcas))),
                     pcas := row("MB9 MB7 M7 | M8 MB7 MB9", sd = "up"),
-                    t_bpc_pcas := track(wire(net("bpc"), [gate(pcas), bpc_left, bpc_right])),
+                    t_bpc_pcas := track(wire(net("bpc"), among(gate(pcas), bpc_left, bpc_right))),
                     vdd_mid := rail(net("vdd"), vdd_left, vdd_right),
                 ],
                 symmetry = [
@@ -280,135 +283,153 @@ def nmos_fold():
                     fold := track(
                         wire(
                             net("f1"),
-                            f1_left,
-                            outer(contacts(left(ncas)), -1),
-                            f1_end := inner(contacts(left(ncas))),
+                            in_order(
+                                f1_left,
+                                outer(contacts(left(ncas)), -1),
+                                f1_end := inner(contacts(left(ncas))),
+                            ),
                         ),
                         wire(
                             net("f2"),
-                            f2_end := inner(contacts(right(ncas))),
-                            outer(contacts(right(ncas)), -1),
-                            f2_right,
+                            in_order(
+                                f2_end := inner(contacts(right(ncas))),
+                                outer(contacts(right(ncas)), -1),
+                                f2_right,
+                            ),
                         ),
                     ),
                     t_x_out_ncas := track(
-                        wire(net("x"), [contacts(ncas), x]),
-                        wire(net("out"), [contacts(ncas), out]),
+                        wire(net("x"), among(contacts(ncas), x)),
+                        wire(net("out"), among(contacts(ncas), out)),
                     ),
                     t_nb_ncas := track(wire(net("nb"), contacts(ncas))),
                     ncas := row(
                         "MB6 MB2 MB8 MB5 M5 | M6 MB5 MB8 MB2 MB6",
                         above = [
                             t_bnc_ncas := track(
-                                wire(net("bnc"), bnc_left, contacts(left(ncas))),
+                                wire(net("bnc"), contacts(left(ncas)), bnc_left),
                                 wire(net("bnc"), contacts(right(ncas)), bnc_right),
                             ),
                             t_bp_ncas := track(
-                                wire(net("bp"), bp_left, contacts(left(ncas))),
+                                wire(net("bp"), contacts(left(ncas)), bp_left),
                                 wire(net("bp"), contacts(right(ncas)), bp_right),
                             ),
                             t_bpc_ncas := track(
-                                wire(net("bpc"), contacts(left(ncas)), bpc_left),
-                                wire(net("bpc"), bpc_right, contacts(right(ncas))),
+                                wire(net("bpc"), in_order(contacts(left(ncas)), bpc_left)),
+                                wire(net("bpc"), in_order(bpc_right, contacts(right(ncas)))),
                             ),
                         ],
                         sd = "up",
                     ),
-                    t_bnc_ncas_2 := track(wire(net("bnc"), bnc_left, gate(ncas), bnc_right)),
+                    t_bnc_ncas_2 := track(wire(net("bnc"), gate(ncas), bnc_left, bnc_right)),
                     bias := track(
                         wire(
                             net("ibias"),
-                            gate(left(ncas)),
-                            via(ibias_left, cuts = "one"),
-                            gate(sink1),
-                            via(ibias_right, cuts = "one"),
-                            gate(right(ncas)),
+                            in_order(
+                                gate(left(ncas)),
+                                via(ibias_left, cuts = "one"),
+                                gate(sink1),
+                                via(ibias_right, cuts = "one"),
+                                gate(right(ncas)),
+                            ),
                         ),
                     ),
                     sink1 := row("M3 M4 | M3 M4", sd = "down"),
                     t_f1_f2_sink1 := track(
-                        wire(net("f1"), contacts(left(sink1)), via(f1_left, cuts = "one")),
-                        wire(net("f2"), via(f2_right, cuts = "one"), contacts(right(sink1))),
+                        wire(
+                            net("f1"),
+                            in_order(contacts(left(sink1)), via(f1_left, cuts = "one")),
+                        ),
+                        wire(
+                            net("f2"),
+                            in_order(via(f2_right, cuts = "one"), contacts(right(sink1))),
+                        ),
                     ),
                     t_f2_f1_sink1 := track(
                         wire(
                             net("f2"),
-                            via(f2_left, cuts = "one"),
-                            outer(contacts(left(sink1), cuts = "one"), 2),
-                            inner(contacts(left(sink1)), -2),
+                            in_order(
+                                via(f2_left, cuts = "one"),
+                                outer(contacts(left(sink1), cuts = "one"), 2),
+                                inner(contacts(left(sink1)), -2),
+                            ),
                         ),
                         wire(
                             net("f1"),
-                            inner(contacts(right(sink1)), -2),
-                            outer(contacts(right(sink1), cuts = "one"), 2),
-                            via(f1_right, cuts = "one"),
+                            in_order(
+                                inner(contacts(right(sink1)), -2),
+                                outer(contacts(right(sink1), cuts = "one"), 2),
+                                via(f1_right, cuts = "one"),
+                            ),
                         ),
                     ),
                     vss_sink := rail(net("vss"), contacts(sink1), vss_left, vss_right),
-                    bias2 := track(wire(net("ibias"), ibias_left, gate(sink2), ibias_right)),
+                    bias2 := track(
+                        wire(net("ibias"), in_order(ibias_left, gate(sink2), ibias_right)),
+                    ),
                     sink2 := row("MB1 M4 M3 | M4 M3 MB1", sd = "down"),
                     t_f2_f1_sink2 := track(
-                        wire(net("f2"), contacts(left(sink2)), f2_left),
-                        wire(net("f1"), f1_left, contacts(left(sink2))),
-                        wire(net("f2"), contacts(right(sink2)), f2_right),
-                        wire(net("f1"), f1_right, contacts(right(sink2))),
+                        wire(net("f2"), in_order(contacts(left(sink2)), f2_left)),
+                        wire(net("f1"), in_order(f1_left, contacts(left(sink2)))),
+                        wire(net("f2"), in_order(contacts(right(sink2)), f2_right)),
+                        wire(net("f1"), in_order(f1_right, contacts(right(sink2)))),
                     ),
-                    sink2s := track(wire(net("vss"), [contacts(sink2), vss_left, vss_right])),
+                    sink2s := track(wire(net("vss"), among(contacts(sink2), vss_left, vss_right))),
                     diode := track(
                         wire(
                             net("ibias"),
-                            [
+                            among(
                                 contacts(sink2),
                                 ibias_left_diode := via(ibias_left),
                                 ibias_right_diode := via(ibias_right),
-                            ],
+                            ),
                         ),
                     ),
                     fc3 := track(
-                        fc3_f1 := wire(net("f1"), f1_left, end()),
+                        fc3_f1 := wire(net("f1"), f1_left, free_end("right")),
                         fc3_f2 := wire(net("f2"), f2_step, f2_right),
                     ),
                     t_f2_f1 := track(
                         wire(net("f2"), f2_left, f2_step),
-                        wire(net("f1"), end(), f1_right),
+                        wire(net("f1"), f1_right, free_end("left")),
                     ),
                     t_f2_f1_2 := track(
-                        wire(net("f2"), f2_left, end()),
+                        wire(net("f2"), f2_left, free_end("right")),
                         wire(net("f1"), f1_step, f1_right),
                     ),
                     fc0 := track(
                         wire(net("f1"), f1_left, f1_step),
-                        wire(net("f2"), end(), f2_right),
+                        wire(net("f2"), f2_right, free_end("left")),
                     ),
                     tail1 := track(
                         wire(
                             net("tail"),
-                            [
+                            among(
                                 contacts(quad1),
                                 tail1_left := via(tail_left),
                                 tail1_right := via(tail_right),
-                            ],
+                            ),
                         ),
                     ),
                     t_f2_f1_quad1 := track(
-                        wire(net("f2"), f2_left, contacts(left(quad1))),
-                        wire(net("f1"), contacts(right(quad1)), f1_right),
+                        wire(net("f2"), in_order(f2_left, contacts(left(quad1)))),
+                        wire(net("f1"), in_order(contacts(right(quad1)), f1_right)),
                     ),
                     t_f1_f2_quad1 := track(
-                        wire(net("f1"), [contacts(left(quad1)), f1_left]),
-                        wire(net("f2"), [contacts(right(quad1)), f2_right]),
+                        wire(net("f1"), among(contacts(left(quad1)), f1_left)),
+                        wire(net("f2"), among(contacts(right(quad1)), f2_right)),
                     ),
                     quad1 := row("M1 M2 | M1 M2", sd = "up"),
                     t_inp_inn_quad1 := track(
-                        wire(net("inp"), gate(left(quad1)), inp_left),
-                        wire(net("inn"), inn_pin, gate(left(quad1))),
-                        wire(net("inp"), gate(right(quad1)), inp_pin),
-                        wire(net("inn"), inn_right, gate(right(quad1))),
+                        wire(net("inp"), in_order(gate(left(quad1)), inp_left)),
+                        wire(net("inn"), in_order(inn_pin, gate(left(quad1)))),
+                        wire(net("inp"), in_order(gate(right(quad1)), inp_pin)),
+                        wire(net("inn"), in_order(inn_right, gate(right(quad1)))),
                     ),
                     tail2 := track(
                         wire(
                             net("tail"),
-                            [
+                            among(
                                 inner(outer(contacts(left(quad2), cuts = "one"), 3)),
                                 outer(outer(contacts(left(quad2)), 3), -1),
                                 inner(contacts(left(quad2)), -3),
@@ -417,52 +438,54 @@ def nmos_fold():
                                 inner(outer(contacts(right(quad2), cuts = "one"), 3)),
                                 tail_left,
                                 tail_right,
-                            ],
+                            ),
                         ),
                     ),
                     t_f1_f2_quad2 := track(
-                        wire(net("f1"), f1_left, contacts(left(quad2))),
-                        wire(net("f2"), contacts(right(quad2)), f2_right),
+                        wire(net("f1"), in_order(f1_left, contacts(left(quad2)))),
+                        wire(net("f2"), in_order(contacts(right(quad2)), f2_right)),
                     ),
                     t_f2_f1_quad2 := track(
-                        wire(net("f2"), [contacts(left(quad2)), f2_left]),
-                        wire(net("f1"), [contacts(right(quad2)), f1_right]),
+                        wire(net("f2"), among(contacts(left(quad2)), f2_left)),
+                        wire(net("f1"), among(contacts(right(quad2)), f1_right)),
                     ),
                     quad2 := row("M2 M1 | M2 M1", sd = "up"),
                     t_inn_inp_quad2 := track(
-                        wire(net("inn"), gate(left(quad2)), inn_pin),
-                        wire(net("inp"), inp_pin, gate(right(quad2))),
+                        wire(net("inn"), in_order(gate(left(quad2)), inn_pin)),
+                        wire(net("inp"), in_order(inp_pin, gate(right(quad2)))),
                     ),
                     t_inp_inn_quad2 := track(
-                        wire(net("inp"), inp_left, gate(left(quad2))),
-                        wire(net("inn"), gate(right(quad2)), inn_right),
+                        wire(net("inp"), in_order(inp_left, gate(left(quad2)))),
+                        wire(net("inn"), in_order(gate(right(quad2)), inn_right)),
                     ),
                     ic3 := track(
-                        wire(net("inn"), inn_pin, end()),
+                        wire(net("inn"), inn_pin, free_end("right")),
                         wire(net("inp"), inp_step, inp_pin),
                     ),
                     t_inp_inn := track(
                         wire(net("inp"), inp_left, inp_step),
-                        wire(net("inn"), end(), inn_right),
+                        wire(net("inn"), inn_right, free_end("left")),
                     ),
                     t_inp_inn_2 := track(
-                        wire(net("inp"), inp_left, end()),
+                        wire(net("inp"), inp_left, free_end("right")),
                         wire(net("inn"), inn_step, inn_right),
                     ),
                     ic0 := track(
                         wire(net("inn"), inn_pin, inn_step),
-                        wire(net("inp"), end(), inp_pin),
+                        wire(net("inp"), inp_pin, free_end("left")),
                     ),
                     tail_tap := rail(net("tail"), tail_left, tail_right),
                     vss_tail := rail(net("vss"), vss_left, vss_right),
-                    t_bp_tail := track(wire(net("bp"), [gate(tail), bp_left, bp_right])),
+                    t_bp_tail := track(wire(net("bp"), among(gate(tail), bp_left, bp_right))),
                     tail := row("MB4 MB3 M0 | M0 MB3 MB4", sd = "down"),
-                    drain0 := track(wire(net("tail"), [contacts(tail), tail_left, tail_right])),
+                    drain0 := track(
+                        wire(net("tail"), among(contacts(tail), tail_left, tail_right)),
+                    ),
                     t_bnc_bp_tail := track(
-                        wire(net("bnc"), contacts(left(tail)), bnc_left),
-                        wire(net("bp"), bp_left, contacts(left(tail))),
-                        wire(net("bp"), contacts(right(tail)), bp_right),
-                        wire(net("bnc"), bnc_right, contacts(right(tail))),
+                        wire(net("bnc"), in_order(contacts(left(tail)), bnc_left)),
+                        wire(net("bp"), in_order(bp_left, contacts(left(tail)))),
+                        wire(net("bp"), in_order(contacts(right(tail)), bp_right)),
+                        wire(net("bnc"), in_order(bnc_right, contacts(right(tail)))),
                     ),
                     vdd_bot := rail(net("vdd"), contacts(tail), vdd_left, vdd_right),
                 ],
@@ -630,14 +653,14 @@ layout(
                     pmos_load(),
                     below = [
                         lb_out := track(
-                            wire(net("x"), x_s, contacts(load), layer = "m5"),
-                            wire(net("out"), contacts(load), out_s, layer = "m5"),
+                            wire(net("x"), in_order(x_s, contacts(load)), layer = "m5"),
+                            wire(net("out"), in_order(contacts(load), out_s), layer = "m5"),
                         ),
                         lb_vdd := track(
-                            wire(net("vdd"), vdd_l, contacts(load), vdd_r, layer = "m5"),
+                            wire(net("vdd"), in_order(vdd_l, contacts(load), vdd_r), layer = "m5"),
                         ),
                         lb_bpc := track(
-                            wire(net("bpc"), bpc_l, contacts(load), bpc_r, layer = "m5"),
+                            wire(net("bpc"), in_order(bpc_l, contacts(load), bpc_r), layer = "m5"),
                         ),
                     ],
                 ),
@@ -645,24 +668,28 @@ layout(
                     nmos_fold(),
                     above = [
                         fa_bpc := track(
-                            wire(net("bpc"), bpc_l, contacts(fold), bpc_r, layer = "m5"),
+                            wire(net("bpc"), in_order(bpc_l, contacts(fold), bpc_r), layer = "m5"),
                         ),
                         fa_out := track(
-                            wire(net("x"), x_s, contacts(fold), layer = "m5"),
-                            wire(net("out"), contacts(fold), out_s, layer = "m5"),
+                            wire(net("x"), in_order(x_s, contacts(fold)), layer = "m5"),
+                            wire(net("out"), in_order(contacts(fold), out_s), layer = "m5"),
                         ),
                         fa_vdd := track(
-                            wire(net("vdd"), vdd_l, contacts(fold), vdd_r, layer = "m5"),
+                            wire(net("vdd"), in_order(vdd_l, contacts(fold), vdd_r), layer = "m5"),
                         ),
                         fa_vss := track(
-                            wire(net("vss"), vss_l, contacts(fold), vss_r, layer = "m5"),
+                            wire(net("vss"), in_order(vss_l, contacts(fold), vss_r), layer = "m5"),
                         ),
                         fa_ibias := track(
-                            wire(net("ibias"), ibias_l, contacts(fold), ibias_r, layer = "m5"),
+                            wire(
+                                net("ibias"),
+                                in_order(ibias_l, contacts(fold), ibias_r),
+                                layer = "m5",
+                            ),
                         ),
                         fa_in := track(
-                            wire(net("inn"), inn_s, contacts(fold), layer = "m5"),
-                            wire(net("inp"), contacts(fold), inp_s, layer = "m5"),
+                            wire(net("inn"), in_order(inn_s, contacts(fold)), layer = "m5"),
+                            wire(net("inp"), in_order(contacts(fold), inp_s), layer = "m5"),
                         ),
                     ],
                 ),

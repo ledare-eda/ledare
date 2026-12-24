@@ -101,10 +101,6 @@ e2_test!(
     run_straps_land_at_their_rails_ends
 );
 e2_test!(
-    a_strap_after_empty_brackets_lands_on_its_rails_right_end,
-    run_a_strap_after_empty_brackets_lands_on_its_rails_right_end
-);
-e2_test!(
     passive_terminals_joined_by_straps_lower,
     run_passive_terminals_joined_by_straps_lower
 );

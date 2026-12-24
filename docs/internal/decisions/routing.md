@@ -197,9 +197,9 @@ at 600, draw the cell that its four `left_to_right`s against unrelated contacts
 draw, every track and column in its place, and at 335 nm the outputs' is the
 solve's conflict. A pin is an item because a Stick column may have no via,
 junction or vertical piece, only a station that is a child's pin, as a strap
-that stops on the pin through a bracketed column and goes on (commit 75e00fd90):
-its point is the column's x, free within the pin's window, which its terminal
-and what lands on it give.
+that stops on the pin through a column of its `among` and goes on (commit
+75e00fd90): its point is the column's x, free within the pin's window, which its
+terminal and what lands on it give.
 
 Across y the bound holds heights, which the IR's frames' rows give and the
 lowering chooses within them: a join on a track, whose order the written order
@@ -4572,12 +4572,12 @@ give in any order ("The lowering's objective is lexicographic: ..."). The
 lowering gives the graph's (`Constraints.ties`): first the solve's own
 variables, the cell's edges by side (bottom, left, right, top) and the pulls of
 reaching ends by their correspondence's place in the graph and their pair's
-place in it (`reach`), where they came when names were the order ("A wire's free
-end, `end()`, needs an image under a symmetry statement, ..." was drawn so),
-though no layout depends on it today; then the coordinates, in the order in
-which the design adds its objects. Names were the order, so renaming an object
-could move geometry where the objective ties: relabelling the StrongARM's column
-G as Q moved its outputs' crossing steps from 1.495 to 0.28 µm off the axis on
+place in it (`reach`), where they came when names were the order ("A wire's
+`free_end` needs an image under a symmetry statement, ..." was drawn so), though
+no layout depends on it today; then the coordinates, in the order in which the
+design adds its objects. Names were the order, so renaming an object could move
+geometry where the objective ties: relabelling the StrongARM's column G as Q
+moved its outputs' crossing steps from 1.495 to 0.28 µm off the axis on
 GF180MCU. The StrongARM's stick test relabels its diagram so that the names of
 every object of its graph sort the other way round, and requires the same cells,
 both crossings, on gf180mcuD (framework_tests/private/strongarm_stick_test.py,
@@ -7932,48 +7932,56 @@ um: before the room read the far station, a wall of another net 0.54 um from
 such a line held its room and took G13's pad. Metal of the net's that no wire of
 the via leads to, a loop of its routing back to a station or a shape drawn
 before the routing, isn't read; nor are two vias of one line nearer than their
-cuts' space. The room is that box grown on every side by what G13's width pass,
-which runs before it reads the pads, widens each edge of a least-wide line, half
-the relaxed width's increase rounded up to the grid (`Tech::end_room_growth`: 15
-nm on m2 to m4, 25 nm on m5), so that a line of another net that it widens
-toward the pad leaves the pad its space: without it, the current DAC's diagram
-kept 25 of its 27 pads at via2 blocked, each by a neighbouring column widened 15
-nm into the pad's space. It is known before the solve, from the IR and each
-option's pads, once every via's pads are known. The decide pass reads it, and
-its decision carries each via's at the option that the solve took, which the
-draw pass holds rather than reading it again (`DecidedBounds.rooms`), as its
-choices, one option each, would read the routing that a wire leads to at that
-option alone: so read, the folded cascode's room on m2 at the via of
-`inp_pin@t_inn_inp_quad2` reached 230 nm below its point where every option's
-reached 325 nm or more, and an order kept a wire 95 nm nearer than the decide
-pass's model held it (proposals/done/lowering_objective.md, step 2). A room is a
-footprint of the via's own, of its net and joins, which the solve keeps apart
-from other nets' shapes and rooms as it keeps any pad, at the drawn space, a
-spacing's distance, or the least where `allow_min_space` covers the two: in the
-orders' differences, the completion's candidates, a choice via's at the bound of
-its options' rooms, so that an order keeps whichever the solve takes, the
-keep-off of matched gates and of the same metal, as routing metal, the cell's
-edges where a boundary reaches them, the room less its growth, so that the pad
-stays inside the box, and the proof, so that a room that no relation can keep
-fails, saying so; and from a MIM capacitor's bottom plate as its decks grow it,
-of its own net too, at the capacitor's space ("The proof holds a MIM capacitor's
-bottom plate as its decks grow it ..."). Where no boundary reaches a side, the
-cell's box that G13 reads holds the room less its growth (the drawing's reserved
-pads, draw/applied.rs's `reserved_pads`): the lowering reserved it as it
-reserves its pads, and G13's pad then grows the box no further than the room,
-where without it G13 left the pads of a lone run's ends out for the cell's
-boundary. An order against a placed object keeps a room off the object's box,
-whose nets it doesn't know, as it keeps a pad. But from a shape drawn before the
-routing that no placed object holds, which no order names ("Every layout
-completes its orders in the lowering's solve, ..."), a room is kept only as far
-as the solve happens to stand the two apart: a lack there would refuse a layout
-over a pad that G13 merely leaves out, which no statement but `no_end_pads`
-could answer. Not from a part of a MIM capacitor's bottom plate as its decks
-grow it, held or not: the proof holds the room the capacitor's space from it, of
-its own net too, and refuses a room that no order keeps there ("The proof holds
-a MIM capacitor's bottom plate as its decks grow it ..."), as G13's pad in it
-would break MIMTM.1, not merely be left out. A shield and the net that it
-shields keep none from each other (`Asked::room_kept`): `shield` holds the
+cuts' space. A run with an end that nothing holds, a junction that ends one
+segment and that no distance holds, as Stick's expansion gives a run beyond
+whose contacts a column may stand (stick/expansion/run/open.rs), stops as near
+its outermost via as the least area allows. So the run may end at any via along
+it: a via beside that end is read with the wire to it and without, and one along
+the run with the pads, too, of the vias that land on the run (`open_end`,
+`leads_to_open_end`). Read as other runs are, such a run asked for less room
+than G13's pads take, and the folded cascode with open columns looked up to 1 um
+better than it is. The room is that box grown on every side by what G13's width
+pass, which runs before it reads the pads, widens each edge of a least-wide
+line, half the relaxed width's increase rounded up to the grid
+(`Tech::end_room_growth`: 15 nm on m2 to m4, 25 nm on m5), so that a line of
+another net that it widens toward the pad leaves the pad its space: without it,
+the current DAC's diagram kept 25 of its 27 pads at via2 blocked, each by a
+neighbouring column widened 15 nm into the pad's space. It is known before the
+solve, from the IR and each option's pads, once every via's pads are known. The
+decide pass reads it, and its decision carries each via's at the option that the
+solve took, which the draw pass holds rather than reading it again
+(`DecidedBounds.rooms`), as its choices, one option each, would read the routing
+that a wire leads to at that option alone: so read, the folded cascode's room on
+m2 at the via of `inp_pin@t_inn_inp_quad2` reached 230 nm below its point where
+every option's reached 325 nm or more, and an order kept a wire 95 nm nearer
+than the decide pass's model held it (proposals/done/lowering_objective.md, step
+2). A room is a footprint of the via's own, of its net and joins, which the
+solve keeps apart from other nets' shapes and rooms as it keeps any pad, at the
+drawn space, a spacing's distance, or the least where `allow_min_space` covers
+the two: in the orders' differences, the completion's candidates, a choice via's
+at the bound of its options' rooms, so that an order keeps whichever the solve
+takes, the keep-off of matched gates and of the same metal, as routing metal,
+the cell's edges where a boundary reaches them, the room less its growth, so
+that the pad stays inside the box, and the proof, so that a room that no
+relation can keep fails, saying so; and from a MIM capacitor's bottom plate as
+its decks grow it, of its own net too, at the capacitor's space ("The proof
+holds a MIM capacitor's bottom plate as its decks grow it ..."). Where no
+boundary reaches a side, the cell's box that G13 reads holds the room less its
+growth (the drawing's reserved pads, draw/applied.rs's `reserved_pads`): the
+lowering reserved it as it reserves its pads, and G13's pad then grows the box
+no further than the room, where without it G13 left the pads of a lone run's
+ends out for the cell's boundary. An order against a placed object keeps a room
+off the object's box, whose nets it doesn't know, as it keeps a pad. But from a
+shape drawn before the routing that no placed object holds, which no order names
+("Every layout completes its orders in the lowering's solve, ..."), a room is
+kept only as far as the solve happens to stand the two apart: a lack there would
+refuse a layout over a pad that G13 merely leaves out, which no statement but
+`no_end_pads` could answer. Not from a part of a MIM capacitor's bottom plate as
+its decks grow it, held or not: the proof holds the room the capacitor's space
+from it, of its own net too, and refuses a room that no order keeps there ("The
+proof holds a MIM capacitor's bottom plate as its decks grow it ..."), as G13's
+pad in it would break MIMTM.1, not merely be left out. A shield and the net that
+it shields keep none from each other (`Asked::room_kept`): `shield` holds the
 shield's columns as near the net's as the rules let, which a room would push
 apart. No fill, cut or drawing reads a room; the drawing reports it
 (`Drawn.end_rooms`). A choice via's rooms are its options', with edges of the
@@ -9496,22 +9504,22 @@ three statements of its own, ..." rejects.
 **A `contacts` or `gate` join of a diagram takes the net of the wire, rail or
 strap that it is written in, and names none.** A route says its net once. A join
 says how to connect that net, and `resolve` binds it to its route before any
-check reads it, through halves, brackets, `inner`, `outer`, labels and a
-`when`'s row, so that no option on a join changes what it joins and nothing
-looks for a net that would fit. The net repeated at each join was never another
-one in any block (proposals/done/explicit_references.md, "Should a join repeat
-its net?"). `contact_set(of, net)` stands outside a route and names its net, as
-a script's `contacts(row, net)` does, which gives terminals before a wire
-exists. In `between_joins(run, a, b)` a `contacts` or a `gate` selects among the
-joins that `run` has, by its row, on `run`'s net, so it takes a selection's
-keywords and neither `cuts`, `head_cuts` nor `continues`, and no label. On a
-diode strap it selects one path, from a contact to its gate strap or by its
-joint and the bus, and more than one is refused. *Accepted:* a join moved to a
-route on another net that its row has too, as two supplies of a row of cells,
-joins that net with the cuts that it states, where a repeated net refused it;
-pin filters (`only`, `without`) still refuse it. *Rejected:* the net at each
-join, for that check (a reader compares two names at every join to learn
-nothing); an optional net, or an `expect =`, as a second spelling of it.
+check reads it, through halves, groups, `inner`, `outer`, labels and a `when`'s
+row, so that no option on a join changes what it joins and nothing looks for a
+net that would fit. The net repeated at each join was never another one in any
+block (proposals/done/explicit_references.md, "Should a join repeat its net?").
+`contact_set(of, net)` stands outside a route and names its net, as a script's
+`contacts(row, net)` does, which gives terminals before a wire exists. In
+`between_joins(run, a, b)` a `contacts` or a `gate` selects among the joins that
+`run` has, by its row, on `run`'s net, so it takes a selection's keywords and
+neither `cuts`, `head_cuts` nor `continues`, and no label. On a diode strap it
+selects one path, from a contact to its gate strap or by its joint and the bus,
+and more than one is refused. *Accepted:* a join moved to a route on another net
+that its row has too, as two supplies of a row of cells, joins that net with the
+cuts that it states, where a repeated net refused it; pin filters (`only`,
+`without`) still refuse it. *Rejected:* the net at each join, for that check (a
+reader compares two names at every join to learn nothing); an optional net, or
+an `expect =`, as a second spelling of it.
 
 **A symmetry statement's `nets = schematic()` pairs the nets that the
 schematic's pairs make each other's images, of the statement's frame; it is
@@ -9619,15 +9627,15 @@ its rail stands, and the others would be ordered by nothing).
 
 **A column on its run's own layer stands on a row of cells' pin, its station the
 pin itself where the pin is on that layer, and the lowering holds it within the
-pin across; from the pin it may go on over the cell.** A column in brackets with
-a row of cells' set may be on the run's layer, which `resolve` allows on a row
-of cells' pins alone, whose layers it doesn't know: of the pins in its brackets,
-the one that a part in its `centred_on` names, or the only one, its station is a
-pin of the graph's on the contact, named as the station is, which the run stops
-on as on any pin of its own layer, and where the pin is below, the via at it, up
-to the column's layer (stick_format.md, "Rows of cells"). The DAC comparator
-joins its arrays' `vss` pins, columns on m2 from edge to edge, to its ground so,
-a via1 joining each column to the ground rail continued on m1
+pin across; from the pin it may go on over the cell.** A column in an `among`
+with a row of cells' set may be on the run's layer, which `resolve` allows on a
+row of cells' pins alone, whose layers it doesn't know: of the pins in its
+`among`, the one that a part in its `centred_on` names, or the only one, its
+station is a pin of the graph's on the contact, named as the station is, which
+the run stops on as on any pin of its own layer, and where the pin is below, the
+via at it, up to the column's layer (stick_format.md, "Rows of cells"). The DAC
+comparator joins its arrays' `vss` pins, columns on m2 from edge to edge, to its
+ground so, a via1 joining each column to the ground rail continued on m1
 (proposals/done/stick_hierarchy.md, "The DAC comparator"). The lowering holds a
 pin's window shrunk by the square of each segment's end at it, so the column's
 end, and the straight column across, stands within the pin, and a column wider
@@ -9653,7 +9661,7 @@ above the arrays, which pinned rows can't give); a keyword that asks for the
 join (a column on a pin's own layer over the pin touches it, which means nothing
 else); a within of the pin's object to hold the column (the pin's window holds
 its end, and the column is straight); a column standing between two pins of its
-brackets (the run's metal between them would stand where no part of the text
+`among` (the run's metal between them would stand where no part of the text
 says, the lowering's choice for nothing).
 
 **A wire or a strap on a cell's rail pin's own layer continues the rail from its
@@ -9681,16 +9689,16 @@ pieces as the lowering sizes them, a continued piece as wide as its rail is
 across: so the rail parts the route into two runs, and a continuation's end at a
 pin that it doesn't continue parts it again, where the route goes on at its own
 width. `pin = True` exports each run whole, the orders take each, and a column
-landed in brackets among the route's sets between two nodes that two runs hold
-is refused at the column, as the lowering finds a landing's run by its two nodes
-(`Via.on`). A route that takes a rail pin alone, with nothing beyond it, is
-refused, as one that takes a terminal alone is. A rail pin that a quarter turn
-stands upright (`Contact.upright` set) is crossed by a wire on a track, which
-joins it at a pin where it passes, and continued by a column, as the lowering
-continues an upright rail up or down alone: a column on its own layer that
-stands on it ("A column on its run's own layer stands on a row of cells' pin,
-..."), at one station alone and with no run's piece there, continues it from its
-ends, as a route continues one that lies across, up from a pin at its top end,
+landed among the route's sets between two nodes that two runs hold is refused at
+the column, as the lowering finds a landing's run by its two nodes (`Via.on`). A
+route that takes a rail pin alone, with nothing beyond it, is refused, as one
+that takes a terminal alone is. A rail pin that a quarter turn stands upright
+(`Contact.upright` set) is crossed by a wire on a track, which joins it at a pin
+where it passes, and continued by a column, as the lowering continues an upright
+rail up or down alone: a column on its own layer that stands on it ("A column on
+its run's own layer stands on a row of cells' pin, ..."), at one station alone
+and with no run's piece there, continues it from its ends, as a route continues
+one that lies across, up from a pin at its top end,
 `<column>/<contact>.top_end`, and down from one at its bottom end,
 `.bottom_end`, the station's pin becoming the first of them, each piece above or
 below it marked, through the column's joins, as far as its end, the next such
@@ -9898,15 +9906,15 @@ as the middle of its rows where nothing establishes it (usually right, but
 unchecked, and a wrong axis fails the symmetry test with no hint why); refusing
 a point without an image (it is the construction's, not an intent's shortfall,
 which the symmetry test judges); refusing a free end that no statement places
-(all eight blocks' diagrams that write `end()` have such ends: 38 in the survey
-of every variant that each block builds, 36 in the variants that framework_tests
-pins, the double tail's two further `clk` ends standing only where its `plain`
-holds; the OTA's and the Miller OTA's inputs, the ibias stubs, and the crossings
-of the StrongARM, the double tail, the folded cascode and both preamplifiers; a
-refusal would rewrite every block, and what it would demand, a place in the
-text, isn't missing: the lowering lengthens or shortens such an end, and the
-crossings' lengths balance their parasitics, so the listing marks it for a
-reader without calling it negligible); making a `half_turn` pair across
+(all eight blocks' diagrams that write a free end have such ends: 38 in the
+survey of every variant that each block builds, 36 in the variants that
+framework_tests pins, the double tail's two further `clk` ends standing only
+where its `plain` holds; the OTA's and the Miller OTA's inputs, the ibias stubs,
+and the crossings of the StrongARM, the double tail, the folded cascode and both
+preamplifiers; a refusal would rewrite every block, and what it would demand, a
+place in the text, isn't missing: the lowering lengthens or shortens such an
+end, and the crossings' lengths balance their parasitics, so the listing marks
+it for a reader without calling it negligible); making a `half_turn` pair across
 directions (a point's image keeps its metal's directions mirrored, which every
 statement reads alike; a statement that keeps up and down is `mirror_x`).
 
@@ -9940,17 +9948,17 @@ correspondence that the lowering keeps as for any pair (`2 a` about the centre),
 so it stands on the axis: a via on a gate strap that lies across the axis, or a
 join with a column that the statement pairs with itself (stick_format.md,
 "Symmetry"). A free end isn't, as only another image holds an end ("A wire's
-free end, `end()`, needs an image under a symmetry statement, ..."). Without it,
-a point on the axis whose wires are as long on either side, as the StrongARM's
-clock column's via on a track between its mirrored gates, stands where the
-metric solve's tie-break puts it, which the rows' gaps move (its README, "The
-rows' gaps"). A point on the axis is held on the grid's points only: where the
-axis falls between them, as about two contacts an odd number of grid steps
-apart, the reflection has no solution on the grid, which the lowering refuses,
-naming the point, rather than standing it half a step off as before. A point on
-the axis that lands on contacts that the rows put off it fails as contradictory,
-the correspondence naming the point "its own image", and the conflict says where
-the axis stands, which it reaches only through a chain of rows (stick_format.md,
+`free_end` needs an image under a symmetry statement, ..."). Without it, a point
+on the axis whose wires are as long on either side, as the StrongARM's clock
+column's via on a track between its mirrored gates, stands where the metric
+solve's tie-break puts it, which the rows' gaps move (its README, "The rows'
+gaps"). A point on the axis is held on the grid's points only: where the axis
+falls between them, as about two contacts an odd number of grid steps apart, the
+reflection has no solution on the grid, which the lowering refuses, naming the
+point, rather than standing it half a step off as before. A point on the axis
+that lands on contacts that the rows put off it fails as contradictory, the
+correspondence naming the point "its own image", and the conflict says where the
+axis stands, which it reaches only through a chain of rows (stick_format.md,
 "The symmetry statements and their listed points"). *Rejected:* leaving such
 points to the tie-break (above); a pull toward the axis in the objective, as a
 free end has toward its image (among the objective's optima the tie-break still
@@ -9965,8 +9973,8 @@ columns not written stay their own images.** In a top-to-bottom stage (`fd_ota`
 and downstream blocks), each half has its own columns on its own mirror-image
 nets above and below the horizontal axis (`op_c` on `op` above, `on_c` on `on`
 below, and edge pins `fp` and `fn`). Previously `mirror_y` accepted no
-`columns`, so a column paired with its partner only by accident when bracketed
-on a single contact (`[contacts(...), op_c]`, where the contact's via becomes
+`columns`, so a column paired with its partner only by accident when alone with
+a single contact (`among(contacts(...), op_c)`, where the contact's via becomes
 the column's station), while a column beside or between contacts was listed
 unpaired and left free to drift across x in the lowering, breaking capacitance
 symmetry. With `mirror_y(columns = {a: b})` (right after `nets`, matching
@@ -9981,37 +9989,37 @@ preserves x, so a vertical trunk spanning the axis is naturally its own image. A
 self-pair `{c: c}` on `mirror_y` is refused at `resolve`, as unwritten columns
 are already their own images and `mirror_y` has no vertical axis to pin `c` to.
 A column paired in `mirror_y`'s `columns` neither falls back to `end_image` nor
-pairs with `end()`, while unlisted columns keep `end_image`'s fallback.
+pairs with a `free_end`, while unlisted columns keep `end_image`'s fallback.
 `checks/symmetries.rs` checks that every column in `symmetry.columns` belongs to
 the statement's frame, enables `over_parts` for `mirror_y`, and checks only
 effective `mirror_y` pairs (pairs that actually match at least one point pair,
 including matched top/bottom column boundaries) against the bound partial order
-(excluding pairs whose line-index overlap meets only at bracketed pin landings
-on a row of cells where neither column passes strictly through that row, leaving
-placed pin height overlap to expansion while keeping `Bound::Columns`) and
-effective `left_to_right` statements (whose items are guaranteed to emit
-orderable metal on a selected layer, leaving flush cell-pin stations and columns
-that a continued upright cell rail pin may split into separate runs to the
-expansion), both directly and transitively across `mirror_y` statements in a
-frame. The expansion (`expansion/symmetry/`'s `pairs.rs`, `centre.rs` and
-`about_track.rs`) emits matched top/bottom column boundary nodes in
-`Correspondence.pairs` for explicit, distinct pairs of `mirror_y(columns = ...)`
-(lowering already skips y across top/bottom edges while equating x; leaving
-`mirror_x`, `half_turn`, and unlisted `mirror_y` columns unchanged), falls back
-to any taken native pin `(pin, pin)` when a track-only `mirror_y` (`free = [Y]`)
-has no `|` row to supply `Correspondence.about`, and anchors a free-`y`
-`mirror_y(..., about = track)`'s centre to the named track's single drawn height
-component (grouped by horizontal segments, `Via.at`/`Via.on`, same-source pins
-on `track` or continued horizontal rails, zero-distance `y` constraints from
-`max_centre_distance(..., ..., 0)`, and `mirror_x` pairs) when that track has no
-matched point, refusing when the track draws no wire or several separate
-horizontal runs that Stick does not hold at one height.
-`expansion/x_equalities.rs`'s `check_x_equalities` runs after `correspond()`
-over the emitted x-equality classes of single-`x` nodes and vertical runs
-(uniting vertical continuations of one placed rail pin while keeping different
-rails' classes apart), refusing emitted `LEFT_TO_RIGHT` cycles and placed
-band-end conflicts without falsely refusing ineffective column pairs or
-absent-metal `left_to_right` statements. When a `mirror_y` leaves an unlisted
+(excluding pairs whose line-index overlap meets only where `among`s land them on
+the pins of a row of cells where neither column passes strictly through that
+row, leaving placed pin height overlap to expansion while keeping
+`Bound::Columns`) and effective `left_to_right` statements (whose items are
+guaranteed to emit orderable metal on a selected layer, leaving flush cell-pin
+stations and columns that a continued upright cell rail pin may split into
+separate runs to the expansion), both directly and transitively across
+`mirror_y` statements in a frame. The expansion (`expansion/symmetry/`'s
+`pairs.rs`, `centre.rs` and `about_track.rs`) emits matched top/bottom column
+boundary nodes in `Correspondence.pairs` for explicit, distinct pairs of
+`mirror_y(columns = ...)` (lowering already skips y across top/bottom edges
+while equating x; leaving `mirror_x`, `half_turn`, and unlisted `mirror_y`
+columns unchanged), falls back to any taken native pin `(pin, pin)` when a
+track-only `mirror_y` (`free = [Y]`) has no `|` row to supply
+`Correspondence.about`, and anchors a free-`y` `mirror_y(..., about = track)`'s
+centre to the named track's single drawn height component (grouped by horizontal
+segments, `Via.at`/`Via.on`, same-source pins on `track` or continued horizontal
+rails, zero-distance `y` constraints from `max_centre_distance(..., ..., 0)`,
+and `mirror_x` pairs) when that track has no matched point, refusing when the
+track draws no wire or several separate horizontal runs that Stick does not hold
+at one height. `expansion/x_equalities.rs`'s `check_x_equalities` runs after
+`correspond()` over the emitted x-equality classes of single-`x` nodes and
+vertical runs (uniting vertical continuations of one placed rail pin while
+keeping different rails' classes apart), refusing emitted `LEFT_TO_RIGHT` cycles
+and placed band-end conflicts without falsely refusing ineffective column pairs
+or absent-metal `left_to_right` statements. When a `mirror_y` leaves an unlisted
 column point unpaired despite a matching unpaired column of the partner net at
 the image line (matching layers, mirrored directions, `pin_end`, and validated
 by recomputing images under the proposed `columns` mapping — individually and
@@ -10027,77 +10035,80 @@ already emit the same `Transform::MIRROR_Y` correspondence
 (proposals/done/frame_fill.md, step 10). *Rejected:* keeping the status quo with
 one `max_centre_distance(a, b, 0)` per pair (cost five to seven statements in
 downstream blocks, does not mirror y or join via mirror groups and open-order
-symmetries, and leaves every column point listed unpaired); documenting the
-bracket form (`[contacts(...), col]`) alone (works only on a single contact,
-fails beside or between contacts or on rails and straps, and still leaves the
-column point listed unpaired); requiring every column under `mirror_y` to be
-listed in `columns` like `mirror_x` (breaks every existing `mirror_y` diagram
-and forces spanning supply trunks to write `{vss: vss}`); accepting `{c: c}` on
-`mirror_y` as a no-op (redundant with the unwritten default and a trap for
-authors expecting `mirror_x(columns = {c: c})` to pin `c` to x = 0); keeping
-distinct `mirror_y(columns = {a: b})` pairs exempt from `unordered_alike` (lets
-the partner column's bound order silently defeat `unordered` on equal-width
-image bands) or refusing differing band sides in `resolve` (`resolve` knows no
-band widths and would reject valid unequal-width bands, which `ends_as_placed`
+symmetries, and leaves every column point listed unpaired); documenting the form
+`among(contacts(...), col)` alone (works only on a single contact, fails beside
+or between contacts or on rails and straps, and still leaves the column point
+listed unpaired); requiring every column under `mirror_y` to be listed in
+`columns` like `mirror_x` (breaks every existing `mirror_y` diagram and forces
+spanning supply trunks to write `{vss: vss}`); accepting `{c: c}` on `mirror_y`
+as a no-op (redundant with the unwritten default and a trap for authors
+expecting `mirror_x(columns = {c: c})` to pin `c` to x = 0); keeping distinct
+`mirror_y(columns = {a: b})` pairs exempt from `unordered_alike` (lets the
+partner column's bound order silently defeat `unordered` on equal-width image
+bands) or refusing differing band sides in `resolve` (`resolve` knows no band
+widths and would reject valid unequal-width bands, which `ends_as_placed`
 accepts).
 
-**A wire's free end, `end()`, needs an image under a symmetry statement, which
-holds it; the rest of its length is the lowering's.** `end()` as a wire's first
-or last join ends the wire at nothing (stick_format.md, "Free ends"). It needs
-an image under one of its frame's symmetry statements, a join with a column that
-the statement doesn't pair or another free end of the partner net, or `resolve`
-refuses it, in a frame with no symmetry statement too; the correspondence holds
-it there. The intent is the schematic's `ParasiticSymmetry`: an end lets a net
-run on another net's track as far as that net's image does, so that each side's
-column meets the tracks its mirror image's does, as the crossing on four tracks
-does with its stubs ("Nets that cross the axis cross on four `m2` tracks, ...").
-Without free ends that crossing couldn't be drawn: every wire would end at
-something, since a free end has no position and the lowering shortens it to its
-column, and commit 38da53a99's "four-track" variants of the StrongARM joined the
-outer tracks by columns instead. The lowering draws each end as near its
-counterparts as the orders allow (`Junction(reaching=True)` in the IR, whose
-wire isn't in the length objective, and a term for its distance to each
-counterpart along its wire), so that the order between the end and what faces it
-sets where it ends: where the image lies behind the end, back toward its wire's
-last join, a stub; where it lies ahead, out toward it. A free end's image is
-found through its wire's image (stick_format.md, "Symmetry"). With the
-correspondence alone, the length objective shortened the StrongARM's outer stubs
-by moving their images, the steps, away from the axis, past the trunks to 0.61
-µm from the gates' columns on gf180mcuD (drawn without the middle tracks' stubs,
-which only the half turn holds), and the facing order never bound; with the
-pull, the steps and the stubs end with the rows engine's gaps, on both PDKs. An
-end whose only images are other ends (the middle tracks' stubs, which a half
-turn pairs) is held too: the two approach each other until an order stops them,
-and the end is listed, as nothing in the diagram places it ("Everything in a
-stick diagram is written out, ..."). Nothing else holds an end: no statement
-bounds its length, or places it against a clearance rather than at an image (the
-user's decision of 2026-11-23, proposals/done/expressivity_gaps.md, decision 2).
-A crossing's run between two columns is bounded through them, by
-`max_centre_distance` of its columns ("`max_centre_distance(a, b, length)` holds
-two columns' centre lines at most a length apart, ..."), and a run to a free end
-is not. The cost is bounded where it was found: in the folded cascode's cut
-specimen, whose subcell solves its crossing alone, the input crossing's runs
-grew from 7.05 to 11.86 µm and its free ends shrank from 4.33 to 1.74 µm, so
-`bp` couples 0.703 and 0.576 fF to `inp` and `inn`, which
-`folded_cascode_cut_test` holds within 0.135 fF; and the double tail's crossing,
-whose ends no `mirror_x` of one track places, as their mirror places stand
-inside the other output's run, passes its symmetry check. A statement waits for
-a block whose symmetry check fails on an end that nothing places. *Rejected:* a
-gap statement that names an `end()` (an end against a clearance needs a least
-distance from the end to a shape, which the IR's distances don't state); an end
-that reaches its neighbour, without an image (where it ends would be whatever
-comes next on its track, which the text doesn't place, and nothing would tie it
-to the intent: the symmetry check couldn't see an end that mirrors nothing);
-implicit image completion, the expansion adding the stubs that a column's image
-needs (the diagram would no longer show all its metal); naming the rows engine's
-construct (`crossing(outp, outn)`: its geometry would be hidden from the text,
-the view and the edit tools, and the format would have a second vocabulary for
-what wires can say); the correspondence without the pull (above); the end's wire
-in the length objective (for two ends that are each other's images, the pull and
-their wires' lengths cancel; the geometry then matches only because the metric
-solve's tie-break minimizes the pull's variables first, before any coordinate:
-"The metric solve breaks its ties in the graph's order"); refusing an end whose
-only image is an end (the middle tracks' stubs have none other).
+**A wire's `free_end` needs an image under a symmetry statement, which holds it;
+the rest of its length is the lowering's.** `free_end("left")` or
+`free_end("right")` in a wire's list ends the wire on that side at nothing
+(stick_format.md, "Free ends"); it names its side as the list's order says none.
+It needs an image under one of its frame's symmetry statements, a join with a
+column that the statement doesn't pair or another free end of the partner net,
+or `resolve` refuses it, in a frame with no symmetry statement too; the
+correspondence holds it there. The intent is the schematic's
+`ParasiticSymmetry`: an end lets a net run on another net's track as far as that
+net's image does, so that each side's column meets the tracks its mirror image's
+does, as the crossing on four tracks does with its stubs ("Nets that cross the
+axis cross on four `m2` tracks, ..."). Without free ends that crossing couldn't
+be drawn: every wire would end at something, since a free end has no position
+and the lowering shortens it to its column, and commit 38da53a99's "four-track"
+variants of the StrongARM joined the outer tracks by columns instead. The
+lowering draws each end as near its counterparts as the orders allow
+(`Junction(reaching=True)` in the IR, whose wire isn't in the length objective,
+and a term for its distance to each counterpart along its wire), so that the
+order between the end and what faces it sets where it ends: where the image lies
+behind the end, back toward its wire's last join, a stub; where it lies ahead,
+out toward it. A free end's image is found through its wire's image
+(stick_format.md, "Symmetry"). With the correspondence alone, the length
+objective shortened the StrongARM's outer stubs by moving their images, the
+steps, away from the axis, past the trunks to 0.61 µm from the gates' columns on
+gf180mcuD (drawn without the middle tracks' stubs, which only the half turn
+holds), and the facing order never bound; with the pull, the steps and the stubs
+end with the rows engine's gaps, on both PDKs. An end whose only images are
+other ends (the middle tracks' stubs, which a half turn pairs) is held too: the
+two approach each other until an order stops them, and the end is listed, as
+nothing in the diagram places it ("Everything in a stick diagram is written out,
+..."). Nothing else holds an end: no statement bounds its length, or places it
+against a clearance rather than at an image (the user's decision of 2026-11-23,
+proposals/done/expressivity_gaps.md, decision 2). A crossing's run between two
+columns is bounded through them, by `max_centre_distance` of its columns
+("`max_centre_distance(a, b, length)` holds two columns' centre lines at most a
+length apart, ..."), and a run to a free end is not. The cost is bounded where
+it was found: in the folded cascode's cut specimen, whose subcell solves its
+crossing alone, the input crossing's runs grew from 7.05 to 11.86 µm and its
+free ends shrank from 4.33 to 1.74 µm, so `bp` couples 0.703 and 0.576 fF to
+`inp` and `inn`, which `folded_cascode_cut_test` holds within 0.135 fF; and the
+double tail's crossing, whose ends no `mirror_x` of one track places, as their
+mirror places stand inside the other output's run, passes its symmetry check. A
+statement waits for a block whose symmetry check fails on an end that nothing
+places. *Rejected:* a gap statement that names a `free_end` (an end against a
+clearance needs a least distance from the end to a shape, which the IR's
+distances don't state); an end that reaches its neighbour, without an image
+(where it ends would be whatever comes next on its track, which the text doesn't
+place, and nothing would tie it to the intent: the symmetry check couldn't see
+an end that mirrors nothing); implicit image completion, the expansion adding
+the stubs that a column's image needs (the diagram would no longer show all its
+metal); naming the rows engine's construct (`crossing(outp, outn)`: its geometry
+would be hidden from the text, the view and the edit tools, and the format would
+have a second vocabulary for what wires can say); the correspondence without the
+pull (above); the end's wire in the length objective (for two ends that are each
+other's images, the pull and their wires' lengths cancel; the geometry then
+matches only because the metric solve's tie-break minimizes the pull's variables
+first, before any coordinate: "The metric solve breaks its ties in the graph's
+order"); refusing an end whose only image is an end (the middle tracks' stubs
+have none other); `end("left")` as its word (of nine readers of a wire with one,
+two understood it, and all three of `free_end("left")` did).
 
 **Nets that cross the axis cross on four `m2` tracks, between two that are
 mirror images.** Two nets that swap sides can't be mirror images of each other
@@ -10106,19 +10117,19 @@ cross it at the same places on the same layers. Crossing once, on two tracks at
 different distances from the rail of the tap row below, gave the StrongARM's
 outputs up to 16 % different capacitances to vdd and to vss. So each pair
 crosses on four tracks of its own, as the rows engine drew it, with wires that
-end free ("A wire's free end, `end()`, needs an image under a symmetry
-statement, ..."): one net runs on the lowest from its left column to just short
-of the axis, steps up to the second track there and runs on it across the axis
-to its right column; the other does the same turned half a turn, from its right
-column on the highest track, down to the third just right of the axis and across
-it to its left column. Each also runs on the other's tracks from its columns
-towards the axis, ending clear of the other's step, so that each side's column
-meets the tracks its mirror image's does. Neither passes the other (each crosses
-the axis on a track of its own), so it is all `m2`. The four tracks turned half
-a turn, with the nets swapped, are their own image, and the lowest and highest,
-next to whatever is below and above the crossing, are mirror images, apart by
-`m2`'s spacing at the axis; only the middle two and the steps aren't, and they
-are a track further from what is below and above. So what stands just below the
+end free ("A wire's `free_end` needs an image under a symmetry statement, ..."):
+one net runs on the lowest from its left column to just short of the axis, steps
+up to the second track there and runs on it across the axis to its right column;
+the other does the same turned half a turn, from its right column on the highest
+track, down to the third just right of the axis and across it to its left
+column. Each also runs on the other's tracks from its columns towards the axis,
+ending clear of the other's step, so that each side's column meets the tracks
+its mirror image's does. Neither passes the other (each crosses the axis on a
+track of its own), so it is all `m2`. The four tracks turned half a turn, with
+the nets swapped, are their own image, and the lowest and highest, next to
+whatever is below and above the crossing, are mirror images, apart by `m2`'s
+spacing at the axis; only the middle two and the steps aren't, and they are a
+track further from what is below and above. So what stands just below the
 crossing stands below its lowest track, and what stands just above, above its
 highest. A frame's written order keeps its tracks' wires apart, not their joins'
 pads, so a via below whose pad rises past its own track may stand beside the
@@ -11181,21 +11192,21 @@ couldn't state (the current mirror's `iin` and the OTA's `ibias` drew a column
 and a wire to it). `pin = True` exports each straight run of a strap side by
 side, as a wire's, and each piece of a strap one above the other or of a diode;
 `pin = [a, b]` the piece between two of its columns, two that differ. Where the
-columns land among the sets in its brackets (`Via.on`), the pin, a wire's as a
-strap's, is the run's own pieces between the stops that they land between, which
-hold both landings wherever the lowering stands them, one pin, the rectangle
-that the pieces of one straight run cover (`Export.parts`, a straight run's
-segments in turn), as a parent takes a port's pin: one rectangle, which
-`Instance.pin` refuses two of; not a segment of its own over the run: the
-separation proof would hold such a segment apart from the pads at the run's
-stops, as shapes of one net that the routing doesn't join on that layer, which
-two resistor terminals one unit apart leave no room for on sky130A, under a
-strap's run as under a wire's that lists them from a neighbouring frame. That
-refusal of same-net shapes that overlap but that the routing doesn't join is the
-proof's known, conservative limit, which this leaves as it is. Its ends are the
-symmetry statements' pin ends, as a wire's are, a whole row's set at an end
-being the half's at that end. A strap's pin reaches no edge: on a port that a
-parent joins at an edge, another pin must reach it.
+columns land between the run's stops (`Via.on`), the pin, a wire's as a strap's,
+is the run's own pieces between the stops that they land between, which hold
+both landings wherever the lowering stands them, one pin, the rectangle that the
+pieces of one straight run cover (`Export.parts`, a straight run's segments in
+turn), as a parent takes a port's pin: one rectangle, which `Instance.pin`
+refuses two of; not a segment of its own over the run: the separation proof
+would hold such a segment apart from the pads at the run's stops, as shapes of
+one net that the routing doesn't join on that layer, which two resistor
+terminals one unit apart leave no room for on sky130A, under a strap's run as
+under a wire's that lists them from a neighbouring frame. That refusal of
+same-net shapes that overlap but that the routing doesn't join is the proof's
+known, conservative limit, which this leaves as it is. Its ends are the symmetry
+statements' pin ends, as a wire's are, a whole row's set at an end being the
+half's at that end. A strap's pin reaches no edge: on a port that a parent joins
+at an edge, another pin must reach it.
 
 - **The lone terminal's own metal is a parent's landing only where it holds a
   via's pad,** as the pin columns above are drawn a pad wide, checked by
@@ -11230,8 +11241,8 @@ a passive's that holds no pad: the numbers are the PDK's); `pin` on a wire on
 one terminal alone (a wire is a track's, which the terminal alone doesn't need);
 a pin at an edge on a strap (a strap runs on to none); a span of its own over
 the run between landed columns (refused, as above); splitting the run at the
-landings (it would fix their places among the sets' contacts, which brackets
-leave to the lowering); the separation proof taking what meets a run, or every
+landings (it would fix their places among the sets' contacts, which the text
+leaves to the lowering); the separation proof taking what meets a run, or every
 chain of shapes of one net on a layer, as one conductor (the lowering's fix of
 the span: on `t3/lowering-joined-run-conductor`, it moved 16 drawings that drew
 already, a latch's capacitances out of their mirror images among them, and the
@@ -11462,46 +11473,47 @@ side by side on that band's line, which stands at the band's height, in the same
 order. A bound order keeps the two items' own shapes apart (`SpatialOrder.own`),
 as a completed order does, a run being straight, its pieces of one place across
 it; a join's pads are named where its layer alone is bound. A run's stops stand
-in the written order by its pieces, each of positive length in its direction, so
-a wire's columns against its contacts take no order, two joins on one run's or
-rail's metal none on its layer, as two vias that one column joins take none ("An
-order may name the layers it separates, ..."), and two columns whose runs meet
-at one line alone, where a path of a run's pieces leads from the first's join to
-the second's, through any stops between, as a trunk and its landing, none at
-all: an order of their runs kept the layer's space between them, more than the
-contacts that they land among left (the StrongARM's on gf180mcuD). Two that are
-only both on a run's or rail's metal there, as two landings among the sets in a
-wire's brackets, no path of pieces orders, so their order is stated. Where two
-columns' runs or landings meet at one row of cells alone, `facing_on` checks the
-pins' placed y-ranges on that row (for flush `Pin` stations, `Via.at` pin vias,
-`Via.on` landings, and gap vias directly between two pins of that row, extended
-upward or downward by each run's `made.chain` direction so cross-frame columns
-preserve direction too) and omits pairs whose vertical ranges are strictly
-disjoint, so columns paired by `mirror_y(columns = {a: b})` on top and bottom
-pins of the same row of cells are not ordered apart, while overlapping,
-touching, crossed, same-direction, or passing-through runs still take their
-order and `check_left_to_right_conflicts` refuses any deferred explicit
-`left_to_right` statement contradicting emitted bound orders at the authored
-statement even without `mirror_y` (proposals/done/frame_fill.md, step 19). An
-order that a diagram states ("A diagram states an order as a list, ...") keeps
-where it names the same items as a bound one, with its label and provenance, as
-it holds the pads too. A `left_to_right` of a column and contacts orders the
-column against each contact's support, on no layer, without its pads ("A diagram
-names some of a set's contacts by their distance from the frame's axis, ..."). A
-column within a band's ends has no order against them ("A column written within
-a band's ends is held there by the IR's own relation, ..."). *Rejected:* leaving
-out the pairs that two others seem to imply (an order that nothing emitted, a
-column's run in two frames, was taken as the implication, and the lowering drew
-the pair reversed, commit 80b3df320); of two tracks, only neighbours on each
-layer, the orders through a track between them standing for the pair's (the
-clearance that a pair needs is the lowering's to judge from the rules and the
-statements, and can exceed what those orders keep: under a `spacing` of a net, a
-probe drew the upper track 220 nm lower on gf180mcuD with neighbours alone, 4425
-nm against 4645 nm, and left a completion's candidate open; stated whole, the
-folded cascode's orders are 4,178 where neighbours alone were 726); the items'
-pads in the bound orders (a pad held a space from what it doesn't face); a
-client rule of the completion's (proposals/done/lowering.md, "The orders'
-completion").
+in the order that they are held in by its pieces, each of positive length in its
+direction, so a wire's columns against its contacts take no order, two joins on
+one run's or rail's metal none on its layer, as two vias that one column joins
+take none ("An order may name the layers it separates, ..."), and two columns
+whose runs meet at one line alone, where a path of a run's pieces leads from the
+first's join to the second's, through any stops between, as a trunk and its
+landing, none at all: an order of their runs kept the layer's space between
+them, more than the contacts that they land among left (the StrongARM's on
+gf180mcuD). Two that are only both on a run's or rail's metal there, as two
+landings between one wire's stops, no path of pieces orders, so their order is
+stated, on the run's own layer where nothing else orders them ("A wire's list
+says only what is connected; ..."). Where two columns' runs or landings meet at
+one row of cells alone, `facing_on` checks the pins' placed y-ranges on that row
+(for flush `Pin` stations, `Via.at` pin vias, `Via.on` landings, and gap vias
+directly between two pins of that row, extended upward or downward by each run's
+`made.chain` direction so cross-frame columns preserve direction too) and omits
+pairs whose vertical ranges are strictly disjoint, so columns paired by
+`mirror_y(columns = {a: b})` on top and bottom pins of the same row of cells are
+not ordered apart, while overlapping, touching, crossed, same-direction, or
+passing-through runs still take their order and `check_left_to_right_conflicts`
+refuses any deferred explicit `left_to_right` statement contradicting emitted
+bound orders at the authored statement even without `mirror_y`
+(proposals/done/frame_fill.md, step 19). An order that a diagram states ("A
+diagram states an order as a list, ...") keeps where it names the same items as
+a bound one, with its label and provenance, as it holds the pads too. A
+`left_to_right` of a column and contacts orders the column against each
+contact's support, on no layer, without its pads ("A diagram names some of a
+set's contacts by their distance from the frame's axis, ..."). A column within a
+band's ends has no order against them ("A column written within a band's ends is
+held there by the IR's own relation, ..."). *Rejected:* leaving out the pairs
+that two others seem to imply (an order that nothing emitted, a column's run in
+two frames, was taken as the implication, and the lowering drew the pair
+reversed, commit 80b3df320); of two tracks, only neighbours on each layer, the
+orders through a track between them standing for the pair's (the clearance that
+a pair needs is the lowering's to judge from the rules and the statements, and
+can exceed what those orders keep: under a `spacing` of a net, a probe drew the
+upper track 220 nm lower on gf180mcuD with neighbours alone, 4425 nm against
+4645 nm, and left a completion's candidate open; stated whole, the folded
+cascode's orders are 4,178 where neighbours alone were 726); the items' pads in
+the bound orders (a pad held a space from what it doesn't face); a client rule
+of the completion's (proposals/done/lowering.md, "The orders' completion").
 
 **A diagram states an order as a list, `left_to_right(...)` or
 `top_to_bottom(...)`, each thing before every later one; a step that holds
@@ -11510,7 +11522,7 @@ neighbours take an order of their own only where the steps between don't put
 them in order already.** Pairs, as `left_of(a, b)` and `above(a, b)` were, may
 form a chain or branch, which a reader finds only by comparing every name; a
 list can't branch, and of the 17 groups that the blocks' pairs formed 15 were
-one list (proposals/written_order.md, "Ordered statements").
+one list (proposals/done/written_order.md, "Ordered statements").
 
 A step, two neighbours, orders on each of the list's `layers`, or else each
 layer that both have metal on, every join of each with metal on the layer, an
@@ -11686,28 +11698,28 @@ set nearest the axis, the rows' `|`, or farthest from it, as the rows place
 them, all but the `|n|` at the other end where `n` is negative, `n` a formula
 (stick_format.md, "Halves"). A column `centred_on` a part stands on its middle
 contact, or between its middle two, as a collector's spine; the wire writes the
-column in brackets with joins that take every contact that `centred_on` names,
+column in an `among` with joins that take every contact that `centred_on` names,
 the whole set or the parts that hold them, which the expansion checks on the
 placed rows, and `resolve` on the text where `centred_on` names the whole set
-and the run joins some of its parts outside the brackets. `left_to_right`
-between a column and a set or a part states one `SpatialOrder`, `LEFT_TO_RIGHT`,
-for each contact, labelled by the statement: the column's run's piece at the
-set's row, each run that reaches the row of a column that a continued rail
-parts, or its join where it has no piece, or where it has neither in its frame's
-lines, as a column between two frames joined only in the other, its piece or
-each of its joins in any frame, without their pads (`own`), against the
-contact's support (`native.<contact>`, `Role::SUPPORT`), which the expansion
-selects by its row, role, net and rectangle, the contact's region, never by its
-name's spelling ("The expansion names what it makes of the graph and the
-statements from the diagram's labels, ..."). The order names no layer, as an m3
-column and an m1 contact share none, and the support is an obstacle on every
-layer. Under a statement that turns about the axis, a part's image is the image
-set's part of the same word and count, which `resolve` checks of paired columns'
-`centred_on`; under a `half_turn` about two sets, which may turn off the axis,
-the expansion checks on the placed rows that their contacts stand at mirror
-places. A part with fewer contacts as placed than it takes is the expansion's to
-refuse, at its place. A `left_to_right` against contacts needs no image check:
-the correspondence carries one column's order to its images, and contradictory
+and the run joins some of its parts outside the `among`. `left_to_right` between
+a column and a set or a part states one `SpatialOrder`, `LEFT_TO_RIGHT`, for
+each contact, labelled by the statement: the column's run's piece at the set's
+row, each run that reaches the row of a column that a continued rail parts, or
+its join where it has no piece, or where it has neither in its frame's lines, as
+a column between two frames joined only in the other, its piece or each of its
+joins in any frame, without their pads (`own`), against the contact's support
+(`native.<contact>`, `Role::SUPPORT`), which the expansion selects by its row,
+role, net and rectangle, the contact's region, never by its name's spelling
+("The expansion names what it makes of the graph and the statements from the
+diagram's labels, ..."). The order names no layer, as an m3 column and an m1
+contact share none, and the support is an obstacle on every layer. Under a
+statement that turns about the axis, a part's image is the image set's part of
+the same word and count, which `resolve` checks of paired columns' `centred_on`;
+under a `half_turn` about two sets, which may turn off the axis, the expansion
+checks on the placed rows that their contacts stand at mirror places. A part
+with fewer contacts as placed than it takes is the expansion's to refuse, at its
+place. A `left_to_right` against contacts needs no image check: the
+correspondence carries one column's order to its images, and contradictory
 orders are the solve's conflict. A wire's join on a part,
 `inner(contacts(left(r), cuts = "one"))` or `outer(gate(...), n)`, takes the
 part's contacts or gate straps, whose vias its `cuts` names alone, as the vias
@@ -11746,7 +11758,7 @@ centre lines at most a length apart, ...", and against a contact,
 proposals/done/stick_column_places.md's kin, when a block needs it); reordering
 the lowering's objective, wire length before the rows' span (it is global, and a
 preference rather than a statement of the diagram's, against "The lowering's
-objective is lexicographic: ..."); a column per contact, or brackets around one
+objective is lexicographic: ..."); a column per contact, or an `among` of one
 contact (the partner column, the mirror image, overlaps it, as both would stand
 on one contact's place); indexing from the left, `contact(set, 2)` (it breaks as
 a finger count changes, and a contact's mirror image is named by another index);
@@ -11762,8 +11774,8 @@ placed rows); the complement judged on the placed rows, as `inner(S)` beside
 `outer(S)` where a half holds two (the text would hold in some variants and not
 others, and the diagnostic would wait for the expansion); `cuts` taking a part,
 `cuts = {inner(1): "one"}` (a second form of the same choice, beside a join's
-own `cuts`); a `centred_on` whose contacts its brackets don't hold left to the
-lowering, or its middle taken of those the brackets hold (the column would stand
+own `cuts`); a `centred_on` whose contacts its `among` doesn't hold left to the
+lowering, or its middle taken of those the `among` holds (the column would stand
 elsewhere than the text says, silently).
 
 **A column written within a band's ends is held there by the IR's own relation,
@@ -11929,8 +11941,8 @@ overlaps in height keep their order, which `shield`'s judgement and the track
 merges' read, so that a column within one band and beside a narrower one keeps
 its neighbours at every size. Once a pair is released, the order among a frame's
 places is partial, and every other judgement of the text that compares a
-column's place with a band's end reads it so (order.rs): the order of a wire's
-or a strap's joins against `columns`, and the stretch that a wire or a strap
+column's place with a band's end reads it so (order.rs): a wire's or a strap's
+`in_order` and `among` against `columns`, and the stretch that a wire or a strap
 certainly runs, which `keep_clear` and the track merges read. A place is
 involved where it is a column that is unordered against a band, or an end of a
 band that a column is unordered against. Every comparison with an involved place
@@ -11947,10 +11959,10 @@ columns' order, let a released order back into the track merges (commit
 0cf8e6545's third review). The judgements are of two kinds, and an order that
 the text doesn't give goes opposite ways in them. A conflict check refuses what
 can't hold, and only where the order proves the conflict, so that an unknown
-order accepts: the track merges, whose wires must not overlap, the order of a
-wire's or a strap's joins against `columns`, its brackets among them, and two
-rails' ends against a strap's order. A column in brackets with the contacts of a
-band that it is unordered against and of a narrower one may so be written
+order accepts: the track merges, whose wires must not overlap, a wire's or a
+strap's `in_order` and `among` against `columns`, and two rails' ends against
+the ends at which a strap lists them. A column in an `among` with the contacts
+of a band that it is unordered against and of a narrower one may so be written
 outside the narrower's ends, and a column that doesn't reach a band that another
 column is unordered against loses the list's refusals against that band:
 permissive, as the lowering, which keeps every two things apart that the rules
@@ -12041,9 +12053,12 @@ anything of the drawn cell, which `finish` checks only over the rows' diffusion.
 A wire's or a strap's extent keeps each of its joins' bounds, so that two that
 the order compares to no side are both kept: two stretches overlap where a bound
 of each forces it, and one stands wholly left of another where every pair of
-their bounds does. It names bands of its frame whose height it reaches,
-`resolve` refusing one of another frame and one that it doesn't reach, which
-would say nothing, and no rail that it joins, one that lists it or that a strap
+their bounds does. It names bands of its frame whose height it reaches, and a
+row that it doesn't reach where a wire lists it plainly with the row's contacts
+or gate straps, as `columns` gives it its side of them there ("A wire's list
+says only what is connected, ..."), which `unordered` leaves open; `resolve`
+refuses one of another frame and any other that it doesn't reach, which would
+say nothing. It names no rail that it joins, one that lists it or that a strap
 joins to it, as its side of that rail's end is how the two join, by a landing
 within the rail's ends or by the rail's metal taken on beyond one, which the
 expansion reads from `columns` itself (stations.rs, `beyond`). Two checks keep
@@ -12341,29 +12356,29 @@ single-cut pass, or by the least that any of its rooms asks, the discovery
 problem (graph_footprints/withins.rs, `withins`), neither at the end. No block's
 area moved with it, and only the Miller OTA's cell. The end is the one on the
 side where the strap's other joins stand, counted among its joins one after
-another, an empty bracket as none (`Strap::landing_end`), which the front end's
-checks and points and the expansion all read, so that none of them can take
-another end; a rail with joins on both sides, or with none, has no such side,
-and the front end refuses it at its place until the format defines one, rather
-than holding it at an end that the format doesn't give, as the symmetry points'
-convention of its left end would. One end of a rail takes one strap: two straps
-that landed on it would put their vias, each flush with the end on m1, and so
-their cuts, in one place, which no diagram needs; so the front end refuses the
-second at its place, as the text alone decides it, where each strap stands in a
-variant and which end it lands on (stick_format.md, "Each variant checks",
-"Drawing"), until a diagram needs it, which then lists the joins of both in one
-strap. *Rejected for the second strap:* the refusal in the expansion (it needs
-no placed rows, and `stick_check` would pass a diagram that the expansion always
-refuses); the second landing held at the end too (the lowering would have to
-draw two vias of one net with their cuts at one place, which no diagram asks and
-no test of the lowering's holds). *Rejected:* the rail's m1 taken on past its
-end to the landing, as a column beyond the rail's end lands ("A landing's pad on
-a rail is the rail's metal, ...": it changes the drawn cell, and the strap would
-land beyond the rail, against the format's text); orders of the landing's via
-against what stands near it, a row's bound or the rail's straps (stricter than
-the end that the format says, as for a column within a band's ends); `anchors`'
-hold of a segment that continues a rail (it holds only a segment on the rail's
-own layer, m1, and a probe that held a strap's pin there failed the Miller OTA,
+another (`Strap::landing_end`), which the front end's checks and points and the
+expansion all read, so that none of them can take another end; a rail with joins
+on both sides, or with none, has no such side, and the front end refuses it at
+its place until the format defines one, rather than holding it at an end that
+the format doesn't give, as the symmetry points' convention of its left end
+would. One end of a rail takes one strap: two straps that landed on it would put
+their vias, each flush with the end on m1, and so their cuts, in one place,
+which no diagram needs; so the front end refuses the second at its place, as the
+text alone decides it, where each strap stands in a variant and which end it
+lands on (stick_format.md, "Each variant checks", "Drawing"), until a diagram
+needs it, which then lists the joins of both in one strap. *Rejected for the
+second strap:* the refusal in the expansion (it needs no placed rows, and
+`stick_check` would pass a diagram that the expansion always refuses); the
+second landing held at the end too (the lowering would have to draw two vias of
+one net with their cuts at one place, which no diagram asks and no test of the
+lowering's holds). *Rejected:* the rail's m1 taken on past its end to the
+landing, as a column beyond the rail's end lands ("A landing's pad on a rail is
+the rail's metal, ...": it changes the drawn cell, and the strap would land
+beyond the rail, against the format's text); orders of the landing's via against
+what stands near it, a row's bound or the rail's straps (stricter than the end
+that the format says, as for a column within a band's ends); `anchors`' hold of
+a segment that continues a rail (it holds only a segment on the rail's own
+layer, m1, and a probe that held a strap's pin there failed the Miller OTA,
 whose `ground` continues on m1 from that end already); the via's point at the
 end (its pad would overhang the rail, against the pin's window and the format's
 text); the landing beyond every other join of the rail (stricter than the end
@@ -12470,62 +12485,62 @@ the one in which each column takes the image of what its counterpart takes, as a
 span's `separate` maps onto itself under a mirror across x, and the rails' ends'
 pins are paired in the separate alternatives'; where it maps a column onto one
 that no site holds, or not each onto each, neither opens. Elsewhere the text's
-pieces stay plain, as before: where the strap's next join is in brackets with
-the landing, a column stands beyond it or the strap lists it too, the rail runs
-on to the cell's edge at that end (`to`), the columns are not all of one side of
-the strap's layer, or anything but its pieces and the orders above names the
-rail's metal taken on, the strap's piece, the rail's end's pin or a station's
-via (an export, a within, a distance, a copper group, an access); the lowering
-then parts them or fails as it would. The lowering's single-cut census of the
-graph without its sites may find a station that only a site anchors, which it
-takes as it takes a conflict there, falling back to every via's cuts
-(program/passes.rs, `census_of`). `fd_ota`'s draft draws now on both PDKs, its
-columns on m2 on the m2 straps and on m3 by a via down to them, clean by DRC and
-LVS (stick/cases' `run_on`, draw/lowering_cases' `rail_end_joins_test`);
-`landings_strap_over`, two frames 10 µm apart whose rails a strap on m3 joins,
-keeps the text's pieces on gf180mcuD byte for byte, and on sky130A takes the
-column on the strap, as the m1 taken on from the rail's end to the column there
-is wire that the objective counts before the tier (with `separate_left` alone it
-draws as before byte for byte, 2026-12-11); and Sol's review of #301, one rail
-taken on to `v` under a strap on m3 from another column `u`, draws on both. No
-block's diagram has such a strap, and the blocks' layouts are unchanged. The
-front end's refusal of such a strap, the expansion's record of what each side
-names and what to write (`Expanded.run_on`, `RunOnUnder`), and the drawing's
-words after a failure that named one of each (`run_on_notes`) are retired:
-expansion.proto reserves `Expanded`'s field 16 and its name, `run_on`.
-*Rejected:* the front end's refusal where the text establishes that nothing can
-part the two, and words after a lowering's failure elsewhere, as this decision
-had it (it refused `fd_ota`'s draft, which the strap joins, and the words moved
-the join in the text, which a choice of the lowering's makes needless; where
-neither construction fits, the decide pass's failure names each alternative's
-reason); the strap always landing on each column that it passes over (a diagram
-that drew would draw another cell, and where the column stands at the rail's end
-the rail's own metal joins it with no via; Per chose the catalogue's choice,
-Option A, on 2026-12-11); the rail's metal joined on m1 to the strap's other
-landing (another construction, which no diagram needs yet); a site of each
-column alone (the strap's run, which passes through every column that takes it,
-would be cut by several sites' choices, and a column on the strap beside one on
-the rail's metal is one more wire on one line); a site of each landing of a span
-whose two landings both have columns beyond their ends (each rebuilt the whole
-span with its own columns alone, and its model of the strap's run kept the
-other's column, unjoined there, off the strap, which refused
-`landings_strap_over` with a column beyond each end on both PDKs at 10 µm and
-with no gap stated, round 1 of the review of #448); the span cut between the two
-landings' columns at a junction that each site's alternatives end at (each
-site's model still keeps the other's column off its part of the run, which the
-joint solve holds where both take the strap, a space more between the two
-columns than the strap through both asks); a family of each number of columns
-(the catalogue's slots are fixed, and one family's instances chain); the
-column's lowest segment in the site (the orders and correspondences that name it
-would name an alternative's private item); the station a slot that each
-alternative binds (a correspondence that names it leaves out an alternative that
-binds none, `on_strap`'s, which has no via there); the site's via landing on the
-strap's piece, the piece kept plain (a via stands at a junction or lands on a
-track, not both, and a column on the strap's own layer has no via); the order
-that names the strap's piece refusing the site (`landings_strap_over`'s track
-orders it, so its strap couldn't open where it may); the tier ranked above the
-wire length (the tiers rank below every other term of the decide pass's
-objective: "A graph's sites are chosen in the decide pass's one solve, ...").
+pieces stay plain, as before: where a column stands beyond the strap's next join
+or the strap lists it too, the rail runs on to the cell's edge at that end
+(`to`), the columns are not all of one side of the strap's layer, or anything
+but its pieces and the orders above names the rail's metal taken on, the strap's
+piece, the rail's end's pin or a station's via (an export, a within, a distance,
+a copper group, an access); the lowering then parts them or fails as it would.
+The lowering's single-cut census of the graph without its sites may find a
+station that only a site anchors, which it takes as it takes a conflict there,
+falling back to every via's cuts (program/passes.rs, `census_of`). `fd_ota`'s
+draft draws now on both PDKs, its columns on m2 on the m2 straps and on m3 by a
+via down to them, clean by DRC and LVS (stick/cases' `run_on`,
+draw/lowering_cases' `rail_end_joins_test`); `landings_strap_over`, two frames
+10 µm apart whose rails a strap on m3 joins, keeps the text's pieces on
+gf180mcuD byte for byte, and on sky130A takes the column on the strap, as the m1
+taken on from the rail's end to the column there is wire that the objective
+counts before the tier (with `separate_left` alone it draws as before byte for
+byte, 2026-12-11); and Sol's review of #301, one rail taken on to `v` under a
+strap on m3 from another column `u`, draws on both. No block's diagram has such
+a strap, and the blocks' layouts are unchanged. The front end's refusal of such
+a strap, the expansion's record of what each side names and what to write
+(`Expanded.run_on`, `RunOnUnder`), and the drawing's words after a failure that
+named one of each (`run_on_notes`) are retired: expansion.proto reserves
+`Expanded`'s field 16 and its name, `run_on`. *Rejected:* the front end's
+refusal where the text establishes that nothing can part the two, and words
+after a lowering's failure elsewhere, as this decision had it (it refused
+`fd_ota`'s draft, which the strap joins, and the words moved the join in the
+text, which a choice of the lowering's makes needless; where neither
+construction fits, the decide pass's failure names each alternative's reason);
+the strap always landing on each column that it passes over (a diagram that drew
+would draw another cell, and where the column stands at the rail's end the
+rail's own metal joins it with no via; Per chose the catalogue's choice, Option
+A, on 2026-12-11); the rail's metal joined on m1 to the strap's other landing
+(another construction, which no diagram needs yet); a site of each column alone
+(the strap's run, which passes through every column that takes it, would be cut
+by several sites' choices, and a column on the strap beside one on the rail's
+metal is one more wire on one line); a site of each landing of a span whose two
+landings both have columns beyond their ends (each rebuilt the whole span with
+its own columns alone, and its model of the strap's run kept the other's column,
+unjoined there, off the strap, which refused `landings_strap_over` with a column
+beyond each end on both PDKs at 10 µm and with no gap stated, round 1 of the
+review of #448); the span cut between the two landings' columns at a junction
+that each site's alternatives end at (each site's model still keeps the other's
+column off its part of the run, which the joint solve holds where both take the
+strap, a space more between the two columns than the strap through both asks); a
+family of each number of columns (the catalogue's slots are fixed, and one
+family's instances chain); the column's lowest segment in the site (the orders
+and correspondences that name it would name an alternative's private item); the
+station a slot that each alternative binds (a correspondence that names it
+leaves out an alternative that binds none, `on_strap`'s, which has no via
+there); the site's via landing on the strap's piece, the piece kept plain (a via
+stands at a junction or lands on a track, not both, and a column on the strap's
+own layer has no via); the order that names the strap's piece refusing the site
+(`landings_strap_over`'s track orders it, so its strap couldn't open where it
+may); the tier ranked above the wire length (the tiers rank below every other
+term of the decide pass's objective: "A graph's sites are chosen in the decide
+pass's one solve, ...").
 
 **A landing's pad on a rail is the rail's metal, so a column lands anywhere
 along a rail, and on the metal that takes the rail on beyond its row, ordered
@@ -12552,17 +12567,125 @@ doesn't choose); extending the native rail when placing the rows, or a pin
 window beyond the rail's end (as for the rail taken on: "A tap row's rail taken
 on beyond its row is a wire that continues it, ...").
 
-**A column in brackets with a wire's contacts lands on the wire where it stands,
-at or between the first and the last of them, its pad the wire's metal.** A
-column that a wire lists in brackets with a set of contacts (stick_format.md,
-"Where the joins stand") is a via from the wire's layer to its column's: in the
-graph a `Via` `on` two of the wire's vias, which the lowering orders along the
-wire's run. The lowering keeps it on the wire's line, at or between the x of
-those first and last contacts; its pad on the wire's layer joins the wire's run,
+**A wire's list says only what is connected; `among(...)` and `in_order(...)`
+say where its columns stand against its contacts, and nothing reads the order in
+which a text lists joins.** A plain list's columns stand where `columns` and
+`frames` hold them against the rows whose contacts the wire takes, and else
+where the lowering puts them (stick_format.md, "Where the joins stand"); a strap
+between things side by side takes the same forms. Until these forms a plain list
+stated the side of every column by its order, and square brackets a place among
+the contacts. Readers didn't expect the first, and an author had no way to say
+"connected, anywhere", so that a resize made sides false that nobody had meant
+(proposals/done/written_order.md, "Why change it"). Its trial freed the folded
+cascode's 31 sides that `columns` doesn't give, and no result of the block's got
+worse; its brackets carried more intent, which is why they became `among`, and
+not plain lists, in every diagram ("The trial").
+
+- **One text.** The reader puts each plain list and each `among` in one order
+  (frontend/canonical.rs) before anything sees the document, so the formatter,
+  the edits and the checks have no order to read, and two texts that say the
+  same are one document, but for the order of two sets of one row, as its
+  halves', of the sets of a list with a row that differs by variant, and of two
+  groups, which stay as written. Of a label that several frames bear, each in
+  variants of its own, the list's own frame's place counts. The order of an
+  `among`'s columns isn't judged against `columns`, as the two may stand the
+  other way round in some variants; each variant holds them in its own. An
+  `in_order` keeps its own. Contacts and gate straps next to each other in it
+  say nothing of each other, so `resolve` asks for them in that same order.
+- **What is held.** Each variant's wires and straps are arranged once, after
+  `resolve` has every column, band and frame (frontend/held.rs): a column that
+  has a side of every set on the wire is an item between them, an `among` is an
+  item of several, and a column with an open side is an item of its own that
+  stands among those between its neighbours, with the sides that it does have
+  beside it (`Wire.joins`, `Wire.sides`, `Strap`'s). The symmetry statements,
+  `keep_clear`, `shield`, the ends of exported pins, the track merges and the
+  expansion read those, never the text. An open column gives a wire no end: what
+  asks for the join at a wire's end finds none there (`Wire::end`), as for one
+  of an `among`. A wire whose columns all have their sides is arranged as the
+  list in left-to-right order was, so its graph is the same to the byte.
+- **What gives a plain column its side.** `columns`, wherever it writes the
+  column outside the row's ends, whether or not the column reaches the row, as
+  about 60 of 350 such pairs in the blocks don't; across frames, the frames'
+  order, unless something anchors the column in the other frame: `centred_on`,
+  an `among` with contacts there, or a symmetry statement's pair with a column
+  so anchored or of another frame (the test that the interframe orders make,
+  "Outer columns in the gap between two neighbouring frames take inter-frame
+  orders in expansion, ..."). The columns of one wire stand in the order of
+  `columns`, so one left of a column that is left of a set is left of it too;
+  but two of two frames only where nothing anchors either in the other's. The
+  expansion states that order for each two that both stand among the sets
+  (`Sides.follows`), which the run's pieces don't order: on a layer of their own
+  that both have, and where nothing orders them so, as where one lands from
+  above the run and the other from below it, or where they are of two frames, on
+  the run's layer (orders.rs, `landings_orders`), which keeps their pads that
+  layer's space apart. Two on a cell's pins on their own layer take none, as the
+  pins' heights judge them. A plain column has these sides of every set on the
+  wire, those in a group too. A column in a group takes no side of its own from
+  `columns`, only what its order against the wire's other columns gives it: the
+  author who writes a group says what is meant there, and `columns` still binds
+  the column where it reaches the row. It is given no side of a set of its own
+  `among`, as it lands within the outermost of those, wherever its order against
+  the other columns leaves it.
+- **What releases it.** `unordered`, which may so name a row that the column
+  doesn't reach where a wire lists the two plainly; a column that a strap lists
+  with a row's contacts reaches it.
+- **Refused at `resolve`:** two columns whose sides of a set are against their
+  order in `columns`, the first right of the set and the second left of it or
+  among it, or the first among it and the second left of it, whichever of them
+  the text or `columns` gives: no place holds both, and an arrangement that kept
+  one side would draw the other the wrong way round without saying so; an open
+  column on its run's own layer, as a column lands anywhere along a run only by
+  a via; a column whose `centred_on` names contacts that the wire takes, outside
+  an `among` with them, as it stands on them and the text would seem to leave it
+  free; an `among` or an `in_order` without a column or without a set; and a
+  rail of a strap's in a group, as its place, first or last, says at which of
+  its ends the strap lands.
+
+*Rejected:* refusing an open column below its run's layer, as one of an `among`
+is (nothing is wrong with such a wire but the missing order); ordering every two
+landings of a run on its layer (two that share another layer are in order there,
+and the run's would ask more room of them); refusing a plain list that leaves a
+side open, with a word such as `anywhere(...)` for the open side (the sides that
+the blocks state were seldom meant, and connected is what readers take a plain
+list to say); a keyword on the wire, `open = True`, as the trial had it (a word
+for the common case, and one for all of a wire's columns alike); renaming the
+brackets and nothing else (a plain list would still state a side that readers
+don't expect); keeping the text's order for readers, or as a preference of the
+lowering's (it looks like a claim, which nothing would hold or check, and a
+formatter's order would then change a layout); refusing a plain list whose sets
+aren't in one order, as was asked of every wire (it asks the author for an order
+that says nothing); narrowing an `among` to the sets that its column's
+neighbours leave it (its landing could be left a single contact, which has no
+via of its own where it shares one with a facing contact, and the lowering
+refused the wire); `columns` giving a side only of the rows that the column
+reaches (60 pairs would lose the side that their wires state today); every via
+landing on a run between two free ends, as the trial drew an open wire (a
+passive's terminal or a cell's pin on the run's own metal is no via, so such
+wires couldn't be drawn, and the runs of wires with no open column would
+change).
+
+**A column whose place on a wire is open, or only within the wire's contacts,
+lands on the wire where the lowering stands it, its pad the wire's metal.** A
+column of an `among` with a wire's contacts, or one whose side of some of them
+is open (stick_format.md, "Where the joins stand"), is a via from the wire's
+layer to its column's: in the graph a `Via` `on` two of the wire's nodes, which
+the lowering orders along the wire's run. The lowering keeps it on the wire's
+line, at or between the two; its pad on the wire's layer joins the wire's run,
 so the proof asks it no space from the wire's contacts, vias and escapes, and
-the text orders it against none of them: its x is its column's. The contacts'
-number and places change with the process and the sizes, so the text can't say
-between which two a column lands, and the column's own orders do
+nothing orders it against those between: its x is its column's. For a column of
+an `among` the two nodes are the vias of the first and the last of its contacts
+that it may stand on. For an open one they are what holds it on each side
+(expansion/run/open.rs): the nearest column that parts the run, the run's end at
+an edge, or, next to the outermost contact that it stands beyond, a junction of
+the run's, so that it stands beside that contact; and where nothing does, a free
+end of the run's own, `<wire>.left` or `<wire>.right`, a junction that nothing
+holds. The run goes on from its outermost contact to that junction as far as the
+column takes it, and the wire length draws it in otherwise. A piece of a run has
+a positive length, so where the column stands among the contacts the run ends a
+grid step past the outermost, within its via's pad. Two free ends of wires that
+a symmetry statement makes each other's images are paired as any two points. The
+contacts' number and places change with the process and the sizes, so the text
+can't say between which two a column lands, and the column's own orders do
 (proposals/done/routing_pictures.md, gap 7). Its cut may stand on the cuts of
 the wire's vias, as both gf180mcuD and sky130A stack vias, in every m1-to-m3 via
 that Ledare draws too; where a process's rules keep a landing's cut a space from
@@ -12577,75 +12700,75 @@ these processes, and each would keep the landing a spacing from metal that the
 wire joins it to); where a process doesn't stack vias, the lowering keeping the
 landing in the gap where a first solve placed it (a disjunction that the
 lowering chooses, which no process needs: one that doesn't stack vias would fail
-every m1-to-m3 via anyway).
+every m1-to-m3 via anyway); a graph for each side that an open column may take,
+the lowering choosing among them (a choice of the solve's for what one landing
+holds).
 
-**A column in brackets is held against the joins written before and after its
-brackets, on the stops as the rows place them, in every run: it lands among the
-stops in its brackets that stand right of every stop written before them and
-left of every one written after, and where none does, the later of two joins
-that the rows place against the text is refused, naming the column.**
-stick_format.md's rule ("Where the joins stand") holds a column in brackets
-against what is written before and after them, as a column outside brackets is
+**A column that lands on a run is held against the stops that it stands right of
+and left of, as the rows place them, in every run: one of an `among` lands among
+the stops of its `among` that stand right of every stop that it is held right of
+and left of every one that it is held left of, and where none does, the later of
+two joins that the rows place against the text is refused, naming the column.**
+stick_format.md's rule ("Where the joins stand") holds a column of an `among`
+against what an `in_order` writes before and after it, as a column on its own is
 held. The run holds the latter by its groups: each group of stops between two
-columns written outside brackets stands right of the one before, or the later
-group's first join is refused, naming the columns between them. A column in
-brackets starts no group, so the stops written before and after its brackets, up
-to the next column outside brackets, stand in one group with those in them, as
-placed, and its landing (`Via.on`) spanned the first and the last stop in its
-brackets, which the rows may place on either side of a stop written outside
-them: `placed_order`'s rows with
-`wire(net("tail"), [contacts(tail), a], contacts(pair))` landed `a` on the via
-of `pair.tail.sd.5`, with `pair.tail.sd.4` left of it, and nothing refused it.
-Each such column is judged on its group's stops, each by the middle of its
-contact's window across, as the groups are (expansion/brackets.rs, `stand`): it
-may land on the stops in its brackets that stand strictly right of every stop
-written before the brackets and strictly left of every one written after, its
-landing narrowed to the leftmost and the rightmost of them; a column over a set
-(`centred_on`) stands on its middle contact or between its middle two, each of
-which must stand there. The stops are the run's physical ones: a via that an
-aligned facing join shares (opposing.rs, `aligned`) is one stop, standing at the
-join that keeps it, so a column can't land on a via that it shares with a join
-outside its brackets, which it must stand beside; and every written occurrence
-of a stop counts, so a contact on the frame's axis, which both halves' joins
-take and the run keeps once (`twice`), holds the column on both sides that its
-joins are written on. A construction of the catalogue's never pairs a join in
-brackets with a column against one outside those brackets (opposing.rs), nor a
-bracketed pair that straddles a join of the same group written outside its
-brackets, so its vias never join a bracketed join to an outside one; a shared
-aligned via does, as one via is all that stands on two overlapping windows, and
-the column then can't land on it. A construction's joins are no stops of the
-run, which their vias land on between the stops on either side of the two, and
-the check places each by its contact's window across; a column landing whose
-first or last bracket member is a sited join lands on the run's matching free
-end (`<wire>.left`, `<wire>.right`), an existing stop at that x, or an interior
-anchor junction pinned to the join's pin by a distance of 0. Where no stop in
-its brackets does, the later join is refused at its place, naming the column:
-one written after the brackets that the rows place at or left of one written
-before them, or of every stop in them; the brackets' join, where every stop in
-them stands at or left of one written before; or the join after them, where the
-stops in them stand on both sides of the place left and none in it. A stop whose
-join is already refused, as two facing feet are of which the column stands in
-brackets with one alone (expansion/feet.rs), counts on neither side. Turning the
+columns that part the run stands right of the one before, or the later group's
+first join is refused, naming the columns between them. A column that lands
+starts no group, so the stops on either side of its `among`, up to the next
+column that parts the run, stand in one group with those in it, as placed, and
+its landing (`Via.on`) would span the first and the last stop in its `among`,
+which the rows may place on either side of a stop outside it: `placed_order`'s
+rows with
+`wire(net("tail"), in_order(among(contacts(tail), a), contacts(pair)))` once
+landed `a` on the via of `pair.tail.sd.5`, with `pair.tail.sd.4` left of it, and
+nothing refused it. Each such column is judged on its group's stops, each by the
+middle of its contact's window across, as the groups are (expansion/among.rs,
+`stand`): it may land on the stops in its `among` that stand strictly right of
+every stop that it is held right of and strictly left of every one that it is
+held left of, its landing narrowed to the leftmost and the rightmost of them; a
+column over a set (`centred_on`) stands on its middle contact or between its
+middle two, each of which must stand there. The stops are the run's physical
+ones: a via that an aligned facing join shares (opposing.rs, `aligned`) is one
+stop, standing at the join that keeps it, so a column can't land on a via that
+it shares with a join outside its `among`, which it must stand beside; and every
+occurrence of a stop counts, so a contact on the frame's axis, which both
+halves' joins take and the run keeps once (`twice`), holds the column on both
+sides that its joins are held on. A construction of the catalogue's never pairs
+a join of an `among` against one outside it (opposing.rs), nor a pair of an
+`among` that straddles a join of the same group outside it, so its vias never
+join a join inside to one outside; a shared aligned via does, as one via is all
+that stands on two overlapping windows, and the column then can't land on it. A
+construction's joins are no stops of the run, which their vias land on between
+the stops on either side of the two, and the check places each by its contact's
+window across; a column landing whose first or last member is a sited join lands
+on the run's matching free end (`<wire>.left`, `<wire>.right`), an existing stop
+at that x, or an interior anchor junction pinned to the join's pin by a distance
+of 0. Where no stop in its `among` does, the later join is refused at its place,
+naming the column: one that the column stands left of and that the rows place at
+or left of one that it stands right of, or of every stop in the `among`; the
+`among`'s join, where every stop in it stands at or left of one that the column
+stands right of; or the join that it stands left of, where the stops in the
+`among` stand on both sides of the place left and none in it. A stop whose join
+is already refused, as two facing feet are of which the column stands in an
+`among` with one alone (expansion/feet.rs), counts on neither side. Turning the
 rule on for every run moved no drawn layout in the repository: the goldens,
 Stick's suites, //ledare/tests, //blocks and the framework tests, 5785 tests,
 passed unchanged, no block's DRC or LVS ran again, and every block's expansion
-stayed byte for byte the same (step 3's review, rounds 4 and 5). A diagram whose
-column in brackets can't stand where the text puts it, which drew it on the
-wrong side before, is now refused. The expansion's fixtures
-`bracket_order_refused` and `bracket_order_landed` hold the rule on a row of
-transistors' contacts, `bracket_axis_refused` on a contact on the axis,
+stayed byte for byte the same (step 3's review, rounds 4 and 5). The expansion's
+fixtures `among_order_refused` and `among_order_landed` hold the rule on a row
+of transistors' contacts, `among_axis_refused` on a contact on the axis,
 gates_facing_tests.rs on two gate straps that share a via, and
 units_feet_cases_test on rows of capacitor units' feet. *Rejected:* the rule for
 a run that takes feet alone, as first written (it would leave ordinary contacts
-silently misplaced, against the text); refusing a column in brackets wherever a
-stop written outside them stands between the first and the last stop in them
-(refuses texts that the rows can hold, the column landing on a stop clear of
-it); orders in the graph between the landing and the stops outside (the lowering
-would refuse what the rows can't hold in a proof's words, at no join, and
-`Via.on` can't hold a landing strictly between two stops); a landing narrowed to
-the place between two stops written outside the brackets where no stop in them
-stands (the landing's two nodes would be those stops, which it may stand on,
-against the text).
+silently misplaced, against the text); refusing a column of an `among` wherever
+a stop outside it stands between the first and the last stop in it (refuses
+texts that the rows can hold, the column landing on a stop clear of it); orders
+in the graph between the landing and the stops outside (the lowering would
+refuse what the rows can't hold in a proof's words, at no join, and `Via.on`
+can't hold a landing strictly between two stops); a landing narrowed to the
+place between two stops outside the `among` where no stop in it stands (the
+landing's two nodes would be those stops, which it may stand on, against the
+text).
 
 **The expansion names what it makes of the graph and the statements from the
 diagram's labels, never from a count, lists the graph in the diagram's order,
@@ -12758,23 +12881,29 @@ whose `opposing_joins_direct` may join them on their metal with no via
 via opens that pair too, in another pass of the expansion; one whose orbit still
 can't open as a site keeps its one plain via, in another pass, as its fallback's
 two vias would overlap (opposing.rs, `Aligned`; expand.rs, `expand_freeing`). Of
-the rest, the expansion pairs two that are in the same brackets with a column
-(within the family's envelope, not straddling a join of the same group written
-outside those brackets, and with distinct contact middles) or neither in such
-brackets, and in no group holding a terminal on the wire's own metal (`Pin`
-stop, which `Via.on` cannot name), each the other's nearest across of the other
-row's (`nearest`), as a construction; a join that pairs with none, as one
-separated from its facing join by a column or bracket boundary, a distant
-bracketed join past the envelope, one sharing a group with a pin stop, or one
-whose two nearest stand alike or whose nearest prefers another, takes a via of
-its own. Aligned pairs inside brackets with a column keep one shared plain via
-rather than promoting, since a sole aligned pair in brackets would collapse a
-junction-bounded landing to zero span. For a bracketed pair, the column's
-`Via.on` lands between base nodes of the straight run (never a site's via slot):
-reusing `<wire>.left`/`<wire>.right` or an existing stop at the same x where
-available, or inserting an interior `<wire>/<contact>.anchor` junction held at
-the join's pin by `Distance { most: 0 }`, while `graph_rows::unstacked` checks
-sibling landings sharing a straight run so cross-layer cut-stacking rules remain
+the rest, the expansion pairs two that are in one `among` with a column (within
+the family's envelope, not straddling a join of the same group outside it, and
+with distinct contact middles) or neither in such an `among`, and in no group
+holding a terminal on the wire's own metal (`Pin` stop, which `Via.on` cannot
+name), each the other's nearest across of the other row's (`nearest`), as a
+construction; a join that pairs with none, as one separated from its facing join
+by a column or by an `among` that holds one of them, a distant join of an
+`among` past the envelope, one sharing a group with a pin stop, or one whose two
+nearest stand alike or whose nearest prefers another, takes a via of its own.
+Only a column held right of the one and left of the other separates two: one
+whose side of either is open stands nowhere in particular, and lands on the run
+whatever the pair takes, so it parts nothing, and the two share a via where the
+wire without the column would ("A wire's list says only what is connected,
+..."), as the `facing_*` fixtures of framework_tests/private/open_columns draw,
+their column left of two such contacts, right of them and between them. Aligned
+pairs inside an `among` with a column keep one shared plain via rather than
+promoting, since a sole aligned pair there would collapse a junction-bounded
+landing to zero span. For a pair in an `among`, the column's `Via.on` lands
+between base nodes of the straight run (never a site's via slot): reusing
+`<wire>.left`/`<wire>.right` or an existing stop at the same x where available,
+or inserting an interior `<wire>/<contact>.anchor` junction held at the join's
+pin by `Distance { most: 0 }`, while `graph_rows::unstacked` checks sibling
+landings sharing a straight run so cross-layer cut-stacking rules remain
 enforced on junction-bounded runs. It names no PDK figure to pair them: whether
 the two join on one via aligned, on one via at one join that the other's escape
 reaches along the track, or on a via each, is the lowering's choice, by the
@@ -12917,18 +13046,18 @@ via stands in neither whole where they overlap less than a stub's width
 or effective `no_end_pads` releases on the via's stack differ
 (`Expander::asks_apart`), which one via can't be; or a correspondence maps them
 onto a pair that opens, in another pass of the expansion (opposing.rs,
-`Aligned`). Of the rest, two feet that are in the same brackets with a column
-(not straddling an outside join of the same group, with distinct contact
-middles) or neither in such brackets, under no column, in no group holding a
-terminal on the wire's own metal, and each the other's nearest across of the
-other row's (`opposing::nearest`) pair as a site of the family where they stand
-within its envelope, six times the bottom plates' metal's least width and space
-across (3360 nm on gf180mcuD's m4, 3600 nm on sky130A's m3); beyond it each
-keeps a via of its own, a stop of the run, as it did, so the envelope moves no
-fixture whose feet stand a unit's pitch apart (`units_staggered`). Overlapping
-feet in brackets with a column stay on one shared plain via (not promoted), and
-a foot split across brackets from its facing foot keeps the plain rule
-(`feet.rs::bracket_with_column`). The family is `opposing_joins_on_track`'s
+`Aligned`). Of the rest, two feet that are in one `among` with a column (not
+straddling an outside join of the same group, with distinct contact middles) or
+neither in such an `among`, under no column, in no group holding a terminal on
+the wire's own metal, and each the other's nearest across of the other row's
+(`opposing::nearest`) pair as a site of the family where they stand within its
+envelope, six times the bottom plates' metal's least width and space across
+(3360 nm on gf180mcuD's m4, 3600 nm on sky130A's m3); beyond it each keeps a via
+of its own, a stop of the run, as it did, so the envelope moves no fixture whose
+feet stand a unit's pitch apart (`units_staggered`). Overlapping feet in an
+`among` with a column stay on one shared plain via (not promoted), and a foot in
+an `among` that its facing foot is outside keeps the plain rule
+(`feet.rs::among_with_column`). The family is `opposing_joins_on_track`'s
 alternatives on `$plate` (`aligned`, `two_vias`, the four `reach_*`, the same
 tiers and symmetries) with no access: a foot is a terminal of the plate's own
 metal whose stub is a plain segment. A site of feet is named and its slots
@@ -12972,15 +13101,15 @@ transform and cuts two ways. *Rejected:* opening every aligned pair of feet
 (binaries on every array's solve for drawings that drew before, as for
 contacts); the catalogue's `two_vias` fallback beyond the envelope (its vias
 land on the run between stops, renaming and reordering every array's feet, for
-the same two vias); pairing a bracketed foot with one outside its brackets or
-promoting aligned bracketed feet (which would cross bracket boundaries or
-collapse a sole-pair landing onto a single junction); an access on a foot (a
-foot is no transistor's contact; an access's landing would stand in the plate's
-space, as the probe of a via at the foot did). Rows place a unit's feet at its
-pattern's places, a unit's pitch apart, so two rows of units under a `mirror_y`
-or a `half_turn`, each other's images, place their facing feet aligned, and
-offset feet that a diagram draws differ by their capacitors' widths alone; the
-oracle holds the family's images under every transform.
+the same two vias); pairing a foot in an `among` with one outside it or
+promoting aligned feet in one (which would stand a via on both sides of the
+column or collapse a sole-pair landing onto a single junction); an access on a
+foot (a foot is no transistor's contact; an access's landing would stand in the
+plate's space, as the probe of a via at the foot did). Rows place a unit's feet
+at its pattern's places, a unit's pitch apart, so two rows of units under a
+`mirror_y` or a `half_turn`, each other's images, place their facing feet
+aligned, and offset feet that a diagram draws differ by their capacitors' widths
+alone; the oracle holds the family's images under every transform.
 
 **A join's escape up to a track two metals or more above its contact stacks its
 vias, but where another net's wire on the contact's metal is written between the
@@ -13022,7 +13151,7 @@ so the writer opens a site only where the stack may be crowded. Stick's
 expansion (stick/expansion/stepped.rs) opens a wire's join that escapes from its
 row to a track two metals or more above its contact's metal, on a wire with at
 least one other stop, column, rail or boundary so the track has a
-positive-length run, in no pair, bracket, column or group holding a pin on the
+positive-length run, in no pair, `among`, column or group holding a pin on the
 wire's metal, and taken once by the run, where another net's wire on the
 contact's metal stands on a track of the frame written between the row and the
 join's track (`Expander::stack_crowded`). The written order of two tracks holds
@@ -14435,47 +14564,48 @@ neighbouring frame's rows to dodge an obstacle. Expansion's `interframe_orders`
 `check_left_to_right_conflicts` so reversed explicit `left_to_right` statements
 are refused) partitions each frame's `columns` into `outer_l` (strictly before
 its first `left_end`, or all columns when the frame has none, excluding any
-column anchored into an earlier frame's band by `centred_on` or mixed-frame
-brackets, or coupled to such a column or across frames by symmetry) and
+column anchored into an earlier frame's band by `centred_on` or an `among` with
+its contacts, or coupled to such a column or across frames by symmetry) and
 `outer_r` (strictly after its last `right_end`, or all columns when the frame
 has none, excluding any column anchored into a later frame's band by
-`centred_on` or mixed-frame brackets, or coupled to such a column or across
-frames by symmetry), and for each adjacent pair of frames `(f, f + 1)` emits:
-(1) each column in `outer_r[f]` left of every band of frame `f + 1`, skipping
-any band whose rail or passive body rail is taken on to the column beyond its
-end (`taken_on` / `body_taken_on`), because that extended rail piece already
-holds the column outside the band and joins it there; (2) each band of frame `f`
-left of every column in `outer_l[f + 1]` with the same exclusion; and (3) each
-column in `outer_r[f]` left of each column in `outer_l[f + 1]` that runs on the
-same metal layer, on that layer alone, skipping pairs already joined on that
-layer (`interframe_joined_on`, covering both node-node joins and a column run
-joined at one of its nodes to a single-station node, while keeping two vertical
-runs spaced). `Expander::order` deduplicates by layer subsumption (`!own` and
-wider layer sets replacing weaker orders on the same `(direction, items)` and
-freeing their names), so explicit `left_to_right` statements that agree with the
-frame order replace or coexist with inter-frame orders cleanly. All three emit
-`own = true` orders using `column_items` (skipping flush `Pin` nodes).
-Same-frame outer columns stay with `Bound::Columns`, which preserves vertical
-height disjointness and `mirror_y`; `unordered` on an outer column can only name
-bands in its own frame and only moves `outer_r[f]` leftward or `outer_l[f + 1]`
-rightward, never contradicting the inter-frame boundary. Because
-`interframe_orders` enforces the boundary directly, `frames_bottom` and
-`frames_top` on `sky130A` drop from 248 to 203 (−18.1%) and 141 to 110 (−22.0%)
-open order choices respectively, `frames_level` on `sky130A` shrinks its row
-stacks by 1,755 nm, and on a 5-frame fully differential OTA benchmark (`-c opt`,
-same lowering binary) `gf180mcuD` goes from hitting the 50-work limit on the
-first level (4,003 open order choices, 157 frame clearances) to drawing a
-complete layout in 55.8 s, while `sky130A` cuts open order choices by 81.0%
-(4,757 to 904) and frame clearances by 99.5% (182 to 1); all 31 checked-in block
-layout goldens stay byte-for-byte identical. *Rejected:* ordering same-frame
-outer columns unconditionally across a gap (breaks height-disjoint columns and
-`mirror_y` vertical alignment); emitting direct orders between non-adjacent
-frames (redundant through the intermediate frame's bands, which frame placement
-already orders left to right); ordering outer columns of different run metal
-layers against each other (different metals may cross freely without horizontal
-spacing); keeping the inter-frame gap unordered and relying on order completion
-(creates thousands of spurious cross-frame binaries and lets outer columns cross
-into neighbouring frames, as `subcells_axes_rail.stk` previously hid).
+`centred_on` or an `among` with its contacts, or coupled to such a column or
+across frames by symmetry), and for each adjacent pair of frames `(f, f + 1)`
+emits: (1) each column in `outer_r[f]` left of every band of frame `f + 1`,
+skipping any band whose rail or passive body rail is taken on to the column
+beyond its end (`taken_on` / `body_taken_on`), because that extended rail piece
+already holds the column outside the band and joins it there; (2) each band of
+frame `f` left of every column in `outer_l[f + 1]` with the same exclusion; and
+(3) each column in `outer_r[f]` left of each column in `outer_l[f + 1]` that
+runs on the same metal layer, on that layer alone, skipping pairs already joined
+on that layer (`interframe_joined_on`, covering both node-node joins and a
+column run joined at one of its nodes to a single-station node, while keeping
+two vertical runs spaced). `Expander::order` deduplicates by layer subsumption
+(`!own` and wider layer sets replacing weaker orders on the same
+`(direction, items)` and freeing their names), so explicit `left_to_right`
+statements that agree with the frame order replace or coexist with inter-frame
+orders cleanly. All three emit `own = true` orders using `column_items`
+(skipping flush `Pin` nodes). Same-frame outer columns stay with
+`Bound::Columns`, which preserves vertical height disjointness and `mirror_y`;
+`unordered` on an outer column can only name bands in its own frame and only
+moves `outer_r[f]` leftward or `outer_l[f + 1]` rightward, never contradicting
+the inter-frame boundary. Because `interframe_orders` enforces the boundary
+directly, `frames_bottom` and `frames_top` on `sky130A` drop from 248 to 203
+(−18.1%) and 141 to 110 (−22.0%) open order choices respectively, `frames_level`
+on `sky130A` shrinks its row stacks by 1,755 nm, and on a 5-frame fully
+differential OTA benchmark (`-c opt`, same lowering binary) `gf180mcuD` goes
+from hitting the 50-work limit on the first level (4,003 open order choices, 157
+frame clearances) to drawing a complete layout in 55.8 s, while `sky130A` cuts
+open order choices by 81.0% (4,757 to 904) and frame clearances by 99.5% (182 to
+1); all 31 checked-in block layout goldens stay byte-for-byte identical.
+*Rejected:* ordering same-frame outer columns unconditionally across a gap
+(breaks height-disjoint columns and `mirror_y` vertical alignment); emitting
+direct orders between non-adjacent frames (redundant through the intermediate
+frame's bands, which frame placement already orders left to right); ordering
+outer columns of different run metal layers against each other (different metals
+may cross freely without horizontal spacing); keeping the inter-frame gap
+unordered and relying on order completion (creates thousands of spurious
+cross-frame binaries and lets outer columns cross into neighbouring frames, as
+`subcells_axes_rail.stk` previously hid).
 
 **A block's stick front end and procedural host refuse any schematic port that
 the block's own layout leaves unpinned, before lowering runs.** Every block
@@ -15105,39 +15235,38 @@ via. A via whose stack doesn't reach the plates' metal takes none: such an order
 of every layer on an `m5` column's via of two cuts one over the other, on
 SKY130, left no room for it at `two_bit`'s pinned channel, 195 nm short. Two
 rows' feet that one wire takes across their channel, facing each other, their
-windows overlapping across, share one via where nothing written stands between
-them, both in the same brackets that hold a column or neither in such brackets
-and no column written between them (brackets of feet alone read as the feet
-without them), each with its stub, its order and its point, as two vias there
-would stand too near across for a via each and too far off for the piece between
-them that a run asks; where their windows differ across, their statements ask
-their vias two ways or they stand apart within an envelope, they are a
-construction of the catalogue's instead ("Two rows of capacitor units' feet that
-face each other on one wire are joined as the construction catalogue offers,
-..."). Two that a column parts take a via each: a column written between them,
-or one in brackets with one and not the other, as a bracketed column lands among
-its brackets' sets (`Via.on`) and so stands between that foot and one outside
-the brackets; the run refuses the later one's join where the rows place it at or
-left of the earlier, as facing feet stand, naming the column where its brackets
-part them (expansion/feet.rs, `bracket_with_column`), never merging them onto
-one side of the column. A column in brackets with feet is held against the feet
-written outside its brackets ("A column in brackets is held against the joins
-written before and after its brackets, ..."). Each variant refuses, at its
-place, a wire that takes feet from a track elsewhere, on the row's other side,
-beyond another band or in another frame, and a strap, a rail or a column's
-`centred_on` that takes them. A subcell's rows of units are drawn, joined and
-ordered as the block's own are, and may draw some of a capacitor's units, its
-part counting its share ("A subcell's part is a cut of its block's circuit,
-...", its bullet "A capacitor drawn in part"; proposals/done/frame_fill.md, step
-6). A `mirror_y`, or a `half_turn` without `about`, pairs two rows of units
-whose legs leave opposite ways as row images (`DeclaredFrame.images`,
-expansion/declarations.rs), refusing one that it makes its own image, two whose
-legs leave one way and a row of units paired with a row of another kind
-(frontend/symmetry.rs, `unit_images`), and, in a subcell, refuses two rows of
-units made images without a whole-frame `mirror_y` (without `within`) on its one
-frame (`subcell_capacitor_pairs`), as it refuses two rows of a capacitor or of
-resistors there, and as a script's subcell refuses `images` without
-`mirrored_fill(...)` called before single-frame `place_rows(...)`
+windows overlapping across, share one via where no column is held between them,
+both in one `among` with a column or neither in such an `among` and no column
+right of the one and left of the other, each with its stub, its order and its
+point, as two vias there would stand too near across for a via each and too far
+off for the piece between them that a run asks; where their windows differ
+across, their statements ask their vias two ways or they stand apart within an
+envelope, they are a construction of the catalogue's instead ("Two rows of
+capacitor units' feet that face each other on one wire are joined as the
+construction catalogue offers, ..."). Two that a column parts take a via each: a
+column held between them, or one in an `among` with one and not the other, as
+such a column lands among the sets of its `among` (`Via.on`) and so stands
+between that foot and one outside it; the run refuses the later one's join where
+the rows place it at or left of the earlier, as facing feet stand, naming the
+column where its `among` parts them (expansion/feet.rs, `among_with_column`),
+never merging them onto one side of the column. A column in an `among` with feet
+is held against the feet outside it ("A column that lands on a run is held
+against the stops that it stands right of and left of, ..."). Each variant
+refuses, at its place, a wire that takes feet from a track elsewhere, on the
+row's other side, beyond another band or in another frame, and a strap, a rail
+or a column's `centred_on` that takes them. A subcell's rows of units are drawn,
+joined and ordered as the block's own are, and may draw some of a capacitor's
+units, its part counting its share ("A subcell's part is a cut of its block's
+circuit, ...", its bullet "A capacitor drawn in part";
+proposals/done/frame_fill.md, step 6). A `mirror_y`, or a `half_turn` without
+`about`, pairs two rows of units whose legs leave opposite ways as row images
+(`DeclaredFrame.images`, expansion/declarations.rs), refusing one that it makes
+its own image, two whose legs leave one way and a row of units paired with a row
+of another kind (frontend/symmetry.rs, `unit_images`), and, in a subcell,
+refuses two rows of units made images without a whole-frame `mirror_y` (without
+`within`) on its one frame (`subcell_capacitor_pairs`), as it refuses two rows
+of a capacitor or of resistors there, and as a script's subcell refuses `images`
+without `mirrored_fill(...)` called before single-frame `place_rows(...)`
 (proposals/done/frame_fill.md, step 9); a `half_turn` with `about` pairs points
 alone; the row keeps its axis (`CapacitorUnits.right`), which the rows' pairs'
 check credits, and which gives a subcell of one frame its axis, as a row of
@@ -15218,13 +15347,13 @@ waivers) and layout goldens on both PDKs, beside the turned rows unalike,
 `diagram_pair_imaged`, two rows of one unit whose legs leave opposite ways under
 a `mirror_y`, and `diagram_facing_feet`, two rows' facing feet on one wire,
 through DRC, LVS, matching and symmetry on both PDKs, `diagram_tall_join`, an
-`m5` column's via of two cuts at the pinned channel, and `diagram_bracket_both`
-and `diagram_bracket_staggered`, an `m5` column in brackets with both facing
+`m5` column's via of two cuts at the pinned channel, and `diagram_among_both`
+and `diagram_among_staggered`, an `m5` column in an `among` with both facing
 feet, which share a via, and with one of two staggered feet, which take a via
 each, on sky130A; units_feet_cases_test (//ledare/layout/stick) holds a table of
 diagrams that it writes to their outcomes: two feet written in either order,
-placed aligned or staggered either way, with the column between them, in
-brackets with either or both, or absent, and four feet of a pair's net, taken
+placed aligned or staggered either way, with the column between them, in an
+`among` with either or both, or absent, and four feet of a pair's net, taken
 whole or by halves; and //ledare/tests/paired_tiles_test's `diagram_paired` and
 `diagram_paired_through`, a symmetric pair in two tiles, each a subcell of one
 unit of each member in a mirrored row of units, standing on the block's axis or
@@ -15232,7 +15361,7 @@ placed by a subcell that does, through DRC, LVS and the symmetry test, which
 compares the pair's parasitics, on both PDKs (the schematic asks for no matched
 group, so their matching reports hold none), which procedural_comparisons_test
 holds to the script of the same tiles. *Rejected:* sharing a via whenever no
-column stands between the feet's groups (a column in brackets with one foot
+column stands between the feet's groups (a column in an `among` with one foot
 lands among its sets, so a shared via would put it on one side of the other
 foot, against the text); a diagram's word before a block needed a fixed array of
 units drawn from a diagram (the words are Stick's front end's and expansion's);

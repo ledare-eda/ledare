@@ -32,7 +32,7 @@ layout(
             straps = [
                 strap(net("out"), contacts(cap), out_pin, layer = top),
                 strap(net("vss"), contacts(cap), vss_pin, layer = top),
-                strap(net("in"), in_pin, contacts(loads)),
+                strap(net("in"), contacts(loads), in_pin),
                 strap(net("mid"), contacts(loads)),
                 strap(net("out"), contacts(loads), out_pin),
                 strap(net("vss"), body, vss_pin, layer = "m2"),

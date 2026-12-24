@@ -64,7 +64,7 @@ layout(
                 strap(net("vss"), contacts(c1), vss_col, layer = top),
                 strap(net("vss"), contacts(c_mid), vss_col, layer = top),
                 strap(net("vss"), contacts(c2), vss_col, layer = top),
-                strap(net("mid"), mid_col, contacts(c_mid), layer = top),
+                strap(net("mid"), contacts(c_mid), mid_col, layer = top),
             ],
             symmetry = [
                 sym_caps := mirror_y(nets = schematic()),

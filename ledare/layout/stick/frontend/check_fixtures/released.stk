@@ -42,7 +42,7 @@ layout(
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
                 t_gate := track(
-                    wire(net("inp"), inp_l_via := via(inp_l), gate(left(pair))),
+                    wire(net("inp"), gate(left(pair)), inp_l_via := via(inp_l)),
                     wire(net("inp"), gate(right(pair)), inp_r),
                 ),
                 bottom := rail(net("vss")),

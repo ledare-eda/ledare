@@ -14,18 +14,22 @@ layout(
                 t_left := track(
                     wire(
                         net("vss"),
-                        vss_left,
-                        inner(outer(contacts(left(pair), cuts = "one"), 2)),
-                        outer(outer(contacts(left(pair)), 2), -1),
-                        inner(contacts(left(pair)), -2),
+                        in_order(
+                            vss_left,
+                            inner(outer(contacts(left(pair), cuts = "one"), 2)),
+                            outer(outer(contacts(left(pair)), 2), -1),
+                            inner(contacts(left(pair)), -2),
+                        ),
                     ),
                 ),
                 t_right := track(
                     wire(
                         net("vss"),
-                        inner(contacts(right(pair), cuts = "two_y"), -1),
-                        outer(contacts(right(pair))),
-                        vss_right,
+                        in_order(
+                            inner(contacts(right(pair), cuts = "two_y"), -1),
+                            outer(contacts(right(pair))),
+                            vss_right,
+                        ),
                     ),
                 ),
                 pair := row("MA MB | MC MD", sd = "up"),

@@ -2188,8 +2188,9 @@ fn facing_unpaired_note(error: &Unproven, expanded: &Expanded) -> Option<String>
     let mut cols_between: Vec<&str> = Vec::new();
     for stop in &wire.stops[lo + 1..hi] {
         // A column station rising directly from an intermediate contact via
-        // (`centred_on`) has an incoming pin escape and may share brackets with both
-        // joins, so only plain fixed column stops count as written between them.
+        // (`centred_on`) has an incoming pin escape and may share an `among`
+        // with both joins, so only plain fixed column stops count as written
+        // between them.
         if let Some(&label) = col_of.get(stop.as_str())
             && !has_pin_escape(stop.as_str())
             && !cols_between.contains(&label)
@@ -2202,7 +2203,7 @@ fn facing_unpaired_note(error: &Unproven, expanded: &Expanded) -> Option<String>
         return Some(format!(
             "These two joins face each other on the wire of {:?} on `{track}`, with {cols} \
              written between them, so each took a via of its own instead of sharing a \
-             construction: move {cols} beside both joins (or into brackets with both), or put \
+             construction: move {cols} beside both joins (or into an `among` with both), or put \
              each row's join on a wire of its own on separate tracks.",
             wire.net
         ));
@@ -2230,9 +2231,9 @@ fn facing_unpaired_note(error: &Unproven, expanded: &Expanded) -> Option<String>
         let cols = listed_columns(&cols_split);
         return Some(format!(
             "These two joins face each other on the wire of {:?} on `{track}`, while {cols} \
-             lands over only one of them (for example in brackets with one and not the other, or \
+             lands over only one of them (for example in an `among` with one and not the other, or \
              narrowed by `centred_on`), so each took a via of its own instead of sharing a \
-             construction: write {cols} in brackets with both (or outside brackets beside both), \
+             construction: write {cols} in an `among` with both (or outside it beside both), \
              or put each row's join on a wire of its own on separate tracks.",
             wire.net
         ));
@@ -2258,7 +2259,7 @@ fn facing_unpaired_note(error: &Unproven, expanded: &Expanded) -> Option<String>
     Some(format!(
         "These two joins face each other on the wire of {:?} on `{track}`, but each took a via \
          of its own instead of sharing a construction (only two contacts, two gate straps, or two \
-         rows' feet of the same group and brackets pair): put each row's join on a wire of its \
+         rows' feet of the same group and `among` pair): put each row's join on a wire of its \
          own on separate tracks, or adjust the wire so the two can pair.",
         wire.net
     ))

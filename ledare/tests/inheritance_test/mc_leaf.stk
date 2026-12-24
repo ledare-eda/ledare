@@ -23,8 +23,8 @@ layout(
             rows = [
                 ground := rail(net("s"), contacts(pair), s_col),
                 t_d := track(
-                    wire(net("d1"), contacts(pair), d1_col),
-                    wire(net("d2"), contacts(pair), d2_col),
+                    wire(net("d1"), in_order(contacts(pair), d1_col)),
+                    wire(net("d2"), in_order(contacts(pair), d2_col)),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 t_g := track(wire(net("g"), gate(pair), g_col)),

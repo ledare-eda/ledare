@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A column that an `in_order` stands right of the right half's contacts and left of the tail's,
+    which the rows place left of them, with no side of the left half's: it lands on the run by a
+    via, and is refused as one that parts it is.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                c := column(net("tail"), to = "bottom"),
+                right_end(pair, tail, ground),
+            ],
+            rows = [
+                pair := row("M1 M2 | M2 M1", sd = "down"),
+                t_tail := track(
+                    wire(
+                        net("tail"),
+                        contacts(left(pair)),
+                        in_order(contacts(right(pair)), c, contacts(tail)),
+                    ),
+                ),
+                tail := row("M0", sd = "up"),
+                ground := rail(net("vss")),
+            ],
+        ),
+    ],
+)

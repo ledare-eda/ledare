@@ -57,8 +57,8 @@ layout(
                 t_bon := track(
                     w_outn := wire(
                         net("outn"),
-                        r_on := via(outn_col),
                         contacts(upper_b),
+                        r_on := via(outn_col),
                         to = "right",
                     ),
                 ),
@@ -70,8 +70,8 @@ layout(
                 t_bop := track(
                     w_outp := wire(
                         net("outp"),
-                        r_op := via(outp_col),
                         contacts(lower_b),
+                        r_op := via(outp_col),
                         to = "right",
                     ),
                 ),

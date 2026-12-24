@@ -21,8 +21,8 @@ layout(
                 y_pin := column(net("y"), to = "top"),
             ],
             rows = [
-                t_a := track(wire(net("a"), [gate(nmos), a_pin])),
-                t_b := track(wire(net("b"), [gate(nmos), b_pin])),
+                t_a := track(wire(net("a"), among(gate(nmos), a_pin))),
+                t_b := track(wire(net("b"), among(gate(nmos), b_pin))),
                 nmos := row("MNA0 MNB0 MNB1 MNA1", sd = "down"),
                 t_y := track(wire(net("y"), contacts(nmos), y_pin)),
                 taps := rail(net("vss"), contacts(nmos), vss_pin),

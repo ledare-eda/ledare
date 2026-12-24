@@ -44,8 +44,8 @@ layout(
                 tie := rail(net("vss"), vss_col),
             ],
             straps = [
-                strap(net("top"), top_col, contacts(upper), layer = "m4"),
-                strap(net("top"), top_col, contacts(lower), layer = "m4"),
+                strap(net("top"), contacts(upper), top_col, layer = "m4"),
+                strap(net("top"), contacts(lower), top_col, layer = "m4"),
             ],
         ),
     ],

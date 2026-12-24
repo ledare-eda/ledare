@@ -1,20 +1,21 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The columns in brackets with sets of a run's ([`InBrackets`]): where each
-//! stands against the stops written before and after its brackets
-//! (brackets.rs), and its landing on the run among the sets in them.
+//! The columns of a run's `among`s ([`InAmong`]): where each stands against
+//! the stops that it stands right of and left of (among.rs), and its landing
+//! on the run among the sets of its own.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use graph_rust_proto::ledare::routing::{Landing, Via, node};
-use stick_frontend::variant::Id;
+use stick_frontend::Span;
+use stick_frontend::variant::{Id, Sides};
 
-use super::super::brackets::{Stand, Written, stand};
+use super::super::among::{Stand, Written, stand};
 use super::nodes::ContactNode;
 use super::{Expander, Made, Plan, Run, Stop, Taken, middle};
 
-/// A column that lands on the run among the sets in its brackets, by its via,
+/// A column that lands on the run among the sets of its `among`, by its via,
 /// between the nodes of the contacts `first` and `last`.
 pub(super) struct Among {
     pub via: Id,
@@ -22,8 +23,8 @@ pub(super) struct Among {
     pub last: usize,
 }
 
-/// What a column in brackets with sets makes of the run's own.
-pub(super) enum InBrackets {
+/// What a column of an `among` makes of the run's own.
+pub(super) enum InAmong {
     /// Nothing: it rises from a contact, or is refused.
     Nothing,
     /// A stop of the run, a via that the column rises from.
@@ -35,7 +36,7 @@ pub(super) enum InBrackets {
 /// The written occurrences of the contacts that a run takes, with the stop
 /// that each takes: what the run takes, then each second occurrence of a
 /// contact on the frame's axis (`Takes::twice`), whose stop is the first's.
-/// Each counts for where a column in brackets stands.
+/// Each counts for where a column of an `among` stands.
 pub(super) struct Occurrences<'p, 'a> {
     plan: &'p Plan<'p, 'a>,
     nodes: &'p [ContactNode],
@@ -83,59 +84,60 @@ impl<'p, 'a> Occurrences<'p, 'a> {
             .collect()
     }
 
-    /// The stops of the group of the brackets of item `item` that are written
-    /// before the brackets, and those written after.
-    fn outside(&self, item: usize) -> (Vec<Written>, Vec<Written>) {
+    /// The stops of the sets that the column of `via`, in item `item`, stands
+    /// right of, and those that it stands left of, that no column on its own
+    /// parts from the item's.
+    fn outside(&self, item: usize, via: Id) -> (Vec<Written>, Vec<Written>) {
         let takes = &self.plan.takes;
         let group = (self.written.iter())
             .find(|(t, _)| t.item == item)
             .and_then(|&(t, _)| takes.group_of(t));
-        let side = |before: bool| -> Vec<Written> {
-            self.with_nodes(|t| {
-                t.item != item && (t.item < item) == before && takes.group_of(t) == group
-            })
-            .into_iter()
-            .map(|n| self.at(n))
-            .collect()
+        let sides = takes.run.sides.get(&via);
+        let side = |of: fn(&Sides) -> &Vec<Span>| -> Vec<Written> {
+            let stands = |t: &Taken| sides.is_some_and(|s| of(s).contains(&t.range));
+            self.with_nodes(|t| stands(t) && takes.group_of(t) == group)
+                .into_iter()
+                .map(|n| self.at(n))
+                .collect()
         };
-        (side(true), side(false))
+        (side(|s| &s.right_of), side(|s| &s.left_of))
     }
 }
 
 impl Expander<'_> {
-    /// What the column of `via`, in the brackets of the run's item `item` with
+    /// What the column of `via`, in the run's item `item`, an `among` with
     /// sets, makes of the run's own; `None` where the run is refused.
-    pub(super) fn column_in_brackets(
+    pub(super) fn column_in_among(
         &mut self,
         plan: &Plan,
         occurrences: &Occurrences,
         item: usize,
         via: Id,
-    ) -> Option<InBrackets> {
+    ) -> Option<InAmong> {
         let run = plan.takes.run;
         let taken = &plan.takes.taken;
         let gap = plan.spines.gap(via);
-        // The occurrences in the brackets.
+        // The occurrences in its `among`.
         let members = occurrences.with_nodes(|t| t.item == item);
-        let (before, after) = occurrences.outside(item);
+        let (before, after) = occurrences.outside(item, via);
         let joins: Vec<&Taken> = occurrences.written.iter().map(|&(t, _)| t).collect();
         // A column over a set stands on what its `centred_on` names,
         // or between its middle two, each of which stands
         // where the text puts the column.
         let over = plan.spines.stands_on(via);
         let misplaced = over.iter().find_map(|&k| {
-            // Its occurrence in the brackets.
+            // Its occurrence in the `among`.
             let n = (members.iter().copied())
                 .find(|&n| occurrences.written[n].1 == k)
                 .unwrap_or(k);
             stand(&[occurrences.at(n)], &before, &after).filter(|s| !matches!(s, Stand::Among(..)))
         });
         if let Some(stand) = misplaced {
-            self.refuse_bracket(run, &joins, via, &members, &stand);
-            return Some(InBrackets::Nothing);
+            self.refuse_among(run, &joins, via, &members, &stand);
+            return Some(InAmong::Nothing);
         }
         if plan.spines.holds(via) && gap.is_none() {
-            return Some(InBrackets::Nothing);
+            return Some(InAmong::Nothing);
         }
         let (first, last) = match gap {
             Some(pair) => pair,
@@ -144,10 +146,10 @@ impl Expander<'_> {
                 match stand(&own, &before, &after) {
                     Some(Stand::Among(first, last)) => (first, last),
                     Some(stand) => {
-                        self.refuse_bracket(run, &joins, via, &members, &stand);
-                        return Some(InBrackets::Nothing);
+                        self.refuse_among(run, &joins, via, &members, &stand);
+                        return Some(InAmong::Nothing);
                     }
-                    None => return Some(InBrackets::Nothing),
+                    None => return Some(InAmong::Nothing),
                 }
             }
         };
@@ -156,7 +158,7 @@ impl Expander<'_> {
             node.is_none_or(|n| !self.vias.contains(n))
         });
         if !on_pins {
-            return Some(InBrackets::Lands(Among { via, first, last }));
+            return Some(InAmong::Lands(Among { via, first, last }));
         }
         if gap.is_some() {
             // Between two terminals on the run's own metal:
@@ -164,7 +166,7 @@ impl Expander<'_> {
             let (column, label, _) = self.column_of(via);
             let station = self.landing(run, via, column, None)?;
             let x = (middle(&taken[first]) + middle(&taken[last])) / 2;
-            return Some(InBrackets::Stops(Stop {
+            return Some(InAmong::Stops(Stop {
                 x: Some(x),
                 ..Stop::fixed(station, label, self.variant.thing(via).range)
             }));
@@ -172,12 +174,12 @@ impl Expander<'_> {
         self.fail(
             self.variant.thing(via).range,
             format!(
-                "this column lands on {} among the sets in its brackets, between the vias of \
+                "this column lands on {} among the sets of its `among`, between the vias of \
                  their first and last contacts, but {} stand on the run's own metal, with no via",
                 run.words, taken[first].set
             ),
         );
-        Some(InBrackets::Nothing)
+        Some(InAmong::Nothing)
     }
 
     /// Lands the columns of `landings` on the run of `plan`, each between the
@@ -208,7 +210,7 @@ impl Expander<'_> {
     /// The landing of column `column`, through its via `via`, on `run`:
     /// between the nodes `on`, or, with none, a via of the run that the
     /// run's segments join. Its name.
-    fn landing(
+    pub(super) fn landing(
         &mut self,
         run: &Run,
         via: Id,
@@ -218,14 +220,13 @@ impl Expander<'_> {
         let station = self.station_name(column, run.line)?;
         let range = self.variant.thing(via).range;
         let column_layer = self.variant.column(column).layer.clone();
-        // `resolve` refuses a landing that isn't above its run's layer.
         self.made.insert(station.clone());
         if !self.claim(&station, range) {
             return None;
         }
         let what = match &on {
             Some(_) => format!(
-                "the landing of {} on {} among the sets in its brackets",
+                "the landing of {} on {} beside its contacts",
                 self.variant.name(column),
                 run.words
             ),
@@ -236,14 +237,27 @@ impl Expander<'_> {
                 self.variant.name(column)
             ),
         };
+        // Of a column on a layer below the run's, whose side is open, the via
+        // lands on the run by its top.
+        let below = self.metal(&column_layer) < self.metal(&run.layer);
+        let (bottom, top) = if below {
+            (column_layer, run.layer.clone())
+        } else {
+            (run.layer.clone(), column_layer)
+        };
         let kind = node::Kind::Via(Box::new(Via {
             name: station.clone(),
-            bottom: run.layer.clone(),
-            top: column_layer,
+            bottom,
+            top,
             on: match on {
                 Some((first, second)) => buffa::MessageField::some(Landing {
                     first,
                     second,
+                    layer: if below {
+                        run.layer.clone()
+                    } else {
+                        String::new()
+                    },
                     ..Default::default()
                 }),
                 None => buffa::MessageField::none(),
@@ -271,11 +285,12 @@ impl Expander<'_> {
             }
             let column = self.variant.via(*via).column;
             let message = format!(
-                "{} lands on {} among the sets in its brackets, between {a} and {b}, but no \
+                "{} lands on {} beside its contacts, between {a} and {b}, but no \
                  straight run of it holds both, as the lowering finds them: a cell's rail pin \
                  that it continues parts it between them, or its continuation of one ends \
-                 between them, where the run goes on at its own width: bracket the column with \
-                 sets that one run holds",
+                 between them, where the run goes on at its own width: say that the column \
+                 stands among sets that one run holds, by `among`, or on which side of them \
+                 all, by `in_order`",
                 self.variant.name(column),
                 run.words
             );

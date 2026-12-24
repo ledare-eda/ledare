@@ -34,7 +34,7 @@ layout(
             ],
             rows = [
                 t_mid := track(
-                    wire(net("outn"), nbr, contacts(pair)),
+                    wire(net("outn"), contacts(pair), nbr),
                     wire(net("inn"), agg, to = "right"),
                 ),
                 pair := row("M1 | M2", sd = "up"),

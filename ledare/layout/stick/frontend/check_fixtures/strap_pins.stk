@@ -53,7 +53,7 @@ layout(
             ],
             rows = [
                 net_row := cell(network()),
-                t_mid := track(wire(net("mid"), [contacts(net_row), mid_col])),
+                t_mid := track(wire(net("mid"), among(contacts(net_row), mid_col))),
             ],
         ),
     ],

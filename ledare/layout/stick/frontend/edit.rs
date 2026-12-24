@@ -636,15 +636,13 @@ fn ranges_in(document: &Document, subcell: Option<&str>) -> Vec<Span> {
 /// The ranges of `document` that may make a point of the symmetry
 /// statements, in the order of its tree: of each frame, each column's and
 /// band's definition, each rail's, wire's and strap's joins, each join's own
-/// and its brackets'; each track's and wire's definition besides. Two
+/// and its groups'; each track's and wire's definition besides. Two
 /// documents that differ but for their ranges, as `read(print(d))` and `d`,
 /// list theirs alike, a range of one at the place of the other's.
 fn ranges(document: &Document) -> Vec<Span> {
     fn item<J>(found: &mut Vec<Span>, item: &Item<J>, range: impl Fn(&J) -> Span) {
-        if let Item::Group(group) = item {
-            found.push(group.range);
-        }
-        found.extend(joins(item).iter().map(range));
+        found.extend(item.groups());
+        found.extend(item.joins().into_iter().map(range));
     }
     fn join(join: &Join) -> Span {
         match join {
@@ -652,7 +650,7 @@ fn ranges(document: &Document) -> Vec<Span> {
             Join::Via(via) => via.range,
             Join::Contacts(c) => c.range,
             Join::Gate(g) => g.range,
-            Join::End(range) => *range,
+            Join::End(_, range) => *range,
         }
     }
     fn strap_join(join: &StrapJoin) -> Span {
@@ -1064,14 +1062,6 @@ struct Spot {
     at: usize,
 }
 
-/// The joins of an item, one or in brackets.
-fn joins<J>(item: &Item<J>) -> &[J] {
-    match item {
-        Item::One(join) => std::slice::from_ref(join),
-        Item::Group(group) => &group.joins,
-    }
-}
-
 fn label(labelled: &Option<Spanned<String>>) -> &str {
     labelled.as_ref().map_or("", |l| l.value.as_str())
 }
@@ -1109,12 +1099,12 @@ pub(crate) fn definitions_in(layout: &Layout) -> Vec<(String, Kind, Span)> {
     }
     fn wire(found: &mut Vec<(String, Kind, Span)>, wire: &Labelled<Wire>) {
         add(found, &wire.label, Kind::Wire, wire.range);
-        for join in wire.thing.joins.iter().flat_map(joins) {
+        for join in wire.thing.joins.iter().flat_map(Item::joins) {
             match join {
                 Join::Via(via) => add(found, &via.label, Kind::Via, via.range),
                 Join::Contacts(c) => add(found, &c.label, Kind::Join, c.range),
                 Join::Gate(g) => add(found, &g.label, Kind::Join, g.range),
-                Join::Column(_) | Join::End(_) => {}
+                Join::Column(_) | Join::End(..) => {}
             }
         }
     }
@@ -1135,7 +1125,7 @@ pub(crate) fn definitions_in(layout: &Layout) -> Vec<(String, Kind, Span)> {
     fn straps(found: &mut Vec<(String, Kind, Span)>, straps: &[Strap]) {
         for strap in straps {
             add(found, &strap.label, Kind::Strap, strap.range);
-            for join in strap.joins.iter().flat_map(joins) {
+            for join in strap.joins.iter().flat_map(Item::joins) {
                 match join {
                     StrapJoin::Via(via) => add(found, &via.label, Kind::Via, via.range),
                     StrapJoin::Contacts(c) => add(found, &c.label, Kind::Join, c.range),
@@ -1442,7 +1432,7 @@ fn tracks_named(document: &Document) -> BTreeMap<String, (BTreeSet<Span>, bool)>
                     .0
                     .insert(track.range);
             }
-            for join in wire.thing.joins.iter().flat_map(joins) {
+            for join in wire.thing.joins.iter().flat_map(Item::joins) {
                 if let Join::Via(via) = join
                     && let Some(l) = &via.label
                 {
@@ -2049,7 +2039,7 @@ fn split(
                         wire.thing
                             .joins
                             .iter()
-                            .flat_map(joins)
+                            .flat_map(Item::joins)
                             .any(|join| match join {
                                 Join::Column(c) => c.name == run_label,
                                 Join::Via(via) => via.thing.column.name == run_label,

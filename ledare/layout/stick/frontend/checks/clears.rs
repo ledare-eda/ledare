@@ -8,10 +8,10 @@
 use std::collections::BTreeSet;
 
 use crate::document::Span;
-use crate::order::{self, Extent, Kind, Order, Place, Spot};
+use crate::order::{self, Extent, Kind, Order, Place};
 use crate::variant::*;
 
-use super::index::Index;
+use super::index::{Index, Listed};
 use super::{Checker, all_straps, all_symmetry};
 
 /// What the bound relations prove of a free end's side of a cleared row
@@ -147,13 +147,12 @@ impl<'a> Checker<'a> {
         let o = &self.ix.order;
         let wire = self.v.wire(id);
         let joins: Vec<&Join> = wire.joins.iter().flat_map(Item::joins).collect();
-        let mut sides = Vec::new();
-        if matches!(joins.first(), Some(Join::End(_))) {
-            sides.push(Half::Left);
-        }
-        if joins.len() > 1 && matches!(joins.last(), Some(Join::End(_))) {
-            sides.push(Half::Right);
-        }
+        let sides: Vec<Half> = (joins.iter())
+            .filter_map(|join| match join {
+                Join::End(side, _) => Some(*side),
+                _ => None,
+            })
+            .collect();
         for &(l, r) in ends {
             let Some(row) = band_of(l) else {
                 continue;
@@ -244,7 +243,7 @@ impl<'a> Checker<'a> {
                             Join::Gate(g) => {
                                 Some(format!("the gate straps of {}", self.name(g.of.band)))
                             }
-                            Join::End(_) => None,
+                            Join::End(..) => None,
                         })
                         .collect();
                     return Some(format!(
@@ -274,7 +273,7 @@ impl<'a> Checker<'a> {
                     Join::Via(via) => Some(Ok(self.v.via(*via).column)),
                     Join::Contacts(c) => Some(Err(c.of.band)),
                     Join::Gate(g) => Some(Err(g.of.band)),
-                    Join::End(_) => None,
+                    Join::End(..) => None,
                 }),
                 rows,
             );
@@ -870,32 +869,24 @@ impl<'a> Checker<'a> {
     /// written first and the left of one written last.
     fn strap_extent(&self, strap: &Strap) -> Extent {
         let count = strap.joins.len();
-        let items: Vec<Vec<Spot>> = strap
-            .joins
-            .iter()
-            .enumerate()
-            .map(|(i, item)| {
-                item.joins()
-                    .iter()
-                    .filter_map(|join| {
-                        let (band, rail) = match join {
-                            StrapJoin::Via(via) => {
-                                return self.ix.column_place(self.v.via(*via).column).map(Spot::At);
-                            }
-                            StrapJoin::Rail(Landing { rail, .. }) => (*rail, true),
-                            StrapJoin::Contacts(c) => (c.of.band, false),
-                            StrapJoin::Gate(g) => (g.of.band, false),
-                        };
-                        let (l, r) = self.ix.ends_places(band)?;
-                        Some(match (rail, i) {
-                            (true, 0) => Spot::At(r),
-                            (true, i) if i + 1 == count => Spot::At(l),
-                            _ => Spot::Within(l, r),
-                        })
-                    })
-                    .collect()
-            })
-            .collect();
-        Extent::of(&items)
+        self.ix.extent_of(
+            &strap.joins,
+            &strap.sides,
+            |i, join| match join {
+                StrapJoin::Via(via) => Listed::Column(*via),
+                StrapJoin::Contacts(c) => Listed::Set(c.of.band, c.range),
+                StrapJoin::Gate(g) => Listed::Set(g.of.band, g.range),
+                StrapJoin::Rail(Landing { rail, .. }) => {
+                    let ends = self.ix.ends_places(*rail);
+                    match ends {
+                        Some((_, r)) if i == 0 => Listed::At(r),
+                        Some((l, _)) if i + 1 == count => Listed::At(l),
+                        Some((l, r)) => Listed::Within(l, r),
+                        None => Listed::Nowhere,
+                    }
+                }
+            },
+            (None, None),
+        )
     }
 }

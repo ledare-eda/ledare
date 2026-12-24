@@ -219,7 +219,7 @@ fn shared_cell_pin_reversed_explicit_chain_passes_frontend() {
                 strips := cell(part(\"XK\")),
             ],
             straps = [
-                strap(net(\"bias\"), [contacts(strips), up, down], layer = \"m3\"),
+                strap(net(\"bias\"), among(contacts(strips), up, down), layer = \"m3\"),
             ],
         ),
     ],

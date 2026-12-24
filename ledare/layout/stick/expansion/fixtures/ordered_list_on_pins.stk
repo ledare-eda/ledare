@@ -23,7 +23,7 @@ layout(
                 strips := cell(part("XK")),
             ],
             straps = [
-                strap(net("bias"), [contacts(strips), up, flat], layer = "m3"),
+                strap(net("bias"), among(contacts(strips), up, flat), layer = "m3"),
             ],
         ),
     ],

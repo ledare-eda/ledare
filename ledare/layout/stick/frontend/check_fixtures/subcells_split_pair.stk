@@ -29,10 +29,10 @@ def half():
                     right_end(row_m, bottom),
                 ],
                 rows = [
-                    t_outn := track(wire(net("outn"), [contacts(row_m), outn_col])),
+                    t_outn := track(wire(net("outn"), among(contacts(row_m), outn_col))),
                     row_m := row("M1", sd = "up"),
-                    t_inp := track(wire(net("inp"), [gate(row_m), inp_col])),
-                    t_tail := track(wire(net("tail"), [contacts(row_m), tail_col])),
+                    t_inp := track(wire(net("inp"), among(gate(row_m), inp_col))),
+                    t_tail := track(wire(net("tail"), among(contacts(row_m), tail_col))),
                     bottom := rail(net("vss")),
                 ],
             ),

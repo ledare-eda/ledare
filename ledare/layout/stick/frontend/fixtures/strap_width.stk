@@ -22,7 +22,7 @@ layout(
             ],
             straps = [
                 strap(net("vss"), top, a, layer = "m2", min_width = 1000),
-                s_vss := strap(net("vss"), [a, b], layer = "m2", min_width = wide),
+                s_vss := strap(net("vss"), a, b, layer = "m2", min_width = wide),
             ],
         ),
     ],

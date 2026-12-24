@@ -22,8 +22,8 @@ layout(
                 strips := cells("XS | XU", mirrored = [part("XS")]),
             ],
             straps = [
-                strap(net("vss"), [contacts(left(strips)), up_left], layer = "m3"),
-                strap(net("vss"), [contacts(right(strips)), up_right], layer = "m3"),
+                strap(net("vss"), among(contacts(left(strips)), up_left), layer = "m3"),
+                strap(net("vss"), among(contacts(right(strips)), up_right), layer = "m3"),
             ],
             symmetry = [
                 mirror_x(columns = {up_left: up_right}),

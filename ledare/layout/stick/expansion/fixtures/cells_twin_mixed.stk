@@ -22,8 +22,8 @@ layout(
                 strips := cell(part("X7")),
             ],
             straps = [
-                strap(net("inp"), b_left, [contacts(strips), col_p], layer = "m3"),
-                strap(net("inn"), [contacts(strips), col_q], b_right, layer = "m3"),
+                strap(net("inp"), among(contacts(strips), col_p), b_left, layer = "m3"),
+                strap(net("inn"), among(contacts(strips), col_q), b_right, layer = "m3"),
             ],
         ),
     ],

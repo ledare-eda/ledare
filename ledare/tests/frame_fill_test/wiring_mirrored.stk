@@ -42,13 +42,13 @@ layout(
             ],
             rows = [
                 t_gates := track(
-                    wire(net("inp"), [gate(pair), inp_pin]),
-                    wire(net("inn"), [gate(pair), inn_pin]),
+                    wire(net("inp"), among(gate(pair), inp_pin)),
+                    wire(net("inn"), among(gate(pair), inn_pin)),
                 ),
                 pair := row("M1 | M2", sd = "down"),
                 t_drains := track(
-                    wire(net("outn"), [contacts(pair), outn_pin]),
-                    wire(net("outp"), [contacts(pair), outp_pin]),
+                    wire(net("outn"), among(contacts(pair), outn_pin)),
+                    wire(net("outp"), among(contacts(pair), outp_pin)),
                 ),
                 t_tail := track(wire(net("tail"), contacts(pair), tail_a := via(tail_col))),
                 ground_a := rail(net("vss")),
@@ -70,9 +70,11 @@ layout(
             ],
             rows = [
                 ground_b := rail(net("vss"), contacts(tail_row)),
-                t_tail_b := track(wire(net("tail"), [contacts(tail_row), tail_b := via(tail_col)])),
+                t_tail_b := track(
+                    wire(net("tail"), among(contacts(tail_row), tail_b := via(tail_col))),
+                ),
                 tail_row := row("M0", sd = "up"),
-                t_bias := track(wire(net("bias"), bias_left, gate(tail_row), bias_right)),
+                t_bias := track(wire(net("bias"), in_order(bias_left, gate(tail_row), bias_right))),
             ],
             symmetry = [
                 mirror_x(columns = {bias_left: bias_right, tail_col: tail_col}),

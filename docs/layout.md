@@ -196,9 +196,9 @@ the programs', each at its line with carets under its place:
 
 ```text
 @ledare//ledare/tests/stick_block_test:drawn: its stick diagram fails in the variant:
-diagnostic.stk:15:50: `d_col` is on "d", where a wire on "g" lists only columns of its own net (in drawn on gf180mcuD)
-                t_g := track(wire(net("g"), gate(m1), d_col, g_col)),
-                                                 ^^^^^
+diagnostic.stk:25:64: `d_col` is on "d", where a wire on "g" lists only columns of its own net (in drawn on gf180mcuD)
+                t_g := track(wire(net("g"), in_order(gate(m1), d_col, g_col))),
+                                                               ^^^^^
 ```
 
 A failure of the lowering's that names the graph's things, a conflict, an
@@ -209,17 +209,17 @@ statement that a reason quotes keeps its words:
 
 ```text
 contradictory geometry constraints: these 4 can't all hold, as they add up to 0 >= 0.305 um:
-  top_to_bottom(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:13:30) above row.m1 (conflict.stk:14:17): ...
+  top_to_bottom(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:23:30) above row.m1 (conflict.stk:24:17): ...
   ...
-  order completed: t_d.d/m1.d.sd.1.via (conflict.stk:13:40) below native.ground.rail (conflict.stk:12:17): ...
+  order completed: t_d.d/m1.d.sd.1.via (conflict.stk:23:54) below native.ground.rail (conflict.stk:22:17): ...
   ...
 Where the diagram writes them:
-conflict.stk:13:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "d" on `t_d`
-                t_d := track(wire(net("d"), contacts(m1), d_col)),
-                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+conflict.stk:23:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "d" on `t_d`
+                t_d := track(wire(net("d"), in_order(contacts(m1), d_col))),
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ...
 More room between the rows would let them all hold, at the least these, which the diagram pins nearer: raise each, or remove it to let the lowering derive the gap:
-conflict.stk:20:9: exact_gap(ground, m1, 0): 515 nm at the least (placed 160)
+conflict.stk:30:9: exact_gap(ground, m1, 0): 515 nm at the least (placed 160)
         exact_gap(ground, m1, 0),
         ^^^^^^^^^^^^^^^^^^^^^^^^
 ```

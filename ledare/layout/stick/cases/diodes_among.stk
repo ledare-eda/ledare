@@ -21,15 +21,15 @@ layout(
             rows = [
                 nmos := row(
                     "M1",
-                    above = [t_g := track(wire(net("g"), g_pin, gate(nmos)))],
+                    above = [t_g := track(wire(net("g"), in_order(g_pin, gate(nmos))))],
                     sd = "down",
                 ),
-                t_out := track(wire(net("out"), contacts(nmos), out_pin)),
+                t_out := track(wire(net("out"), in_order(contacts(nmos), out_pin))),
                 taps := rail(net("vss"), contacts(nmos), vss_pin),
                 guard := diodes("D1", guard_body := rail(net("vss"), vss_pin)),
             ],
             straps = [
-                strap(net("g"), g_pin, contacts(guard)),
+                strap(net("g"), in_order(g_pin, contacts(guard))),
             ],
         ),
     ],

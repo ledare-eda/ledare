@@ -2,46 +2,53 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What a run takes ([`Takes`]): the contacts, gate straps and terminals of
-//! its joins' sets, as the rows place them, and how the text groups them and
-//! brackets them with columns.
+//! its joins' sets, as the rows place them, and in which `among` of the text each
+//! stands.
 
 use std::collections::BTreeMap;
 
 use stick_frontend::Span;
-use stick_frontend::variant::Of;
+use stick_frontend::variant::{Id, Of};
 
-use super::super::feet::bracket_with_column;
+use super::super::feet::among_with_column;
 use super::super::{DuplicateContact, classify_duplicate_contact};
-use super::{Expander, Part, Run, Taken, holds_set, middle};
+use super::{Expander, Held, Part, Run, Taken, holds_set, middle};
 
 /// What a run takes, each contact known to the run's later steps by its index
 /// in `taken`.
 pub(super) struct Takes<'r, 'a> {
     pub run: &'r Run,
     /// Each set's contacts left to right, of its parts too, the sets in
-    /// the order first written.
+    /// the order in which the run holds them.
     pub taken: Vec<Taken<'a>>,
     /// The second occurrences of contacts on the frame's axis, each with the
     /// index of the first ([`Expander::take_joins`]), whose via is the second's
     /// join's too.
     pub twice: Vec<(Taken<'a>, usize)>,
-    /// The group of each set's join, by its item and its part ([`groups`]).
+    /// The group of each set's join, and of each column that lands on the run, by
+    /// its item and its part ([`groups`]).
     group: BTreeMap<(usize, usize), usize>,
 }
 
-/// The contacts between two columns, by the sets' items and parts: a column,
-/// an end or a rail that the run passes through starts another group.
+/// The contacts between two columns, by the sets' items and parts: a column on
+/// its own, an end or a rail that the run passes through starts another group.
 fn groups(run: &Run) -> BTreeMap<(usize, usize), usize> {
     let mut group = BTreeMap::new();
     let mut at = 0;
-    for (i, (bracket, parts)) in run.items.iter().enumerate() {
-        let among = *bracket && holds_set(parts);
+    for (i, (kind, parts)) in run.items.iter().enumerate() {
+        let lands = match kind {
+            Held::Alone => false,
+            Held::Among => holds_set(parts),
+            Held::Open => true,
+        };
         for (j, part) in parts.iter().enumerate() {
             match part {
                 Part::Set { .. } => {
                     group.insert((i, j), at);
                 }
-                Part::Column(_) if among => {}
+                Part::Column(_) if lands => {
+                    group.insert((i, j), at);
+                }
                 _ => at += 1,
             }
         }
@@ -58,6 +65,14 @@ impl<'a> Takes<'_, 'a> {
     /// The group of the run's stops between two columns that `t` is in.
     pub fn group_of(&self, t: &Taken) -> Option<usize> {
         self.group.get(&(t.item, t.part)).copied()
+    }
+
+    /// The group that the column of `via`, which lands on the run, stands in.
+    pub fn group_of_column(&self, via: Id) -> Option<usize> {
+        self.group.iter().find_map(|(&(i, j), &group)| {
+            let (_, parts) = self.run.items.get(i)?;
+            matches!(parts.get(j)?, Part::Column(v) if *v == via).then_some(group)
+        })
     }
 
     /// Each written occurrence of a contact, with the contact's index: each
@@ -81,21 +96,21 @@ impl<'a> Takes<'_, 'a> {
         self.occurrences_of(k).map(|t| t.range).collect()
     }
 
-    /// Whether a join that takes contact `k` is in brackets with a column.
-    pub fn in_brackets(&self, k: usize) -> bool {
+    /// Whether a join that takes contact `k` is in an `among` with a column.
+    pub fn in_among(&self, k: usize) -> bool {
         self.occurrences_of(k)
-            .any(|t| bracket_with_column(self.run, t.item).is_some())
+            .any(|t| among_with_column(self.run, t.item).is_some())
     }
 
-    /// The brackets-with-column item that `k` stands in (`Some(Some(i))`),
-    /// `Some(None)` where it stands in no such brackets, or `None` where a
+    /// The `among`-with-column item that `k` stands in (`Some(Some(i))`),
+    /// `Some(None)` where it stands in no such `among`, or `None` where a
     /// second occurrence on the frame's axis (`twice`) puts it in two
-    /// different brackets (or in brackets once and outside once), so it
+    /// different `among`s (or in an `among` once and outside once), so it
     /// pairs with none.
-    pub fn bracket_slot(&self, k: usize) -> Option<Option<usize>> {
+    pub fn among_slot(&self, k: usize) -> Option<Option<usize>> {
         let mut slots = self
             .occurrences_of(k)
-            .map(|t| bracket_with_column(self.run, t.item));
+            .map(|t| among_with_column(self.run, t.item));
         let first = slots.next()?;
         slots.all(|slot| slot == first).then_some(first)
     }
@@ -189,7 +204,7 @@ impl<'a> Expander<'a> {
 
     /// The contacts that the sets of `run` hold, each occurrence of one:
     /// each set's left to right, of its parts too, the sets in the order
-    /// first written.
+    /// in which the run holds them.
     fn take_sets(&mut self, run: &Run) -> Vec<Taken<'a>> {
         let mut taken: Vec<Taken<'a>> = Vec::new();
         // What asks for its joins' contacts, as a refusal of a region drawn
@@ -199,9 +214,10 @@ impl<'a> Expander<'a> {
         } else {
             "the strap"
         };
-        // Where each set is first written in the run, which its parts'
+        // The first join of each set as the run holds them, which its parts'
         // contacts make one point of.
         let mut keys: BTreeMap<(Of, &str, bool), Span> = BTreeMap::new();
+        let mut order: Vec<Span> = Vec::new();
         for (i, (_, parts)) in run.items.iter().enumerate() {
             for (j, part) in parts.iter().enumerate() {
                 if let Part::Set {
@@ -215,6 +231,9 @@ impl<'a> Expander<'a> {
                 } = part
                 {
                     let key = *keys.entry((*of, net.as_str(), *gate)).or_insert(*range);
+                    if key == *range {
+                        order.push(key);
+                    }
                     let found = self.take(
                         run.track,
                         of,
@@ -231,7 +250,8 @@ impl<'a> Expander<'a> {
                 }
             }
         }
-        taken.sort_by_key(|t| (t.key.start, middle(t)));
+        let place = |key: Span| order.iter().position(|&k| k == key);
+        taken.sort_by_key(|t| (place(t.key), middle(t)));
         taken
     }
 }

@@ -41,8 +41,8 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("top"), top_col, contacts(upper), layer = above_plate),
-                strap(net("top"), top_col, contacts(lower), layer = above_plate),
+                strap(net("top"), contacts(upper), top_col, layer = above_plate),
+                strap(net("top"), contacts(lower), top_col, layer = above_plate),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),

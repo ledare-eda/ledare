@@ -13,15 +13,15 @@ layout(
             ],
             rows = [
                 t_high := track(
-                    wire(net("outp"), outp_col, end()),
-                    wire(net("outn"), end(), outn_col),
+                    wire(net("outp"), outp_col, free_end("right")),
+                    wire(net("outn"), outn_col, free_end("left")),
                 ),
                 t_low := track(
-                    wire(net("outp"), outp_col, end()),
-                    wire(net("outn"), end(), outn_col),
+                    wire(net("outp"), outp_col, free_end("right")),
+                    wire(net("outn"), outn_col, free_end("left")),
                 ),
                 pair := row("M1 | M2", sd = "up"),
-                t_tail := track(wire(net("tail"), [contacts(pair), tail_col])),
+                t_tail := track(wire(net("tail"), among(contacts(pair), tail_col))),
                 ground := rail(net("vss")),
             ],
             symmetry = [
