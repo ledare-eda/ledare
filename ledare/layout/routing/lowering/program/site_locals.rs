@@ -624,7 +624,7 @@ fn private_choices(
 /// A footprint's identity across two models of the graph (`shape_key`):
 /// its owner, layer, net and edges, but not what it joins, which an
 /// alternative may add to.
-fn shape_key(f: &Footprint) -> (String, String, String, [Expr; 4]) {
+pub(crate) fn shape_key(f: &Footprint) -> (String, String, String, [Expr; 4]) {
     (
         f.owner.clone(),
         f.layer.clone(),
@@ -1444,6 +1444,15 @@ pub(crate) fn local<S: Solver + Clone>(
     let mut order_items: BTreeSet<String> = BTreeSet::new();
     for f in footprints.iter().chain(rooms.iter()) {
         order_items.insert(f.object().to_string());
+    }
+    // A base via at which one of its wires ends has the wire's cap among its
+    // shapes in an order, though the via's own are the base's.
+    for s in &own_segments {
+        for end in [&s.start, &s.end] {
+            if base_vias.contains(end.as_str()) {
+                order_items.insert(end.clone());
+            }
+        }
     }
     let run_ends = crate::site_orders::run_ends_of(&read.runs, &mut order_items);
     let order_shapes = crate::site_orders::own_order_shapes(&asm.order_spaces, &order_items);

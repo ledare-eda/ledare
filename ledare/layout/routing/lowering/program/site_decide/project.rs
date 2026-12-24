@@ -20,6 +20,7 @@ use super::combinations::ComboOutcome;
 use super::guards::{fault, set};
 use super::locals::KeepOffState;
 use super::reconcile::Reconciled;
+use super::whole::Whole;
 use super::{Context, State};
 use crate::site_locals::{NearLocal, own_landings};
 use crate::site_orders::{CrossClusters, Ordering};
@@ -557,7 +558,7 @@ pub(super) fn project_solution<S: Solver + Clone>(
         &projected,
         &point,
     );
-    let (sides, clusters) = project_sides_and_clusters(
+    let (mut sides, clusters) = project_sides_and_clusters(
         ctx,
         state,
         orders,
@@ -567,8 +568,33 @@ pub(super) fn project_solution<S: Solver + Clone>(
         assembled_choices,
         &point,
     )?;
+    let own = projected.kept_choices.iter().map(CutChoice::every_way);
+    let cuts: Vec<CutChoice> = (ctx.given.every.iter().cloned())
+        .chain(own)
+        .filter_map(|mut c| {
+            let taken = c.options[*decided.chosen.get(&c.name)?].clone();
+            for (via, cuts) in &mut c.members {
+                if let Some(lost) = projected.dropped_targets.get(via.as_str()) {
+                    cuts.retain(|cut| !lost.contains(cut));
+                }
+            }
+            Some(CutChoice {
+                options: vec![taken],
+                ..c
+            })
+        })
+        .collect();
+    let whole = Whole {
+        ctx,
+        found: &state.found,
+        active: &active,
+        clusters: &clusters,
+        cuts: &cuts,
+        point: &point,
+    };
+    whole.sides(&mut sides)?;
     decided.sides = sides;
-    decided.orders = project_orders(&decided.orders, &state.ordering, &point);
+    decided.orders = whole.orders(project_orders(&decided.orders, &state.ordering, &point))?;
     decided.clusters = clusters;
     let mut crossed: BTreeSet<Crossing> = keep_off.kept.kept.crossed.clone();
     for (g, crossing) in &keep_off.kept.crossed {

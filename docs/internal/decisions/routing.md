@@ -5317,26 +5317,36 @@ same-`base_choices` multi-orbit coupled groups). The one CP-SAT solve ranks
 projects the winning `Decision` directly onto
 `sites::materialized(..., complete = true)` (with `canonicalize_merged_runs`)
 and into either `Lowered::Decision` or the unchanged `draw_pass` with no second
-decide solve. Plain graphs without `Graph.sites` never enter `sites_first`. See
-[site_lowering.md](../site_lowering.md) for the full internal API contract and
-explicit scope boundaries (per-orbit `room_targets`, linear `covered_equally`
-summation, co-active coupled `line_axis` fallback, eliminated base rooms, and
-the 256-state heterogeneous bound). *Rejected:* running black-box
-`assembly::lower` across O(M² × A²) pairs of orbits (scales poorly on multi-site
-blocks and repeats full assembly hundreds of times); deduplicating constraints
-by `#`-wildcarded string `form()` matching (fragile across row wording changes);
-solving CP-SAT a second time on the materialized plain graph (doubles solve time
-on site-bearing blocks); pure `OnlyEnforceIf` on private edges, inactive
-pinning, and `$site_length` without unconditional LP bounds (leaves CP-SAT's LP
-relaxation unbounded across sites and causes exponential branching on 10+
-sites); an enforced `v == 0` alone for a coordinate that the alternative's model
-bounds on one side only, such as a via's height on a track between rows whose
-gap is free (CP-SAT's relaxation drops a row of one variable under a literal,
-and with the objective's first level a lone binary its search walked the
-coordinate's domain a value at a time to the decide pass's work limit, the
-construction qualification's `two_x` dead zones); enumerating a Cartesian
-product over all orbits in collector-track coupled cut groups (blows up
-exponentially on 15–20 finger rows).
+decide solve. Each side and each order of the lowering's own that the solve took
+is projected as it holds, at the solve's point, of what the chosen alternatives
+make of its items (`site_decide/whole.rs`): the solve finds it among the shapes
+of the base or of one alternative, and another site's segment may take a base
+wire on, or its wide wire widen a base via's pads, from which `cross_held` keeps
+the other item by a relation of its own. Plain graphs without `Graph.sites`
+never enter `sites_first`. See [site_lowering.md](../site_lowering.md) for the
+full internal API contract and explicit scope boundaries (per-orbit
+`room_targets`, linear `covered_equally` summation, co-active coupled
+`line_axis` fallback, eliminated base rooms, and the 256-state heterogeneous
+bound). *Rejected:* rows that hold each such side and order by the shapes of
+every alternative that changes its items (a row more for each pair of
+alternatives, which would keep the solve from points that `cross_held`'s
+relation alone allows; without it, the drawing refuses a rare point at which the
+two stand apart in no one direction of the whole, whose order stays as it was
+found); running black-box `assembly::lower` across O(M² × A²) pairs of orbits
+(scales poorly on multi-site blocks and repeats full assembly hundreds of
+times); deduplicating constraints by `#`-wildcarded string `form()` matching
+(fragile across row wording changes); solving CP-SAT a second time on the
+materialized plain graph (doubles solve time on site-bearing blocks); pure
+`OnlyEnforceIf` on private edges, inactive pinning, and `$site_length` without
+unconditional LP bounds (leaves CP-SAT's LP relaxation unbounded across sites
+and causes exponential branching on 10+ sites); an enforced `v == 0` alone for a
+coordinate that the alternative's model bounds on one side only, such as a via's
+height on a track between rows whose gap is free (CP-SAT's relaxation drops a
+row of one variable under a literal, and with the objective's first level a lone
+binary its search walked the coordinate's domain a value at a time to the decide
+pass's work limit, the construction qualification's `two_x` dead zones);
+enumerating a Cartesian product over all orbits in collector-track coupled cut
+groups (blows up exponentially on 15–20 finger rows).
 
 **A site's access joins its landing to no other pin's native metal by the net
 alone, so the decide pass keeps the access's pad apart from the strap of another
