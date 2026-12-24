@@ -9,7 +9,7 @@
 use buffa::EnumValue;
 use reference_kinds::{Given, Kind, Reach, Reference as Named, Wanted};
 
-use crate::model::{PinRef, Reference, ReferenceKind};
+use crate::model::{ConnectionRef, Reference, ReferenceKind};
 use crate::roles::{Binds, Role};
 
 /// The kind that `reference` says it is of, none of a name that says none.
@@ -67,10 +67,10 @@ pub(crate) fn bound_by(role: &Role, field: &str, reference: &Reference) -> Resul
     held_to(&wanted, reference)
 }
 
-/// The kind that the text gives `pin`, a connection of a fixture's element,
+/// The kind that the text gives `connection`, a connection of a fixture's element,
 /// or None of a model that states none, which its structure's check refuses.
-pub(crate) fn connection_of(pin: &PinRef) -> Option<Kind> {
-    match pin.kind.as_known()? {
+pub(crate) fn connection_of(connection: &ConnectionRef) -> Option<Kind> {
+    match connection.kind.as_known()? {
         ReferenceKind::PART_PORT => Some(Kind::PartPort),
         ReferenceKind::TERMINAL => Some(Kind::Terminal),
         _ => None,
@@ -78,8 +78,8 @@ pub(crate) fn connection_of(pin: &PinRef) -> Option<Kind> {
 }
 
 /// [`connection_of`] of a model whose structure holds.
-pub(crate) fn written_kind(pin: &PinRef) -> Kind {
-    connection_of(pin).unwrap_or(Kind::Terminal)
+pub(crate) fn written_kind(connection: &ConnectionRef) -> Kind {
+    connection_of(connection).unwrap_or(Kind::Terminal)
 }
 
 /// Holds `reference` to what `wanted` takes, as the reader holds a file's.

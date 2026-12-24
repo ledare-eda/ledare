@@ -845,7 +845,7 @@ pub fn decode_analysis(
             ..Default::default()
         });
     }
-    // Each reading, of the instances and the part's pin that its path names,
+    // Each reading, of the instances and the part's connection that its path names,
     // `inside` and `net` as a probe's, its terms each its node's vector,
     // none of the ground, and its weight.
     for (path, reading) in labels.readings() {

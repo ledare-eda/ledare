@@ -16,6 +16,6 @@ parts {
   name: "XK"
   instance {
     child: "uncanonical"
-    pins { pin: "a" net: "a" }
+    connections { name: "a" net: "a" }
   }
 }

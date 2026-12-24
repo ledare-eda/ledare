@@ -78,7 +78,7 @@ fn lookup_error_lists_available_groups() {
 }
 
 #[test]
-fn instance_port_group_resolves_xp_xn_open_pins_and_ties() {
+fn instance_port_group_resolves_xp_xn_open_ports_and_ties() {
     use buffa::EnumValue;
     use circuit_rust_proto::ledare::{Connection, Device, Mosfet, device};
 
@@ -181,7 +181,7 @@ fn instance_port_group_resolves_xp_xn_open_pins_and_ties() {
     };
     let parent_ref = &package.modules[1];
 
-    // XP: distinct nets including parent port, internal multi-pin net, and open pin -> None.
+    // XP: distinct nets including parent port, internal multi-pin net, and open port -> None.
     let xp = instance_port_group(&package, parent_ref, "XP", "bottom_plates").unwrap();
     let xp_summary: Vec<(&str, Option<&str>, &str, &str)> = xp
         .iter()

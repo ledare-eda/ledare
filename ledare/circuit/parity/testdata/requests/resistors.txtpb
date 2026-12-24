@@ -17,9 +17,9 @@ parts {
   device {
     kind: RESISTOR
     device_class: "poly_high"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
-    pins { pin: "body" net: "vss" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
+    connections { name: "body" net: "vss" }
     length_nm: 2000
   }
 }
@@ -29,9 +29,9 @@ parts {
   device {
     kind: RESISTOR
     device_class: "poly_high"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
-    pins { pin: "body" net: "vss" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
+    connections { name: "body" net: "vss" }
     width_nm: 2000
     length_nm: 2000
     multiplier: 2
@@ -44,9 +44,9 @@ parts {
   device {
     kind: RESISTOR
     device_class: "poly_p"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
-    pins { pin: "body" net: "vss" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
+    connections { name: "body" net: "vss" }
     width_nm: 800
     length_nm: 1000
     multiplier: 0
@@ -59,9 +59,9 @@ parts {
   device {
     kind: RESISTOR
     device_class: "poly_high"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
-    pins { pin: "body" net: "vss" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
+    connections { name: "body" net: "vss" }
     width_nm: 351
     length_nm: 7
   }
@@ -72,9 +72,9 @@ parts {
   device {
     kind: RESISTOR
     device_class: "poly_high"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
-    pins { pin: "body" net: "vss" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
+    connections { name: "body" net: "vss" }
     length_nm: 500
   }
 }
@@ -85,9 +85,9 @@ parts {
   device {
     kind: RESISTOR
     device_class: "poly_high"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
-    pins { pin: "body" net: "vss" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
+    connections { name: "body" net: "vss" }
     width_nm: 1001
     length_nm: 2003
   }
@@ -98,9 +98,9 @@ parts {
   device {
     kind: RESISTOR
     device_class: "poly_high"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
-    pins { pin: "body" net: "vss" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
+    connections { name: "body" net: "vss" }
     length_nm: 2003
   }
 }
@@ -110,9 +110,9 @@ parts {
   device {
     kind: RESISTOR
     device_class: "diffusion"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
-    pins { pin: "body" net: "vss" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
+    connections { name: "body" net: "vss" }
     length_nm: 2000
   }
 }

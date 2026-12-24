@@ -549,11 +549,11 @@ fn run_external_wiring_gate(
         parent,
         children,
     } = *block;
-    let mut open_pins: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut open_ports: BTreeSet<(String, String)> = BTreeSet::new();
     if let Some(b) = inputs.bindings.as_ref() {
         for ib in &b.instances {
-            for open in &ib.open_pins {
-                open_pins.insert((ib.name.clone(), open.pin.clone()));
+            for open in &ib.open_ports {
+                open_ports.insert((ib.name.clone(), open.port.clone()));
             }
         }
     }
@@ -576,7 +576,7 @@ fn run_external_wiring_gate(
         pdk: &inputs.pdk,
         drawing_bindings: raw_db,
         top_module: parent.module,
-        open_pins: &open_pins,
+        open_ports: &open_ports,
         placed_children: &placed_children,
     });
     for port in &mut candidate.ports {

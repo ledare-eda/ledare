@@ -12,8 +12,8 @@
 //!   fixture's own parameters and a test's measures, by their bare names;
 //!   and of a spec the statistics of a population. A name of an earlier
 //!   version of the format, `parameters.x`, is refused with what to write;
-//! - each fixture's geometry, resolved with its elements' pins and the ports of
-//!   the block under test: every element is placed with every pin connected,
+//! - each fixture's geometry, resolved with its elements' connections and the ports of
+//!   the block under test: every element is placed with every connection on a net,
 //!   its ground is a net of it, and each element's value is of its kind's
 //!   dimension;
 //! - each instance's type, fixture and parameters: each argument a field of
@@ -728,8 +728,8 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
     checker.sorted()
 }
 
-/// Resolved `(element_name, pin_name) -> net_name` map for a fixture.
-type PinNets = BTreeMap<(String, String), String>;
+/// Resolved `(element_name, connection_name) -> net_name` map for a fixture.
+type ConnectionNets = BTreeMap<(String, String), String>;
 
 /// What the checker knows of a fixture: its own parameters' dimensions, its
 /// resolved fixture net names (when geometry connectivity validated), its
@@ -738,9 +738,9 @@ type PinNets = BTreeMap<(String, String), String>;
 struct FixtureFacts {
     parameters: Vec<(String, String)>,
     nets: Option<BTreeSet<String>>,
-    /// Resolved `(element_name, pin_name) -> net_name` when geometry
+    /// Resolved `(element_name, connection_name) -> net_name` when geometry
     /// connectivity succeeded.
-    pin_nets: Option<PinNets>,
+    connection_nets: Option<ConnectionNets>,
     /// The single DUT element's name when the fixture places one DUT.
     dut_name: Option<String>,
     /// Its ground net, by its name, which a look's column can't read, as
@@ -3587,8 +3587,8 @@ impl Checker<'_> {
                 None
             }
         };
-        let (nets, pin_nets) = match self.geometry(fixture) {
-            Some((nets, pin_nets)) => (Some(nets), Some(pin_nets)),
+        let (nets, connection_nets) = match self.geometry(fixture) {
+            Some((nets, connection_nets)) => (Some(nets), Some(connection_nets)),
             None => (None, None),
         };
         if let Some(nets) = &nets
@@ -3605,7 +3605,7 @@ impl Checker<'_> {
         FixtureFacts {
             parameters,
             nets,
-            pin_nets,
+            connection_nets,
             dut_name,
             ground: fixture.ground.name.clone(),
             elements,
@@ -3621,20 +3621,22 @@ impl Checker<'_> {
         let of_wires = (fixture.wires.iter())
             .flat_map(|wire| &wire.steps)
             .filter_map(|step| match &step.kind {
-                Some(crate::model::wire_step::Kind::Pin(pin)) => Some(&**pin),
+                Some(crate::model::wire_step::Kind::Connection(connection)) => Some(&**connection),
                 _ => None,
             });
         let of_labels = fixture.labels.iter().filter_map(|label| match &label.at {
-            Some(crate::model::label::At::Pin(pin)) => Some(&**pin),
+            Some(crate::model::label::At::Connection(connection)) => Some(&**connection),
             _ => None,
         });
-        for pin in of_wires.chain(of_labels) {
-            let Some(kind) = elements.get(&pin.part) else {
+        for connection in of_wires.chain(of_labels) {
+            let Some(kind) = elements.get(&connection.part) else {
                 continue;
             };
-            let name = circuit_references::pin(&pin.part, &pin.pin);
-            if let Some(why) = written_kind(pin).mistaken(&name, &pin.part, kind.is_block()) {
-                self.error(File::Bench, at(&pin.place), why);
+            let name = circuit_references::connection(&connection.part, &connection.name);
+            if let Some(why) =
+                written_kind(connection).mistaken(&name, &connection.part, kind.is_block())
+            {
+                self.error(File::Bench, at(&connection.place), why);
             }
         }
     }
@@ -3886,11 +3888,11 @@ impl Checker<'_> {
         }
     }
 
-    /// The nets and per-pin net assignments of `fixture`, resolved through
-    /// `schematic_geometry::resolve_connectivity`, with pinless-net, SPICE
+    /// The nets of `fixture` and each of its connections' net, resolved through
+    /// `schematic_geometry::resolve_connectivity`, with floating-net, SPICE
     /// ground-name, and case-collision checking.
-    fn geometry(&mut self, fixture: &Fixture) -> Option<(BTreeSet<String>, PinNets)> {
-        // A driver's pins are its gate's ports: the block's, or a child's
+    fn geometry(&mut self, fixture: &Fixture) -> Option<(BTreeSet<String>, ConnectionNets)> {
+        // A driver's connections are its gate's ports: the block's, or a child's
         // where the schema carries the block's children; of a child that
         // it doesn't, those that the fixture names, which the runner holds.
         let schema = self.schema;
@@ -3916,13 +3918,13 @@ impl Checker<'_> {
                 &connectivity.pin_nets,
                 false,
             ));
-        let mut pin_nets = BTreeMap::new();
-        for (part, pins) in &connectivity.pin_nets {
-            for (pin, net) in pins {
-                pin_nets.insert((part.clone(), pin.clone()), net.clone());
+        let mut connection_nets = BTreeMap::new();
+        for (part, connections) in &connectivity.pin_nets {
+            for (connection, net) in connections {
+                connection_nets.insert((part.clone(), connection.clone()), net.clone());
             }
         }
-        Some((connectivity.nets.keys().cloned().collect(), pin_nets))
+        Some((connectivity.nets.keys().cloned().collect(), connection_nets))
     }
 
     fn instance(
@@ -4484,14 +4486,15 @@ impl Checker<'_> {
         let Some(fixture) = fixture else {
             return;
         };
-        let (Some(pin_nets), Some(dut)) = (&fixture.pin_nets, &fixture.dut_name) else {
+        let (Some(connection_nets), Some(dut)) = (&fixture.connection_nets, &fixture.dut_name)
+        else {
             return;
         };
         let mut dut_nets: Vec<(&str, &str)> = Vec::with_capacity(members.len());
         let mut seen_dut_nets: BTreeMap<&str, &str> = BTreeMap::new();
         let mut dut_ok = true;
         for member in members {
-            let Some(dut_net) = pin_nets.get(&(dut.clone(), member.clone())) else {
+            let Some(dut_net) = connection_nets.get(&(dut.clone(), member.clone())) else {
                 self.error(
                     file,
                     at(&sf.group.place),
@@ -4520,7 +4523,7 @@ impl Checker<'_> {
             return;
         }
         for ((member, dut_net), source) in dut_nets.iter().zip(&sf.sources) {
-            match pin_nets.get(&(source.name.clone(), terminal_name.to_string())) {
+            match connection_nets.get(&(source.name.clone(), terminal_name.to_string())) {
                 Some(actual) if actual == dut_net => {}
                 Some(actual) => {
                     self.error(
@@ -4645,7 +4648,9 @@ impl Checker<'_> {
                             .rsplit('/')
                             .next()
                             .and_then(|last| last.split_once('.'))
-                            .is_some_and(|(device, pin)| !device.is_empty() && !pin.is_empty())
+                            .is_some_and(|(device, connection)| {
+                                !device.is_empty() && !connection.is_empty()
+                            })
                 });
                 if found.is_none() {
                     self.error(

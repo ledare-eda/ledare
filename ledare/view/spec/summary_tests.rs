@@ -491,17 +491,17 @@ fn summary_notes_port_group_binding_and_member_errors() {
         members: vec![
             crate::proto::PortGroupMember {
                 port: "inp0".to_string(),
-                dut_pin: "DUT.inp0".to_string(),
+                dut_port: "DUT.inp0".to_string(),
                 source: "VIN0".to_string(),
-                source_pin: "VIN0.p".to_string(),
+                source_terminal: "VIN0.p".to_string(),
                 net: "drive0".to_string(),
                 ..Default::default()
             },
             crate::proto::PortGroupMember {
                 port: "inp1".to_string(),
-                dut_pin: "DUT.inp1".to_string(),
+                dut_port: "DUT.inp1".to_string(),
                 source: "VIN1".to_string(),
-                source_pin: "VIN1.p".to_string(),
+                source_terminal: "VIN1.p".to_string(),
                 net: "drive1".to_string(),
                 ..Default::default()
             },

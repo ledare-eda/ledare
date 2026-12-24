@@ -333,10 +333,10 @@ fn device_problem(device: &str) -> Option<String> {
     )
 }
 
-/// Whether `leaf` names a net: by its identifier, or by the pin that names
-/// it.
+/// Whether `leaf` names a net: by its identifier, or by the connection that
+/// names it.
 fn is_net(leaf: &Leaf<'_>) -> bool {
-    matches!(leaf, Leaf::Identifier(_) | Leaf::Pin(_))
+    matches!(leaf, Leaf::Identifier(_) | Leaf::Connection(_))
 }
 
 /// What is wrong with `item` as a voltage check's shortfall, or `None`.
@@ -355,7 +355,7 @@ fn device_and_quantity(item: &str) -> Option<String> {
 }
 
 /// What is wrong with `node` as a check names a net, or `None`: a net of
-/// the block's own module by its name, "fn", or by the pin that names it,
+/// the block's own module by its name, "fn", or by the connection that names it,
 /// "M1.d", and one inside a placed block by the path of its instances and
 /// the net, "X1/mid", as a reference names it.
 fn node_problem(node: &str) -> Option<String> {
@@ -473,7 +473,7 @@ fn mos_capacitors_item(item: &str) -> Option<String> {
 }
 
 /// What is wrong with `item` as a net, or `None`: a net of the block's own
-/// module by its name, "vdd", or by the pin that names it, "M1.d", and one
+/// module by its name, "vdd", or by the connection that names it, "M1.d", and one
 /// inside a placed block by the path of its instances and the net,
 /// "X1/mid", as a reference names it.
 fn net(item: &str) -> Option<String> {

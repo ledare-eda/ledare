@@ -787,7 +787,7 @@ ledare_block(
 ]
 
 # open_pin's extraction on each PDK names its nets as the schematic does,
-# the open pin's net XA.outn among them. Small: it reads the two built
+# the open port's net XA.outn among them. Small: it reads the two built
 # extractions.
 rust_test(
     name = "open_pin_names_test",

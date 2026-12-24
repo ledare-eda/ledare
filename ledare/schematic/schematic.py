@@ -254,7 +254,7 @@ class Block(Part):
     )
     # Instances' ports explicitly left open via `no_connect(...)`, mapping
     # instance name -> sorted `(port, net)` pairs.
-    _open_pins: Mapping[str, tuple[tuple[str, str], ...]] = field(
+    _open_ports: Mapping[str, tuple[tuple[str, str], ...]] = field(
         default_factory=dict, compare=False, repr=False
     )
     # Where the fingers of the block's MOSFETs are in its layout, and of
@@ -430,10 +430,10 @@ class Block(Part):
         return self._no_connect_ports
 
     @property
-    def open_pins(self) -> Mapping[str, tuple[tuple[str, str], ...]]:
+    def open_ports(self) -> Mapping[str, tuple[tuple[str, str], ...]]:
         """Instances' ports explicitly left open via `no_connect(...)`, mapping
         instance name to sorted `(port, net)` pairs."""
-        return MappingProxyType(dict(self._open_pins))
+        return MappingProxyType(dict(self._open_ports))
 
     @staticmethod
     def of_package(package: circuit_pb2.Package) -> Block:
@@ -499,7 +499,7 @@ class Netlist:
     _names: set[str] = field(default_factory=set)
     _blocks: dict[str, Block] = field(default_factory=dict)
     # The connections on each net, as (part, connection), in the order placed.
-    _pins: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    _connections: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
     # The nets of the connections left open (`no_connect`): how each was
     # stated, and its part and connection.
     _open: dict[str, tuple[str, str, str]] = field(default_factory=dict)
@@ -535,7 +535,9 @@ class Netlist:
                 f"part {name} has no connection {', '.join(unknown)} "
                 f"(its connections are {', '.join(part.connections)})"
             )
-        unconnected = [pin for pin in part.connections if not nets.get(pin)]
+        unconnected = [
+            connection for connection in part.connections if not nets.get(connection)
+        ]
         if unconnected:
             raise SchematicError(
                 f"connection {', '.join(unconnected)} of part {name} is not connected"
@@ -546,14 +548,14 @@ class Netlist:
                 "manufacturable block"
             )
         resolved: dict[str, str] = {}
-        for pin in part.connections:
-            net = nets[pin]
+        for connection in part.connections:
+            net = nets[connection]
             if isinstance(net, NoConnect):
                 stated = f'no_connect("{net.name}")' if net.name else "no_connect()"
-                net = net.name or f"{name}.{pin}"
-                self._open[net] = (stated, name, pin)
-            resolved[pin] = net
-            self._pins.setdefault(net, []).append((name, pin))
+                net = net.name or f"{name}.{connection}"
+                self._open[net] = (stated, name, connection)
+            resolved[connection] = net
+            self._connections.setdefault(net, []).append((name, connection))
         self._names.add(name)
         self._nets.update(resolved.values())
         if isinstance(part, DevicePart):
@@ -570,8 +572,8 @@ class Netlist:
                 raise SchematicError(f"two different modules are named {module.name}")
             self._modules[module.name] = module
         instance = circuit_pb2.Instance(name=name, module=block.name)
-        for pin in block.connections:
-            instance.connections.add(port=pin, net=nets[pin])
+        for connection in block.connections:
+            instance.connections.add(port=connection, net=nets[connection])
         self._instances.append(instance)
         self._blocks[name] = block
 
@@ -634,17 +636,18 @@ class Netlist:
         package = canonical.canonicalize(package)
         validate.validate(package)
         open_by_inst: dict[str, list[tuple[str, str]]] = {}
-        for net, (_, part, pin) in self._open.items():
+        for net, (_, part, connection) in self._open.items():
             if part in self._blocks:
-                open_by_inst.setdefault(part, []).append((pin, net))
+                open_by_inst.setdefault(part, []).append((connection, net))
         return Block(
             package,
             _blocks=dict(self._blocks),
             _no_connect_ports=frozenset(
                 port.name for port in flat_ports if port.no_connect
             ),
-            _open_pins={
-                inst: tuple(sorted(pins)) for inst, pins in open_by_inst.items()
+            _open_ports={
+                inst: tuple(sorted(connections))
+                for inst, connections in open_by_inst.items()
             },
             _intent_sources=tuple(self._intent_sources),
         )
@@ -657,9 +660,11 @@ class Netlist:
         and a port on one, so that a mistyped net's name, a second net,
         fails here."""
 
-        def pins(net: str) -> str:
+        def connections(net: str) -> str:
             """The connections on `net`, and the verb that agrees with them."""
-            on = [f"{pin} of {part}" for part, pin in self._pins[net]]
+            on = [
+                f"{connection} of {part}" for part, connection in self._connections[net]
+            ]
             if len(on) == 1:
                 return f"connection {on[0]} is"
             return f"connections {', '.join(on[:-1])} and {on[-1]} are"
@@ -671,41 +676,41 @@ class Netlist:
 
         named = {port.name for port in ports}
         errors: list[str] = []
-        for net, (stated, part, pin) in sorted(self._open.items()):
+        for net, (stated, part, connection) in sorted(self._open.items()):
             if net in named:
                 errors.append(
-                    f"connection {pin} of {part} is left open, {stated}, on {net}, "
+                    f"connection {connection} of {part} is left open, {stated}, on {net}, "
                     f"which is a port of {base_name}"
                 )
-            elif len(self._pins[net]) > 1:
+            elif len(self._connections[net]) > 1:
                 errors.append(
-                    f"{pins(net)} on {net}, which {stated} states open: each "
+                    f"{connections(net)} on {net}, which {stated} states open: each "
                     "connection left open is on a net of its own"
                 )
         for port in ports:
-            if port.no_connect and self._pins.get(port.name):
+            if port.no_connect and self._connections.get(port.name):
                 errors.append(
                     f"port {port.name} of {base_name} is stated no_connect, but "
-                    f"{pins(port.name)} on it"
+                    f"{connections(port.name)} on it"
                 )
         if self.kind == circuit_pb2.Module.MANUFACTURABLE:
             for net in sorted(self._nets - set(self._open) - named):
-                count = len(self._pins.get(net, ()))
+                count = len(self._connections.get(net, ()))
                 if count == 0:
                     errors.append(
                         f"net {net} of {base_name} is no port and joins no "
                         f"connection{nearest(net)}"
                     )
                 elif count == 1:
-                    ((part, pin),) = self._pins[net]
+                    ((part, connection),) = self._connections[net]
                     errors.append(
-                        f"connection {pin} of {part} is connected to nothing else: its "
+                        f"connection {connection} of {part} is connected to nothing else: its "
                         f"net, {net}, is no port of {base_name} and on no other "
                         f"connection{nearest(net)}; a connection left open on purpose is on "
                         "no_connect()"
                     )
             for port in ports:
-                if not port.no_connect and not self._pins.get(port.name):
+                if not port.no_connect and not self._connections.get(port.name):
                     errors.append(
                         f"port {port.name} of {base_name} joins no connection; a "
                         "port that nothing in the module connects is stated "

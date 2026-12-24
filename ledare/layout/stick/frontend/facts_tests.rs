@@ -141,7 +141,7 @@ fn facts_expose_module_and_instance_port_groups_and_net_problem_hints() {
         "no port group 'nope' (available port groups: 'positive', 'topp')"
     );
 
-    // Direct instance port groups share circuit::port_groups resolution (including open pins).
+    // Direct instance port groups share circuit::port_groups resolution (including open ports).
     let xp = facts
         .instance_port_group("XP", "bottom_plates")
         .expect("XP bottom_plates");

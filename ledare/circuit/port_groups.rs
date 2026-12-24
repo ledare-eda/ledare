@@ -281,7 +281,7 @@ fn pin_counts<'a>(netlist: &'a Netlist) -> BTreeMap<&'a str, usize> {
 struct InstanceContext<'a> {
     instance_name: &'a str,
     connections: BTreeMap<&'a str, &'a str>,
-    open_pin_check: Option<(BTreeSet<&'a str>, BTreeMap<&'a str, usize>)>,
+    open_check: Option<(BTreeSet<&'a str>, BTreeMap<&'a str, usize>)>,
 }
 
 impl<'a> InstanceContext<'a> {
@@ -293,9 +293,9 @@ impl<'a> InstanceContext<'a> {
             .collect();
         // Manufacturable modules reject one-pin non-port nets unless created by
         // `no_connect`, so a singleton non-port net identifies a deliberately
-        // open pin there. Non-manufacturable parents (e.g. testbenches) may
+        // open port there. Non-manufacturable parents (e.g. testbenches) may
         // legally carry named one-pin nets, which are preserved as `Some(net)`.
-        let open_pin_check =
+        let open_check =
             (parent.kind.as_known() == Some(module::Kind::MANUFACTURABLE)).then(|| {
                 let parent_ports = parent.ports.iter().map(|p| p.name.as_str()).collect();
                 (parent_ports, pin_counts(netlist))
@@ -303,7 +303,7 @@ impl<'a> InstanceContext<'a> {
         Self {
             instance_name: instance.name.as_str(),
             connections,
-            open_pin_check,
+            open_check,
         }
     }
 
@@ -316,7 +316,7 @@ impl<'a> InstanceContext<'a> {
                     .get(port.name.as_str())
                     .copied()
                     .filter(|net| !net.is_empty())
-                    .filter(|net| match &self.open_pin_check {
+                    .filter(|net| match &self.open_check {
                         Some((parent_ports, counts)) => {
                             parent_ports.contains(*net)
                                 || counts.get(*net).copied().unwrap_or(0) > 1

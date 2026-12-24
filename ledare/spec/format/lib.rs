@@ -110,8 +110,8 @@ pub use names::keyed_read;
 pub use print::{WIDTH, canonical_expression, format, print_bench, print_look, print_spec, quote};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_look, read_spec};
 pub use roles::{
-    Binds, CONTROLLED_PINS, ElementKind, ROLES, Role, SWITCH_PINS, chained_input, driver_child,
-    driver_pins, port_words, role,
+    Binds, CONTROLLED_TERMINALS, ElementKind, ROLES, Role, SWITCH_TERMINALS, chained_input,
+    driver_child, driver_ports, port_words, role,
 };
 pub use schema::{
     Across, ELEMENT_NAME, FieldType, Integer, LENGTH, MeasurementType, NANOMETRES, PortKinds,

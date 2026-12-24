@@ -323,7 +323,7 @@ fn selected(loaded: &mut Loaded, flags: &Flags) -> Result<(), String> {
 /// and the seeds that each keeps;
 /// or every diagnostic, each at its place in its file. Its paths inside the
 /// block are walked on the block's schematic, as its check walks them
-/// (`spec_look_paths`), before a net's and a pin's are planned apart. The
+/// (`spec_look_paths`), before a net's and a connection's are planned apart. The
 /// sources that the check holds are what the look reads, of a pool of its
 /// own: which pools the look's target states are its own check's to hold
 /// (`<name>_check`), but whether it reads an extracted circuit, by
@@ -567,7 +567,7 @@ fn checked_plan<T>(
     validate_block_pdks(&loaded.spec, &block_pdks)?;
     // A look's queries' tests, each of the samples that its seeds keep, each
     // call saving the nets, metering the terminals and reading the voltages
-    // at the pins that its query's columns read, and each measure
+    // at the connections that its query's columns read, and each measure
     // of an instance that the look alters or writes whole of the bench held
     // in memory beside the bench's own; and the cases of each wiring ablation.
     let (bench, spec, spec_file, own) = match &lowered {

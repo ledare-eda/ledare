@@ -81,7 +81,7 @@ pub struct Netlist {
     /// The parts placed, by name.
     names: BTreeSet<String>,
     /// The connections on each net, as (part, connection), in the order placed.
-    pins: BTreeMap<String, Vec<(String, String)>>,
+    connections: BTreeMap<String, Vec<(String, String)>>,
     /// The nets of the connections left open: how each was stated,
     /// `no_connect()`, and its part and connection, the last for a net that
     /// several connections open.
@@ -90,17 +90,17 @@ pub struct Netlist {
 
 impl Netlist {
     /// Places the device `name` of `kind`, whose terminals' nets
-    /// [`devices::placed`] sets, each connection on its net of `pins`, as
+    /// [`devices::placed`] sets, each connection on its net of `connections`, as
     /// `place` places a `DevicePart`.
     pub fn place_device(
         &mut self,
         name: &str,
         kind: device::Kind,
-        pins: &BTreeMap<String, Connected>,
+        connections: &BTreeMap<String, Connected>,
     ) -> Result<(), Refused> {
         self.check_name(name)?;
         let facts = devices::facts(devices::Kind::of(&kind));
-        let resolved = self.connect(name, facts.terminals, facts.ideal, pins)?;
+        let resolved = self.connect(name, facts.terminals, facts.ideal, connections)?;
         // Every terminal is on its net, as `connect` holds.
         let device = devices::placed(name, kind, &resolved)
             .map_err(|missing| Refused::Caller(missing.to_string()))?;
@@ -109,17 +109,17 @@ impl Netlist {
     }
 
     /// Places the module of `child`, its top, as the instance `name`, each
-    /// of its ports on its net of `pins`, and adds the child's modules, as
+    /// of its ports on its net of `connections`, and adds the child's modules, as
     /// `place` places a `Block`: its ports are those of the first module of
     /// its top's name, as `Block.module` finds it, and it is ideal where
     /// that module isn't manufacturable. Refuses, as its caller's, a child
-    /// whose package lacks its top, on which `Block.pins` raises a
+    /// whose package lacks its top, on which `Block.connections` raises a
     /// `StopIteration`.
     pub fn place_instance(
         &mut self,
         name: &str,
         child: &Package,
-        pins: &BTreeMap<String, Connected>,
+        connections: &BTreeMap<String, Connected>,
     ) -> Result<(), Refused> {
         self.check_name(name)?;
         let Some(top) = child.modules.iter().find(|module| module.name == child.top) else {
@@ -131,7 +131,7 @@ impl Netlist {
         };
         let ports: Vec<&str> = top.ports.iter().map(|port| port.name.as_str()).collect();
         let ideal = top.kind != module::Kind::MANUFACTURABLE;
-        let resolved = self.connect(name, &ports, ideal, pins)?;
+        let resolved = self.connect(name, &ports, ideal, connections)?;
         for module in &child.modules {
             match self
                 .modules
@@ -264,8 +264,8 @@ impl Netlist {
     }
 
     /// The part `name`'s connections, `part`, in their order, each on its net
-    /// of `pins`, after `place`'s checks of them, which refuse a connection
-    /// that the part lacks, a connection of the part that `pins` connects to
+    /// of `connections`, after `place`'s checks of them, which refuse a connection
+    /// that the part lacks, a connection of the part that `connections` connects to
     /// nothing, and an ideal part, as this module is manufacturable. Records
     /// the part, its nets and the connections on them, and each connection left
     /// open on its net of its own.
@@ -274,12 +274,12 @@ impl Netlist {
         name: &str,
         part: &[&str],
         ideal: bool,
-        pins: &BTreeMap<String, Connected>,
+        connections: &BTreeMap<String, Connected>,
     ) -> Result<BTreeMap<String, String>, Refused> {
-        let unknown: Vec<&str> = pins
+        let unknown: Vec<&str> = connections
             .keys()
             .map(String::as_str)
-            .filter(|pin| !part.contains(pin))
+            .filter(|connection| !part.contains(connection))
             .collect();
         if !unknown.is_empty() {
             return Err(Refused::Script(format!(
@@ -290,11 +290,11 @@ impl Netlist {
         }
         let mut connected = Vec::new();
         let mut unconnected = Vec::new();
-        for pin in part {
-            match pins.get(*pin) {
-                Some(Connected::Net(net)) if net.is_empty() => unconnected.push(*pin),
-                Some(given) => connected.push((*pin, given)),
-                None => unconnected.push(*pin),
+        for connection in part {
+            match connections.get(*connection) {
+                Some(Connected::Net(net)) if net.is_empty() => unconnected.push(*connection),
+                Some(given) => connected.push((*connection, given)),
+                None => unconnected.push(*connection),
             }
         }
         if !unconnected.is_empty() {
@@ -309,28 +309,30 @@ impl Netlist {
             )));
         }
         let mut resolved = BTreeMap::new();
-        for (pin, given) in connected {
+        for (connection, given) in connected {
             let net = match given {
                 Connected::Net(net) => net.clone(),
                 Connected::Open(open) => {
                     let (stated, net) = if open.is_empty() {
                         (
                             "no_connect()".to_string(),
-                            circuit_references::pin(name, pin),
+                            circuit_references::connection(name, connection),
                         )
                     } else {
                         (format!("no_connect(\"{open}\")"), open.clone())
                     };
-                    self.open
-                        .insert(net.clone(), (stated, name.to_string(), pin.to_string()));
+                    self.open.insert(
+                        net.clone(),
+                        (stated, name.to_string(), connection.to_string()),
+                    );
                     net
                 }
             };
-            self.pins
+            self.connections
                 .entry(net.clone())
                 .or_default()
-                .push((name.to_string(), pin.to_string()));
-            resolved.insert(pin.to_string(), net);
+                .push((name.to_string(), connection.to_string()));
+            resolved.insert(connection.to_string(), net);
         }
         self.names.insert(name.to_string());
         self.nets.extend(resolved.values().cloned());
@@ -346,12 +348,12 @@ impl Netlist {
             .iter()
             .map(|declared| declared.port.name.as_str())
             .collect();
-        let on = |net: &str| self.pins.get(net).map_or(&[][..], Vec::as_slice);
+        let on = |net: &str| self.connections.get(net).map_or(&[][..], Vec::as_slice);
         let mut errors = Vec::new();
-        for (net, (stated, part, pin)) in &self.open {
+        for (net, (stated, part, connection)) in &self.open {
             if named.contains(net.as_str()) {
                 errors.push(format!(
-                    "connection {pin} of {part} is left open, {stated}, on {net}, which is a port of {base}"
+                    "connection {connection} of {part} is left open, {stated}, on {net}, which is a port of {base}"
                 ));
             } else if on(net).len() > 1 {
                 errors.push(format!(
@@ -375,9 +377,9 @@ impl Netlist {
                 continue;
             }
             // Every net is on a connection at least, as a connection placed it.
-            if let [(part, pin)] = on(net) {
+            if let [(part, connection)] = on(net) {
                 errors.push(format!(
-                    "connection {pin} of {part} is connected to nothing else: its net, {net}, is no port \
+                    "connection {connection} of {part} is connected to nothing else: its net, {net}, is no port \
                      of {base} and on no other connection; a connection left open on purpose is on no_connect()"
                 ));
             }
@@ -390,12 +392,12 @@ impl Netlist {
 }
 
 /// The connections `on` a net and the verb that agrees with them, as
-/// `_check_nets`' `pins` gives them: `connection b of C1 is`,
+/// `_check_nets`' `connections` gives them: `connection b of C1 is`,
 /// `connections a of C1, a of C2 and b of C3 are`.
 fn listed(on: &[(String, String)]) -> String {
     let named: Vec<String> = on
         .iter()
-        .map(|(part, pin)| format!("{pin} of {part}"))
+        .map(|(part, connection)| format!("{connection} of {part}"))
         .collect();
     match named.split_last() {
         Some((last, [])) => format!("connection {last} is"),

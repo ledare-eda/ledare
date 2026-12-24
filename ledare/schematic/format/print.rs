@@ -307,8 +307,11 @@ fn net_ref(name: &Spanned<String>) -> P {
     reference(Kind::Net, &name.value)
 }
 
-fn pin_ref(pin: &PinRef) -> P {
-    reference(pin.kind, &circuit_references::pin(&pin.part, &pin.pin))
+fn connection_ref(connection: &ConnectionRef) -> P {
+    reference(
+        connection.kind,
+        &circuit_references::connection(&connection.part, &connection.name),
+    )
 }
 
 /// A list of `items`, broken where it doesn't fit.
@@ -597,7 +600,7 @@ fn port(port: &Port) -> P {
     if let Some(at) = &port.at {
         let value = match at {
             PortAt::Point(pt) => point(*pt),
-            PortAt::Pin(pin) => pin_ref(pin),
+            PortAt::Connection(connection) => connection_ref(connection),
         };
         keywords.push(("at", value));
     }
@@ -668,7 +671,7 @@ fn part(part: &Part) -> P {
 
 fn wire_step(step: &WireStep) -> P {
     match step {
-        WireStep::Pin(pin) => pin_ref(pin),
+        WireStep::Connection(connection) => connection_ref(connection),
         WireStep::Port(name) => reference(Kind::OwnPort, &name.value),
         WireStep::Point(pt) => point(*pt),
         WireStep::X(val, _) => call("x", vec![P::Text(val.value.to_string())], Vec::new()),
@@ -690,7 +693,7 @@ fn wire(wire: &Wire) -> P {
 
 fn label(label: &Label) -> P {
     let at = match &label.at {
-        LabelAt::Pin(pin) => pin_ref(pin),
+        LabelAt::Connection(connection) => connection_ref(connection),
         LabelAt::Point(pt) => point(*pt),
     };
     let mut keywords = vec![("at", at)];
@@ -791,7 +794,7 @@ fn intent(intent: &Intent) -> P {
         IntentKind::Net { word, net } => (word.word().word, vec![net_ref(net)], Vec::new()),
         IntentKind::ForwardBiased { junction, why } => (
             schematic_words::FORWARD_BIASED.word,
-            vec![pin_ref(junction)],
+            vec![connection_ref(junction)],
             vec![("why", P::Prose(why.value.clone()))],
         ),
         IntentKind::DummySwitch {

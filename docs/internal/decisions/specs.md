@@ -4734,14 +4734,14 @@ their imports, its roles, and whether it is a search and of how many stages),
 whose sets join the block's in one pool, read from the description's bytes
 (`MeasurementType::from_description`), and against the ports of the block under
 test: every expression's dimensions, each name resolved first; every fixture's
-connectivity resolved with its elements' pins and the block's ports, every pin
-connected; every element's value, every argument and every fixture's parameter
-of its dimension; every role bound to a net or an element of its kind that the
-fixture has, and every required parameter given; every name that a spec reads
-one that its bench or the framework has, a population read through a statistic
-of its kind; every expectation's value and limit of one dimension, a band of a
-kind that its target takes, a tolerance of its value's differences and a
-relative one a number, and, where it knows a limit's units as the run gives
+connectivity resolved with its elements' connections and the block's ports,
+every one on a net; every element's value, every argument and every fixture's
+parameter of its dimension; every role bound to a net or an element of its kind
+that the fixture has, and every required parameter given; every name that a spec
+reads one that its bench or the framework has, a population read through a
+statistic of its kind; every expectation's value and limit of one dimension, a
+band of a kind that its target takes, a tolerance of its value's differences and
+a relative one a number, and, where it knows a limit's units as the run gives
 them, a range's bounds of one kind that convert into each other and a band's
 tolerance in a unit that the band takes about its target, as the expectation
 core holds them, by the same rules (ledare/spec/bounds.rs, "A band about a
@@ -6216,11 +6216,11 @@ the gate in its activity's state, a fanout of one through the input that the
 activity cycles, so that decision's rule holds unchanged: the block's own code
 or its child's, no dependency, four copies, whose even number keeps the input's
 sense whatever the gate. The chain's module has the gate's ports, its inputs in
-their order, then `y`, `vdd` and `vss` (`spec_format::driver_pins`): the chained
-input the first copy's, `y` the last one's, and each other input every copy's,
-on the chain's port of its name. So the fixture states where an input is held
-once, for the block and for the copies that drive it, a wire or a label as any
-pin's, `wire(net("held"), [term("VHELD.p"), port("XDRIVER.b")])` and
+their order, then `y`, `vdd` and `vss` (`spec_format::driver_ports`): the
+chained input the first copy's, `y` the last one's, and each other input every
+copy's, on the chain's port of its name. So the fixture states where an input is
+held once, for the block and for the copies that drive it, a wire or a label as
+any port's, `wire(net("held"), [term("VHELD.p"), port("XDRIVER.b")])` and
 `label(net("held"), at = port("DUT.b"))`, on a source or a rail; a copies' input
 left open is a port on no net, which the fixture's check refuses, as the block's
 would be; and `XDRIVER.b` is the copies' `b`, where ports of the driver's own,
@@ -6240,14 +6240,14 @@ the hooks' stripping of its geometry, where the caller has no circuit of the
 gate, the spec's hooks, or the checker of a child whose ports its schema lacks,
 or the gate's ports aren't a gate's, which the driver's own check refuses, the
 driver's ports are those that the fixture's wires and labels name of it
-(`element_pins`), so that one fault is one message; a picture, which draws the
-gate's pins, holds the gate as the checker and the runner do, by its ports'
-directions and roles where its circuit states them (`chained_input`), and
+(`element_connections`), so that one fault is one message; a picture, which
+draws the gate's ports, holds the gate as the checker and the runner do, by its
+ports' directions and roles where its circuit states them (`chained_input`), and
 refuses what they refuse rather than draw it. The runner builds each driver's
 chain before it resolves the fixture's nets, so that a gate of several inputs
-that names none is refused with what to write there too, rather than as the pins
-that the fixture leaves open; and it names the nets between the copies apart
-from the gate's ports as SPICE reads them, whatever their case.
+that names none is refused with what to write there too, rather than as the
+ports that the fixture leaves open; and it names the nets between the copies
+apart from the gate's ports as SPICE reads them, whatever their case.
 `//ledare/tests/gate_driver_test` simulates a NAND2 driven through each input,
 which times its delays only where the chain passes the source's edge; measured
 on the downstream NAND2 and NOR2 on gf180mcuD, at their worst corners (a probe,

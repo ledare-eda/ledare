@@ -178,7 +178,7 @@ fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
         modules: vec![Module {
             name: "nand2".to_string(),
             kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
-            // In another order than a driver's pins', which is its inputs'
+            // In another order than a driver's ports', which is its inputs'
             // and then y, vdd and vss.
             ports: vec![
                 port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
@@ -308,7 +308,7 @@ fn a_chains_nets_are_named_apart_from_its_gates_ports_in_any_case() {
 }
 
 #[test]
-fn a_testbench_refuses_a_driver_that_names_no_input_before_its_open_pins() {
+fn a_testbench_refuses_a_driver_that_names_no_input_before_its_open_ports() {
     // A NAND's driver of the earlier spelling, `driver(dut())`, its copies'
     // b left open: the runner says to name the input, as the checker does,
     // rather than only that b is on no net.
@@ -391,7 +391,7 @@ bench(
 fn a_testbench_chains_a_childs_copies_through_the_childs_own_ports() {
     // A block of ports a, y, vdd and vss whose child X1 is a gate of two
     // inputs, a and b: `driver(dut(), child = part("X1"), input = "b")` chains the child's
-    // module by the child's ports, the driver's pins a, b, y, vdd and vss,
+    // module by the child's ports, the driver's ports a, b, y, vdd and vss,
     // its a held where the fixture holds it, not the block's four.
     let port = |name: &str| Port {
         name: name.to_string(),
@@ -494,13 +494,13 @@ bench(
         .iter()
         .find(|instance| instance.name == "XDRIVER")
         .expect("the driver");
-    let pins: Vec<(&str, &str)> = placed
+    let connections: Vec<(&str, &str)> = placed
         .connections
         .iter()
         .map(|c| (c.port.as_str(), c.net.as_str()))
         .collect();
     assert_eq!(
-        pins,
+        connections,
         [
             ("a", "vdd"),
             ("b", "src"),
@@ -2766,7 +2766,7 @@ fn a_search_needs_its_stages_of_the_schedule() {
 /// instance that the look alters, what it writes reads the look's formulas,
 /// the lowered spec's, and what it keeps the bench's, each at the call's
 /// condition; and each call's compile inputs carry the nets that its test
-/// saves, the terminals that it meters (step 15) and the terminals and pins
+/// saves, the terminals that it meters (step 15) and the connections
 /// whose voltages it reads, where a check's carry none.
 #[test]
 fn a_looks_instance_reads_its_formulas_and_its_calls_save_its_nets() {
@@ -2926,9 +2926,9 @@ spec(
             ["DUT/R1.a".to_string()].as_slice()
         )
     );
-    // A look's voltages at pins (proposals/done/names_and_terminals.md, "In a
+    // A look's voltages at connections (proposals/done/names_and_terminals.md, "In a
     // look"): a terminal of the schematic's is read, each call's compile
-    // inputs carrying it, and a pin that the schematic lacks is refused before
+    // inputs carrying it, and a connection that the schematic lacks is refused before
     // any type runs, never saved as a net of its spelling, as is a body, by
     // the reading's walk.
     let reading = Own {
@@ -4192,7 +4192,7 @@ fn plan_resolves_a_terminal_of_an_extracted_block_through_its_schematic() {
             .iter()
             .any(|why| why.contains("DUT is a module of cards without its schematic")),
     );
-    // A probe of a pin is refused so too, and one of the cards' own net,
+    // A probe of a connection is refused so too, and one of the cards' own net,
     // whose name has a dot, is that net.
     assert!(
         planned_probe(&extracted, "term(\"DUT/M1.g\")")

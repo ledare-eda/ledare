@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use circuit::modules::Modules;
-use circuit_references::{INSIDE, PinForm, Reference as Path, join, pin};
+use circuit_references::{ConnectionForm, INSIDE, Reference as Path, connection, join};
 use circuit_rust_proto::ledare::{Instance, Module, Package, module};
 use flat_mirror::{FlatMirror, Pairs, flat_mirror};
 use reference_kinds::Kind;
@@ -176,11 +176,11 @@ impl<'a> Placed<'a> {
         let as_written = written(given);
         let given_kind = kind(given);
         let Path { mut path, mut leaf } = Path::split(&given.name);
-        if let (Some(Kind::PartPort), Some(PinForm { part, pin })) =
-            (given_kind, PinForm::split(leaf))
+        if let (Some(Kind::PartPort), Some(ConnectionForm { part, name })) =
+            (given_kind, ConnectionForm::split(leaf))
         {
             path.push(part);
-            leaf = pin;
+            leaf = name;
         }
         let as_net = Kind::Net.written(&join([self.element, "tail"]));
         let Some((_, path)) = (path.split_first()).filter(|(first, _)| **first == self.element)
@@ -216,7 +216,7 @@ impl<'a> Placed<'a> {
                     let port = block.ports.first().map_or("p", |port| &port.name);
                     return Err(format!(
                         "{as_written} has no net of its own: name those that its ports are on, as {}",
-                        Kind::PartPort.written(&pin(&join([self.element, &*whole]), port))
+                        Kind::PartPort.written(&connection(&join([self.element, &*whole]), port))
                     ));
                 }
                 let device = (self.reached(path))
@@ -237,7 +237,7 @@ impl<'a> Placed<'a> {
             _ => {
                 let module = self.reached(path).map(|(module, _)| module);
                 if module.is_some_and(|module| has_port(module, leaf)) {
-                    let port = pin(&join([self.element].iter().chain(path)), leaf);
+                    let port = connection(&join([self.element].iter().chain(path)), leaf);
                     return Err(format!(
                         "{as_written} is of a port: write {}",
                         Kind::PartPort.written(&port)
@@ -282,7 +282,7 @@ impl<'a> Placed<'a> {
     /// The net `name`, by its path inside the block, as a group lists it.
     fn written(&self, name: &str) -> String {
         if (self.modules.get(self.top)).is_some_and(|top| has_port(top, name)) {
-            Kind::PartPort.written(&pin(self.element, name))
+            Kind::PartPort.written(&connection(self.element, name))
         } else {
             Kind::Net.written(&join([self.element, name]))
         }

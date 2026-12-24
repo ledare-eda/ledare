@@ -280,7 +280,7 @@ impl<'a> Wiring<'a> {
                 let mut nodes = port.points.iter().flat_map(|point| &point.nodes);
                 nodes.any(|read| (net_of.get(&*read.node)).is_some_and(|net| !held.contains(net)))
             })
-            .map(|port| circuit_references::pin(&port.instance, &port.pin))
+            .map(|port| circuit_references::connection(&port.instance, &port.pin))
             .collect();
         Ok(Some(Wiring {
             dut,

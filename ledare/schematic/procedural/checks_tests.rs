@@ -4,7 +4,7 @@
 use crate::testing::outcome;
 
 #[test]
-fn a_pin_left_open_is_no_nearest_net() {
+fn a_connection_left_open_is_no_nearest_net() {
     let script = "ports([inp(\"a\"), out(\"b\")])\n\
                   resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = no_connect(\"spore\"), l = 1)\n\
                   resistor(\"R2\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"spare\"), l = 1)\n";
@@ -16,7 +16,7 @@ fn a_pin_left_open_is_no_nearest_net() {
 }
 
 #[test]
-fn a_port_and_a_pin_left_open_on_its_own_net_pass() {
+fn a_port_and_a_connection_left_open_on_its_own_net_pass() {
     let script = "ports([inp(\"a\"), out(\"b\"), ground(\"vss\", no_connect = True)])\n\
                   resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = no_connect(), l = 1)\n";
     assert!(
@@ -79,7 +79,7 @@ fn a_clash_is_at_the_later_spelling_in_the_text_however_late_a_function_runs() {
 }
 
 #[test]
-fn two_failures_at_one_place_keep_the_pins_order() {
+fn two_failures_at_one_place_keep_the_connections_order() {
     let script = "ports([inp(\"a\")])\n\
                   resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"zz\"), body = net(\"yy\"), l = 1)\n\
                   resistor(\"R2\", \"poly_high\", a = net(\"a\"), b = net(\"xx\"), body = net(\"xx\"), l = 1)\n";
@@ -141,7 +141,7 @@ fn failures(script: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_net_named_by_its_first_pin_passes() {
+fn a_net_named_by_its_first_connection_passes() {
     let script = inverter_on("M1.d", "sensitive(net(\"M1.d\"))");
     assert_eq!(
         failures(&script),
@@ -152,7 +152,7 @@ fn a_net_named_by_its_first_pin_passes() {
 }
 
 #[test]
-fn a_dotted_net_is_held_to_its_first_pin_where_the_text_first_states_it() {
+fn a_dotted_net_is_held_to_its_first_connection_where_the_text_first_states_it() {
     assert_eq!(
         failures(&inverter_on("M2.d", "")),
         [
@@ -177,7 +177,7 @@ fn a_dotted_net_is_held_to_its_first_pin_where_the_text_first_states_it() {
 }
 
 #[test]
-fn an_intent_that_names_a_net_by_another_pin_is_told_the_name_to_write() {
+fn an_intent_that_names_a_net_by_another_connection_is_told_the_name_to_write() {
     assert_eq!(
         failures(&inverter_on(
             "M1.d",

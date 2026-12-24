@@ -14,15 +14,15 @@
 //!   the leaf, whole, for a reader that takes a net by the name that the
 //!   circuit has, dotted or not, as the probe walk does
 //!   (ledare/sim/compile/probed.rs), and for a reader of a device's
-//!   terminal, which splits the leaf at its first dot ([`PinForm::split`]), as a
+//!   terminal, which splits the leaf at its first dot ([`ConnectionForm::split`]), as a
 //!   break's walk does (ledare/sim/compile/terminal.rs).
 //! - **A leaf's forms** ([`Leaf::parse`], and a whole text's,
 //!   [`Reference::parse`]), for a reader of what an author writes: an
 //!   identifier (`mid`, `d[3]`, `M3`), a connection's form (a part, `.`, its
-//!   pin: `M1.d`, `XC.outn`) or a group (members at `+`: `M1+M2`); a text of no
+//!   connection: `M1.d`, `XC.outn`) or a group (members at `+`: `M1+M2`); a text of no
 //!   form is refused in words that show the forms ([`Refusal`]).
 //!
-//! Each is written back by its `Display` and by [`join`], [`pin`] and
+//! Each is written back by its `Display` and by [`join`], [`connection`] and
 //! [`group`].
 
 use std::fmt;
@@ -117,34 +117,31 @@ where
 }
 
 /// A connection's form: a part, [`TERMINAL`], and its connection, `M1.d` of a
-/// device's drain or `XC.outn` of an instance's port. Named apart from the
-/// layout's `Pin`, a Python value type's copy, which the layout extension's
-/// scan of its crates' sources tells by its name alone
-/// (decisions/layout_library.md, "A value type's data may be in both languages,
-/// ...").
+/// device's drain or `XC.outn` of an instance's port.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PinForm<'a> {
+pub struct ConnectionForm<'a> {
     pub part: &'a str,
-    pub pin: &'a str,
+    /// The connection's name, a terminal's or a port's.
+    pub name: &'a str,
 }
 
-impl<'a> PinForm<'a> {
+impl<'a> ConnectionForm<'a> {
     /// `leaf` split at its first [`TERMINAL`], the part before it and the
     /// rest, without asking either's form; none of a leaf of no dot.
-    pub fn split(leaf: &'a str) -> Option<PinForm<'a>> {
+    pub fn split(leaf: &'a str) -> Option<ConnectionForm<'a>> {
         leaf.split_once(TERMINAL)
-            .map(|(part, pin)| PinForm { part, pin })
+            .map(|(part, name)| ConnectionForm { part, name })
     }
 }
 
-impl fmt::Display for PinForm<'_> {
+impl fmt::Display for ConnectionForm<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&pin(self.part, self.pin))
+        f.write_str(&connection(self.part, self.name))
     }
 }
 
 /// `part`'s connection `name`, `M1.d`.
-pub fn pin(part: &str, name: &str) -> String {
+pub fn connection(part: &str, name: &str) -> String {
     format!("{part}{TERMINAL}{name}")
 }
 
@@ -175,7 +172,7 @@ pub enum Leaf<'a> {
     /// identifier of no brackets (`is_name`), as the drawing holds a net's name
     /// of a connection's form (ledare/schematic/words/nets.rs,
     /// `dotted_net_problem`); a bus's brackets are a net's alone.
-    Pin(PinForm<'a>),
+    Connection(ConnectionForm<'a>),
     /// A matched group's members, two or more, each a device's name,
     /// `M1+M2`.
     Group(Vec<&'a str>),
@@ -200,13 +197,13 @@ impl<'a> Leaf<'a> {
                 None => return Ok(Leaf::Group(members)),
                 Some(member) => Why::Member((*member).to_string()),
             }
-        } else if let Some(found) = PinForm::split(leaf) {
+        } else if let Some(found) = ConnectionForm::split(leaf) {
             if !is_name(found.part) {
                 Why::Part(found.part.to_string())
-            } else if !is_name(found.pin) {
-                Why::PinName(found.pin.to_string())
+            } else if !is_name(found.name) {
+                Why::ConnectionName(found.name.to_string())
             } else {
-                return Ok(Leaf::Pin(found));
+                return Ok(Leaf::Connection(found));
             }
         } else if is_identifier(leaf) {
             return Ok(Leaf::Identifier(leaf));
@@ -221,7 +218,7 @@ impl fmt::Display for Leaf<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Leaf::Identifier(name) => f.write_str(name),
-            Leaf::Pin(found) => found.fmt(f),
+            Leaf::Connection(found) => found.fmt(f),
             Leaf::Group(members) => f.write_str(&group(members)),
         }
     }
@@ -252,7 +249,7 @@ pub enum Why {
     /// The part before a connection's dot is no device's or instance's name.
     Part(String),
     /// The connection after a connection's dot is no terminal's or port's name.
-    PinName(String),
+    ConnectionName(String),
     /// The leaf, of no dot or `+`, is no net's name.
     Identifier,
 }
@@ -269,7 +266,7 @@ impl fmt::Display for Why {
                 "{} before the dot is no device's or instance's name",
                 quoted(part)
             ),
-            Why::PinName(name) => {
+            Why::ConnectionName(name) => {
                 write!(f, "{} after the dot is no connection's name", quoted(name))
             }
             Why::Identifier => f.write_str("its leaf is no net's name"),

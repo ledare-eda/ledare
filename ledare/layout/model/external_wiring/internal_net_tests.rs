@@ -38,7 +38,7 @@ fn through_pin_feedback_isolated_strap_and_isolated_sibling_branch() {
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &mk_module(&[], &[("X1", &[("s", "sig")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -76,7 +76,7 @@ fn through_pin_feedback_isolated_strap_and_isolated_sibling_branch() {
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &mk_module(&[], &[("X1", &[("out", "fb"), ("inn", "fb")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -115,7 +115,7 @@ fn through_pin_feedback_isolated_strap_and_isolated_sibling_branch() {
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &mk_module(&[], &[("X1", &[("busy", "n_busy")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -148,7 +148,7 @@ fn through_pin_feedback_isolated_strap_and_isolated_sibling_branch() {
             &[],
             &[("X1", &[("busy", "n_busy")]), ("X2", &[("busy", "n_busy")])],
         ),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "X1",
@@ -257,7 +257,7 @@ fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches()
         pdk: &pdk,
         drawing_bindings: &db_pass,
         top_module: &mod_internal,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "XL",
             transform: id_tf,
@@ -341,7 +341,7 @@ fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches()
         pdk: &pdk,
         drawing_bindings: &db_fail,
         top_module: &mod_internal,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "XL",
             transform: id_tf,
@@ -466,7 +466,7 @@ fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches()
         pdk: &pdk,
         drawing_bindings: &db_tie,
         top_module: &mod_two_inst,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "XL",
@@ -513,7 +513,7 @@ fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches()
         pdk: &pdk,
         drawing_bindings: &db_open,
         top_module: &mod_two_inst,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "XL",

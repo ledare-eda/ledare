@@ -76,7 +76,7 @@ message Device {
   string device_class = 2;
   // Each of its kind's terminals, in their order: d, g, s and b; a, b and body;
   // a and b; a and c.
-  repeated Pin pins = 3;
+  repeated Connection connections = 3;
   // Its size as given, in nm. A MOSFET's width is its total width, which
   // the PDK splits into its fingers; a resistor's is unset where `w` is
   // None, for its class's own.
@@ -93,12 +93,12 @@ message Instance {
   // named it: "dac".
   string child = 1;
   // Each of the child's ports, in the child's order.
-  repeated Pin pins = 2;
+  repeated Connection connections = 2;
 }
 
-message Pin {
+message Connection {
   // A device's terminal, "d", or a child's port.
-  string pin = 1;
+  string name = 1;
   // Its net. A connection left open is on a net of its own: its part's name and
   // its port's, "XC.outn", or the name that `no_connect` gave it.
   string net = 2;
@@ -257,12 +257,12 @@ message PortBinding {
 message InstanceBinding {
   string name = 1;
   string child_field = 2;
-  // Ports explicitly left open via `no_connect(...)`, sorted by `pin`.
-  repeated OpenPin open_pins = 3;
+  // Ports explicitly left open via `no_connect(...)`, sorted by `port`.
+  repeated OpenPort open_ports = 3;
 }
 
-message OpenPin {
-  string pin = 1;
-  // Resolved net name for the open port (explicit or synthesized `<inst>.<pin>`).
+message OpenPort {
+  string port = 1;
+  // Resolved net name for the open port (explicit or synthesized `<inst>.<port>`).
   string net = 2;
 }

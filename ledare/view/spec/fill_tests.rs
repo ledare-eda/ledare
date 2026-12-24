@@ -492,13 +492,13 @@ fn a_fixtures_switch_and_controlled_sources_show_their_values_and_symbols() {
     assert_eq!(values("EBUF")[0].0, "value");
     assert_eq!(element("GSUM").kind, "vccs");
     assert_eq!(values("GSUM")[0].0, "value");
-    let pins: Vec<(String, String)> = element("SW")
-        .pins
+    let connections: Vec<(String, String)> = element("SW")
+        .connections
         .iter()
-        .map(|pin| (pin.port.clone(), pin.net.clone()))
+        .map(|on| (on.port.clone(), on.net.clone()))
         .collect();
     assert_eq!(
-        pins,
+        connections,
         [
             ("a".to_string(), "in".to_string()),
             ("b".to_string(), "held".to_string()),
@@ -1462,9 +1462,9 @@ fn sources_for_populates_ordered_port_group_binding_with_and_without_scenes() {
             .map(|m| {
                 (
                     m.port.as_str(),
-                    m.dut_pin.as_str(),
+                    m.dut_port.as_str(),
                     m.source.as_str(),
-                    m.source_pin.as_str(),
+                    m.source_terminal.as_str(),
                     m.net.as_str(),
                 )
             })
@@ -1488,6 +1488,6 @@ fn sources_for_populates_ordered_port_group_binding_with_and_without_scenes() {
     let joined = errs.join("\n");
     assert!(
         joined.contains("VIN1.p") && joined.contains("DUT.inp0"),
-        "expected swapped pin diagnostic, got: {joined}"
+        "expected swapped port diagnostic, got: {joined}"
     );
 }

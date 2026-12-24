@@ -22,10 +22,10 @@ use ruff_text_size::{TextRange, TextSize};
 
 use crate::model::{
     Activity, AfterLayout, Argument, Axis, AxisNames, Bench, Binding, Case, ConditionOverride,
-    Conditions, Controlled, DcState, Derived, Driver, Dut, Element, Expectation, Expression,
-    Expressions, Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint,
-    Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive,
-    PiecewiseLinear, PiecewiseLinearPoint, PinRef, Place, PointRow, Points, Pulse, Range, Reason,
+    Conditions, ConnectionRef, Controlled, DcState, Derived, Driver, Dut, Element, Expectation,
+    Expression, Expressions, Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients,
+    GridPoint, Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive,
+    PiecewiseLinear, PiecewiseLinearPoint, Place, PointRow, Points, Pulse, Range, Reason,
     Reference, References, RunOnly, Source, SourcesFor, Spec, Sweep, Switch, Table, Test,
     Tolerance, Wire, WireStep, argument, axis, element, expectation, formula, label, measure,
     source, tolerance, wire_step,
@@ -1654,20 +1654,20 @@ impl Maker {
         }
     }
 
-    fn pin_ref(&mut self, elements: &[Element]) -> PinRef {
+    fn connection_ref(&mut self, elements: &[Element]) -> ConnectionRef {
         let part = if !elements.is_empty() && self.chance(80) {
             self.random.pick(elements).name.clone()
         } else {
             (*self.random.pick(&["DUT", "VDD", "VIN", "CL", "R1"])).to_string()
         };
-        let pin = (*self
+        let name = (*self
             .random
             .pick(&["a", "b", "p", "n", "y", "inp", "out", "vdd", "vss"]))
         .to_string();
         let kind = Kind::connection(part == "DUT");
-        PinRef {
+        ConnectionRef {
             part,
-            pin,
+            name,
             kind: crate::references::held(kind),
             place: self.place(),
             ..Default::default()
@@ -1698,7 +1698,9 @@ impl Maker {
                 let steps = (0..self.below(5))
                     .map(|_| {
                         let kind = match self.below(4) {
-                            0 => wire_step::Kind::Pin(Box::new(self.pin_ref(&elements))),
+                            0 => wire_step::Kind::Connection(Box::new(
+                                self.connection_ref(&elements),
+                            )),
                             1 => wire_step::Kind::Point(Box::new(self.grid_point())),
                             2 => wire_step::Kind::TrackX(self.below(80) as i32),
                             _ => wire_step::Kind::TrackY(self.below(80) as i32),
@@ -1723,7 +1725,7 @@ impl Maker {
             .map(|_| {
                 let net = self.net();
                 let at = if self.chance(50) {
-                    label::At::Pin(Box::new(self.pin_ref(&elements)))
+                    label::At::Connection(Box::new(self.connection_ref(&elements)))
                 } else {
                     label::At::Point(Box::new(self.grid_point()))
                 };

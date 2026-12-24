@@ -25,7 +25,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use circuit_references::PinForm;
+use circuit_references::ConnectionForm;
 use circuit_rust_proto::ledare::port as circuit_port;
 use formulas::read::Host;
 use formulas::reference::Written;
@@ -278,7 +278,7 @@ struct Reader<'t> {
     port_roles: BTreeMap<String, &'static PortWord>,
     /// Each connection of a part that the text names, held to what the part
     /// is once every part is read.
-    connections: Vec<PinRef>,
+    connections: Vec<ConnectionRef>,
     /// Each formula bound at the top, by name, where the reader checks: what
     /// a `when`'s switches are read for.
     bound: BTreeMap<String, Node>,
@@ -1227,14 +1227,14 @@ impl<'t> Reader<'t> {
     }
 
     /// A connection of a part, `term("M1.d")` or `port("X1.y")`, at `what`.
-    fn pin_ref(&mut self, expr: &Py, what: &str) -> Option<PinRef> {
+    fn connection_ref(&mut self, expr: &Py, what: &str) -> Option<ConnectionRef> {
         let written = self.of_kinds(expr, what, &[Kind::Terminal, Kind::PartPort])?;
         self.connection(what, written)
     }
 
     /// The connection of a part that `written` names, at `what`.
-    fn connection(&mut self, what: &str, written: Written) -> Option<PinRef> {
-        let Some(PinForm { part, pin }) = PinForm::split(&written.name.value) else {
+    fn connection(&mut self, what: &str, written: Written) -> Option<ConnectionRef> {
+        let Some(ConnectionForm { part, name }) = ConnectionForm::split(&written.name.value) else {
             // The form is held where the reader checks, and a shape that
             // prints is one that reads back.
             return self.fail(
@@ -1245,10 +1245,10 @@ impl<'t> Reader<'t> {
                 ),
             );
         };
-        let found = PinRef {
+        let found = ConnectionRef {
             kind: written.kind,
             part: part.to_string(),
-            pin: pin.to_string(),
+            name: name.to_string(),
             range: written.range,
         };
         self.connections.push(found.clone());
@@ -1264,7 +1264,7 @@ impl<'t> Reader<'t> {
                 continue;
             };
             let block = matches!(part.kind, PartKind::Instance(_));
-            let name = circuit_references::pin(&named.part, &named.pin);
+            let name = circuit_references::connection(&named.part, &named.name);
             if let Some(why) = named.kind.mistaken(&name, &named.part, block) {
                 self.error(named.range, why);
             }
@@ -1278,9 +1278,9 @@ impl<'t> Reader<'t> {
             Py::Tuple(_) => self
                 .point(expr, "`at`", false)
                 .map(|pt| Some(PortAt::Point(pt))),
-            Py::StringLiteral(_) | Py::Call(_) => {
-                self.pin_ref(expr, "`at`").map(|pin| Some(PortAt::Pin(pin)))
-            }
+            Py::StringLiteral(_) | Py::Call(_) => self
+                .connection_ref(expr, "`at`")
+                .map(|connection| Some(PortAt::Connection(connection))),
             other => self.fail(
                 span(other.range()),
                 "`at` is `(x, y)`, a terminal, `term(\"M1.d\")`, or a port of a part, \
@@ -1371,7 +1371,7 @@ impl<'t> Reader<'t> {
         let written =
             self.of_kinds(expr, what, &[Kind::Terminal, Kind::PartPort, Kind::OwnPort])?;
         if written.kind != Kind::OwnPort {
-            return self.connection(what, written).map(WireStep::Pin);
+            return self.connection(what, written).map(WireStep::Connection);
         }
         if self.checking
             && let Err(refused) = Name::port(&written.name.value)
@@ -1447,9 +1447,9 @@ impl<'t> Reader<'t> {
             Py::Tuple(_) => self
                 .point(at_expr, "`label`'s `at`", false)
                 .map(LabelAt::Point),
-            Py::StringLiteral(_) | Py::Call(_) => {
-                self.pin_ref(at_expr, "`label`'s `at`").map(LabelAt::Pin)
-            }
+            Py::StringLiteral(_) | Py::Call(_) => self
+                .connection_ref(at_expr, "`label`'s `at`")
+                .map(LabelAt::Connection),
             other => self.fail(
                 span(other.range()),
                 "`label`'s `at` is `(x, y)`, a terminal, `term(\"M1.d\")`, or a port of a part, \

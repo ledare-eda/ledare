@@ -16,7 +16,7 @@ parts {
   name: "XO"
   instance {
     child: "orphan"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
   }
 }

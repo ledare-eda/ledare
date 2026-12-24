@@ -830,15 +830,15 @@ fn each_port_word_declares_its_tables_port() {
 }
 
 #[test]
-fn each_device_word_declares_its_tables_kind_and_pins() {
+fn each_device_word_declares_its_tables_kind_and_terminals() {
     for word in &DEVICE_WORDS {
-        let pins: String = word
-            .pins
+        let connections: String = word
+            .terminals
             .iter()
-            .map(|pin| format!(", {pin} = net(\"a\")"))
+            .map(|connection| format!(", {connection} = net(\"a\")"))
             .collect();
         let script = format!(
-            "ports([inp(\"a\")])\n{}(\"X\", \"class\"{pins}, w = 1, l = 1)\n",
+            "ports([inp(\"a\")])\n{}(\"X\", \"class\"{connections}, w = 1, l = 1)\n",
             word.word
         );
         let declarations = declare(&inputs(&script)).expect("the declarations");
@@ -846,8 +846,12 @@ fn each_device_word_declares_its_tables_kind_and_pins() {
             panic!("no device: {declarations:?}");
         };
         assert_eq!(device.kind.as_known(), Some(word.kind), "{}", word.word);
-        let stated: Vec<&str> = device.pins.iter().map(|pin| pin.pin.as_str()).collect();
-        assert_eq!(stated, word.pins, "{}", word.word);
+        let stated: Vec<&str> = device
+            .connections
+            .iter()
+            .map(|connection| connection.name.as_str())
+            .collect();
+        assert_eq!(stated, word.terminals, "{}", word.word);
     }
 }
 
@@ -858,19 +862,19 @@ fn each_mosfet_word_takes_its_tables_sizes_as_one() {
     let mut mosfets = 0;
     for word in DEVICE_WORDS.iter().filter(|word| !word.by_size.is_empty()) {
         assert_eq!(names(word.by_size), ["size", "copies"], "{}", word.word);
-        let pins: String = word
-            .pins
+        let connections: String = word
+            .terminals
             .iter()
-            .map(|pin| format!(", {pin} = net(\"a\")"))
+            .map(|connection| format!(", {connection} = net(\"a\")"))
             .collect();
         let mut calls = vec![format!(
-            "{}(\"X0\", \"core\"{pins}, size = p().header, copies = 2)",
+            "{}(\"X0\", \"core\"{connections}, size = p().header, copies = 2)",
             word.word
         )];
         for (index, size) in SIZE_WORDS.iter().enumerate() {
             assert_eq!(size.positional, ["size", "ratio"], "{}", size.word);
             calls.push(format!(
-                "{}(\"X{}\", \"core\"{pins}, size = {}(p().header, 1))",
+                "{}(\"X{}\", \"core\"{connections}, size = {}(p().header, 1))",
                 word.word,
                 index + 1,
                 size.word

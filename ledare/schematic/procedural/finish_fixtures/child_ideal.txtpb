@@ -16,7 +16,7 @@ parts {
   place { call { line: 5 column: 1 end_line: 5 end_column: 53 } }
   instance {
     child: "testbench"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
   }
 }

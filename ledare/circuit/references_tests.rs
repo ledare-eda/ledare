@@ -43,30 +43,30 @@ fn the_parts_are_the_texts_split_at_every_slash() {
 }
 
 #[test]
-fn a_pin_splits_at_its_first_dot() {
+fn a_connection_splits_at_its_first_dot() {
     assert_eq!(
-        PinForm::split("M1.d"),
-        Some(PinForm {
+        ConnectionForm::split("M1.d"),
+        Some(ConnectionForm {
             part: "M1",
-            pin: "d"
+            name: "d"
         })
     );
     assert_eq!(
-        PinForm::split("M1.d.x"),
-        Some(PinForm {
+        ConnectionForm::split("M1.d.x"),
+        Some(ConnectionForm {
             part: "M1",
-            pin: "d.x"
+            name: "d.x"
         })
     );
-    assert_eq!(PinForm::split("mid"), None);
-    assert_eq!(PinForm::split(".d").map(|p| p.part), Some(""));
+    assert_eq!(ConnectionForm::split("mid"), None);
+    assert_eq!(ConnectionForm::split(".d").map(|p| p.part), Some(""));
 }
 
 #[test]
 fn the_writers_write_what_the_readers_read() {
     assert_eq!(join(["DUT", "X1", "mid"]), "DUT/X1/mid");
     assert_eq!(join(Vec::<String>::new()), "");
-    assert_eq!(pin("M1", "d"), "M1.d");
+    assert_eq!(connection("M1", "d"), "M1.d");
     assert_eq!(group(["M1", "M2", "M3"]), "M1+M2+M3");
     for leaf in ["mid", "d[3]", "M1.d", "XC.outn", "M1+M2"] {
         assert_eq!(Leaf::parse(leaf).unwrap().to_string(), leaf);
@@ -74,15 +74,15 @@ fn the_writers_write_what_the_readers_read() {
 }
 
 #[test]
-fn a_leaf_is_an_identifier_a_pin_or_a_group() {
+fn a_leaf_is_an_identifier_a_connection_or_a_group() {
     assert_eq!(Leaf::parse("mid"), Ok(Leaf::Identifier("mid")));
     assert_eq!(Leaf::parse("d[3]"), Ok(Leaf::Identifier("d[3]")));
     assert_eq!(Leaf::parse("M3"), Ok(Leaf::Identifier("M3")));
     assert_eq!(
         Leaf::parse("XC.outn"),
-        Ok(Leaf::Pin(PinForm {
+        Ok(Leaf::Connection(ConnectionForm {
             part: "XC",
-            pin: "outn"
+            name: "outn"
         }))
     );
     assert_eq!(
@@ -99,10 +99,10 @@ fn a_leaf_of_no_form_is_refused_with_why() {
         ("M1+", Why::Member(String::new())),
         ("M1+M2.g", Why::Member("M2.g".to_string())),
         ("M1+d[3]", Why::Member("d[3]".to_string())),
-        ("M1.d.x", Why::PinName("d.x".to_string())),
+        ("M1.d.x", Why::ConnectionName("d.x".to_string())),
         // A connection is an identifier of no brackets, as the drawing's
         // connection form is: a bus's brackets are a net's alone.
-        ("X1.d[3]", Why::PinName("d[3]".to_string())),
+        ("X1.d[3]", Why::ConnectionName("d[3]".to_string())),
         (".d", Why::Part(String::new())),
         ("d[3].x", Why::Part("d[3]".to_string())),
         ("1x", Why::Identifier),
@@ -113,21 +113,21 @@ fn a_leaf_of_no_form_is_refused_with_why() {
 }
 
 #[test]
-fn a_pin_of_brackets_splits_but_is_of_no_form() {
+fn a_connection_of_brackets_splits_but_is_of_no_form() {
     // The terminal's walk splits a leaf without asking its form, so that
     // what it refuses is refused in its own words, as before.
     assert_eq!(
-        PinForm::split("X1.d[3]"),
-        Some(PinForm {
+        ConnectionForm::split("X1.d[3]"),
+        Some(ConnectionForm {
             part: "X1",
-            pin: "d[3]"
+            name: "d[3]"
         })
     );
     assert_eq!(
         Reference::parse("DUT/X1.d[3]"),
         Err(Refusal::new(
             "DUT/X1.d[3]",
-            Why::PinName("d[3]".to_string())
+            Why::ConnectionName("d[3]".to_string())
         ))
     );
     assert_eq!(Leaf::parse("d[3]"), Ok(Leaf::Identifier("d[3]")));
@@ -139,9 +139,9 @@ fn a_text_of_no_form_is_refused_as_a_whole() {
         Reference::parse("DUT/X1/M3.g"),
         Ok((
             vec!["DUT", "X1"],
-            Leaf::Pin(PinForm {
+            Leaf::Connection(ConnectionForm {
                 part: "M3",
-                pin: "g"
+                name: "g"
             })
         ))
     );

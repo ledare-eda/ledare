@@ -24,7 +24,7 @@ use circuit_rust_proto::ledare::{
     module, port,
 };
 use declarations_rust_proto::ledare::procedural::{
-    InstanceBinding, OpenPin, PortBinding, SchematicBindings,
+    InstanceBinding, OpenPort, PortBinding, SchematicBindings,
 };
 use geometry::Rect;
 use physical_interface::{
@@ -6147,7 +6147,7 @@ fn cross_port_same_layer_overlapping_pins_fail_emit_and_validate() {
 }
 
 #[test]
-fn schematic_bindings_open_pins_and_no_connect_are_verified_against_circuit() {
+fn schematic_bindings_open_ports_and_no_connect_are_verified_against_circuit() {
     let dir = TempDir::new("bindings_open_nc");
     let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
 
@@ -6325,7 +6325,7 @@ fn schematic_bindings_open_pins_and_no_connect_are_verified_against_circuit() {
         bad_nc_report.entries
     );
 
-    // (c) Bogus `open_pins` on a parent instance fails emit and validate.
+    // (c) Bogus `open_ports` on a parent instance fails emit and validate.
     let child_bytes = simple_library("child", "gf180mcuD", false, vec![]);
     let child_cells = dir.write("child.binpb", &child_bytes);
     let child_circuit = dir.write(
@@ -6388,8 +6388,8 @@ fn schematic_bindings_open_pins_and_no_connect_are_verified_against_circuit() {
         &[("X1", "first")],
     ))
     .unwrap();
-    bad_open_bindings.instances[0].open_pins.push(OpenPin {
-        pin: "nonexistent".to_string(),
+    bad_open_bindings.instances[0].open_ports.push(OpenPort {
+        port: "nonexistent".to_string(),
         net: "absent".to_string(),
         ..Default::default()
     });
@@ -6421,8 +6421,8 @@ fn schematic_bindings_open_pins_and_no_connect_are_verified_against_circuit() {
         p_report
             .entries
             .iter()
-            .any(|e| e.key == "bindings:open_pins:X1:nonexistent"),
-        "expected bindings:open_pins:X1:nonexistent, got: {:?}",
+            .any(|e| e.key == "bindings:open_ports:X1:nonexistent"),
+        "expected bindings:open_ports:X1:nonexistent, got: {:?}",
         p_report.entries
     );
 }
@@ -7635,7 +7635,7 @@ fn validate_requires_exact_equality_between_geometry_abutting_and_published_abut
 fn emit_and_validate_enforce_derived_can_leave_open_and_no_connect_gate() {
     use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, Placement, Shape};
     use circuit_rust_proto::ledare::{Connection, Instance, Netlist, Port};
-    use declarations_rust_proto::ledare::procedural::{InstanceBinding, OpenPin, PortBinding};
+    use declarations_rust_proto::ledare::procedural::{InstanceBinding, OpenPort, PortBinding};
     use physical_interface_rust_proto::ledare::{
         ContributionKind, DrawingBindings, PinOrigin, RunContribution,
     };
@@ -8023,8 +8023,8 @@ fn emit_and_validate_enforce_derived_can_leave_open_and_no_connect_gate() {
         instances: vec![InstanceBinding {
             name: "X1".to_string(),
             child_field: "stage".to_string(),
-            open_pins: vec![OpenPin {
-                pin: "out".to_string(),
+            open_ports: vec![OpenPort {
+                port: "out".to_string(),
                 net: "X1.out".to_string(),
                 ..Default::default()
             }],
@@ -8150,8 +8150,8 @@ fn emit_and_validate_enforce_derived_can_leave_open_and_no_connect_gate() {
         instances: vec![InstanceBinding {
             name: "X1".to_string(),
             child_field: "stage".to_string(),
-            open_pins: vec![OpenPin {
-                pin: "vdd".to_string(),
+            open_ports: vec![OpenPort {
+                port: "vdd".to_string(),
                 net: "X1.vdd".to_string(),
                 ..Default::default()
             }],

@@ -158,7 +158,7 @@ fn a_voltage_is_read_at_a_terminal_of_a_device_and_a_port_of_a_block() {
 }
 
 #[test]
-fn a_net_of_a_pins_name_is_the_pins() {
+fn a_net_of_a_connections_name_is_the_connections() {
     // A net named `M1.d`, on which M1's drain isn't.
     let mut schematic = schematic();
     let Some(module::Body::Netlist(stage)) = &mut schematic.modules[0].body else {
@@ -252,7 +252,7 @@ fn a_refusal_offers_no_reference_that_is_refused_too() {
 
 #[test]
 fn a_reference_keeps_its_kind_over_a_blocks_variants() {
-    // `X1.a` is a pin of one variant and, of one that places no X1, a node
+    // `X1.a` is a connection of one variant and, of one that places no X1, a node
     // that its extraction may name: no reference is both.
     let placed = schematic();
     let mut flat = schematic();
@@ -260,11 +260,11 @@ fn a_reference_keeps_its_kind_over_a_blocks_variants() {
         panic!("a netlist");
     };
     stage.instances.clear();
-    let pin = [inside(VOLTAGE, Kind::PartPort, "X1.a")];
+    let connection = [inside(VOLTAGE, Kind::PartPort, "X1.a")];
     let node = [inside(VOLTAGE, Kind::ExtractedNet, "X1.a")];
-    assert_eq!(refused(&pin, &placed, true), Vec::<String>::new());
+    assert_eq!(refused(&connection, &placed, true), Vec::<String>::new());
     assert_eq!(refused(&node, &flat, true), Vec::<String>::new());
-    assert_eq!(refused(&pin, &flat, true).len(), 1);
+    assert_eq!(refused(&connection, &flat, true).len(), 1);
     assert_eq!(
         refused(&node, &placed, true),
         [

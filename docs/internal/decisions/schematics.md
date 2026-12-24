@@ -723,7 +723,7 @@ is resolved.
   leave a node on one connection to read it, or declare one that it doesn't use;
   a `.bench` fixture likewise allows a single-connection labeled net for
   probing, while its geometry checker requires at least one element connection
-  on every net (refusing pinless nets).
+  on every net (refusing floating nets).
 - **A gate left open still fails** the floating gates' check ("A gate needs a
   path to a port ...").
 
@@ -800,8 +800,8 @@ script at the first connection on the net in the order of the text. Where a net
 is asked for, another connection on it, a device's terminal or an instance's
 port by a connection's form, is refused with the name to write: a script's and a
 drawing's intents, "`sensitive` names `M3.s`, which is on the net `M1.d`; write
-`M1.d`" (`schematic_words::pin_on_net`, `on_the_net`), and every step of a
-layout that refuses a net through `statements::net_problem`, "'M3.s' is on the
+`M1.d`" (`schematic_words::connection_on_net`, `on_the_net`), and every step of
+a layout that refuses a net through `statements::net_problem`, "'M3.s' is on the
 net 'M1.d'; write 'M1.d'" (routing.md, "A net that the schematic hasn't is
 refused in one wording, ..."). An exceptions file's item that names a net by
 another of its connections, or a placed block's net by another of its names, is
@@ -2374,7 +2374,7 @@ symbols. For child instances, `_schematic_view_hierarchy` passes each undrawn
 child's already-elaborated `declarations.binpb` via `--module-declarations`
 (keeping the child's `.schi.star` source absent from parent view actions), so
 the parent's part inspector displays ordered child port groups (`b0 → b0p`,
-keeping distinct tied parent nets separate and marking open pins `open`) for
+keeping distinct tied parent nets separate and marking open ports `open`) for
 both drawn and scripted children. *Rejected:* making **Ports** the default tab
 (the user chose to retain **Intents** as the default highlight view); reading
 child `.schi.star` sources in the viewer (duplicates script evaluation and

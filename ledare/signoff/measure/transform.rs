@@ -1178,7 +1178,7 @@ fn extracted_paths(
             .map(|read| (net(&read.node), read.weight / points as f64))
             .collect();
         if !terms.is_empty() {
-            let path = circuit_references::pin(&pin.instance, &pin.pin);
+            let path = circuit_references::connection(&pin.instance, &pin.pin);
             pins.insert(format!("{}/{path}", placed.name), terms);
         }
     }
@@ -1242,7 +1242,7 @@ fn instance_pins(bench: &Package, dut: &str, placing: &str) -> Result<Vec<String
             for port in &inner.ports {
                 found.push(circuit_references::join(
                     path.iter().map(String::as_str).chain(std::iter::once(
-                        circuit_references::pin(&instance.name, &port.name).as_str(),
+                        circuit_references::connection(&instance.name, &port.name).as_str(),
                     )),
                 ));
             }

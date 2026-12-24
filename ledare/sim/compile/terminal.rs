@@ -198,7 +198,7 @@ struct Found<'a> {
     inside: Vec<String>,
     module: String,
     device: &'a Device,
-    pin: String,
+    terminal: String,
     extracted: Option<Extracted>,
 }
 
@@ -223,10 +223,10 @@ where
             "terminal {named} isn't inside an instance of the testbench: {FORM}"
         ));
     }
-    let Some(circuit_references::PinForm {
+    let Some(circuit_references::ConnectionForm {
         part: device_name,
-        pin: pin_name,
-    }) = circuit_references::PinForm::split(last)
+        name: terminal_name,
+    }) = circuit_references::ConnectionForm::split(last)
     else {
         return Err(format!(
             "terminal {named}: {} names no device's terminal; {FORM}",
@@ -305,7 +305,7 @@ where
         inside,
         module: module.name.clone(),
         device,
-        pin: pin_name.to_string(),
+        terminal: terminal_name.to_string(),
         extracted,
     })
 }
@@ -332,7 +332,7 @@ where
         inside,
         module,
         device,
-        pin: pin_name,
+        terminal: terminal_name,
         extracted,
     } = walk_with(package, path, schematic)?;
     let Some(device::Kind::Mosfet(mosfet)) = &device.kind else {
@@ -344,19 +344,19 @@ where
             kind_name(device.kind.as_ref())
         ));
     };
-    if pin_name == BODY {
+    if terminal_name == BODY {
         return Err(format!(
             "terminal {named}: {}, a body, isn't a terminal at which a loop breaks: after \
              layout a body is a well that many devices share, which no one node or wire of its \
              net separates from theirs; {GATE}",
-            quoted(&pin_name)
+            quoted(&terminal_name)
         ));
     }
-    let Some(pin) = Pin::of_name(&pin_name) else {
+    let Some(pin) = Pin::of_name(&terminal_name) else {
         return Err(format!(
             "terminal {named}: {} isn't a terminal at which a loop breaks: a MOSFET's drain, \
              gate or source, d, g or s",
-            quoted(&pin_name)
+            quoted(&terminal_name)
         ));
     };
     Ok(Terminal {
@@ -502,7 +502,7 @@ where
         inside,
         module,
         device,
-        pin,
+        terminal: terminal_name,
         extracted,
     } = walk_with(package, path, schematic)?;
     let Some((kind, terminals)) = metered_terminals(device) else {
@@ -516,13 +516,13 @@ where
     let Some((position, &(terminal, net))) = terminals
         .iter()
         .enumerate()
-        .find(|(_, (name, _))| *name == pin)
+        .find(|(_, (name, _))| *name == terminal_name)
     else {
         let names: Vec<&str> = terminals.iter().map(|(name, _)| *name).collect();
         return Err(format!(
             "terminal {named}: {} isn't a terminal of {}, a {}, that a look meters: its \
              terminals are {}",
-            quoted(&pin),
+            quoted(&terminal_name),
             quoted(&device.name),
             kind.word(),
             names.join(", ")

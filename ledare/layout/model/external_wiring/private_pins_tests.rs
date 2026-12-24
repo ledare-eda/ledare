@@ -97,7 +97,7 @@ fn private_pin_support_is_validated_unconditionally_without_deferred_vias() {
         pdk: &pdk,
         drawing_bindings: &db_single,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -177,7 +177,7 @@ fn private_pin_support_is_validated_unconditionally_without_deferred_vias() {
         pdk: &pdk,
         drawing_bindings: &db_wire,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -259,7 +259,7 @@ fn private_pin_support_is_validated_unconditionally_without_deferred_vias() {
             pdk: &pdk,
             drawing_bindings: &db_gap,
             top_module: &mod_one,
-            open_pins: &BTreeSet::new(),
+            open_ports: &BTreeSet::new(),
             placed_children: &[PlacedChildInput {
                 instance: "X1",
                 transform: id_tf,
@@ -292,7 +292,7 @@ fn private_pin_support_is_validated_unconditionally_without_deferred_vias() {
         pdk: &pdk,
         drawing_bindings: &db_renamed_bad,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -334,7 +334,7 @@ fn private_pin_support_is_validated_unconditionally_without_deferred_vias() {
         pdk: &pdk,
         drawing_bindings: &db_ren_ok,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -395,7 +395,7 @@ fn private_pin_support_is_validated_unconditionally_without_deferred_vias() {
         pdk: &pdk,
         drawing_bindings: &db_leaf,
         top_module: &mod_leaf,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[],
     });
     assert!(
@@ -471,7 +471,7 @@ fn private_pin_support_ignores_incidental_overlapping_parent_wire_and_rejects_un
         pdk: &pdk,
         drawing_bindings: &db_fwd,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -502,7 +502,7 @@ fn private_pin_support_ignores_incidental_overlapping_parent_wire_and_rejects_un
         pdk: &pdk,
         drawing_bindings: &db_pw,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -533,7 +533,7 @@ fn private_pin_support_ignores_incidental_overlapping_parent_wire_and_rejects_un
         pdk: &pdk,
         drawing_bindings: &db_union,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -575,7 +575,7 @@ fn private_pin_support_ignores_incidental_overlapping_parent_wire_and_rejects_un
         pdk: &pdk,
         drawing_bindings: &db_unatt,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -615,7 +615,7 @@ fn private_pin_support_ignores_incidental_overlapping_parent_wire_and_rejects_un
         pdk: &pdk,
         drawing_bindings: &db_gap,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -692,7 +692,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         pdk: &pdk,
         drawing_bindings: &db_union_ok,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -724,7 +724,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         pdk: &pdk,
         drawing_bindings: &db_union_gap,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -761,7 +761,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         pdk: &pdk,
         drawing_bindings: &db_unbridged,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -844,7 +844,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         pdk: &pdk,
         drawing_bindings: &db_def_ok,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -867,7 +867,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         pdk: &pdk,
         drawing_bindings: &db_def_ok,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -909,7 +909,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         pdk: &pdk,
         drawing_bindings: &db_def_bad_ps,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -961,7 +961,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         pdk: &pdk,
         drawing_bindings: &db_ws,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -979,7 +979,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         pdk: &pdk,
         drawing_bindings: &db_ws,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -1037,7 +1037,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         pdk: &pdk,
         drawing_bindings: &db_pub,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -1070,7 +1070,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         pdk: &pdk,
         drawing_bindings: &db_pub,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,

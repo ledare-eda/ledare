@@ -299,12 +299,12 @@ export function blockTip(it, row, pick, point, mode, view = null) {
     const modules = (view && view.shared && view.shared.modules) || [];
     const cf = childFormOfPart(modules, [], part);
     const formNote = cf ? " (" + childFormBrief(cf) + ")" : "";
-    const pins = Object.entries((parts[part] || [])[2] || {}).map(
-      ([pin, net]) => {
+    const ports = Object.entries((parts[part] || [])[2] || {}).map(
+      ([port, net]) => {
         const read = at.read(net);
         const v = voltsAt(point, read.key);
         return (
-          pin +
+          port +
           " " +
           (v === null
             ? "not kept"
@@ -319,7 +319,7 @@ export function blockTip(it, row, pick, point, mode, view = null) {
       ", a block" +
       formNote +
       ": " +
-      pins.join(", ") +
+      ports.join(", ") +
       provenance +
       ". Double-click it to open its schematic."
     );

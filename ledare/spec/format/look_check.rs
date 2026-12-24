@@ -24,7 +24,7 @@
 //!   reads: a net's voltage, a voltage source's current, and of a path
 //!   inside the block under test, its first part the fixture's element of
 //!   the block, which is walked on the block's schematic (`Inside`), a net's
-//!   or an extracted net's voltage or that at a pin, which no query of a
+//!   or an extracted net's voltage or that at a connection, which no query of a
 //!   bias point but an activity's reads; a terminal's current of an
 //!   activity's query, whose testbench meters each terminal on laid-out
 //!   blocks (and PDK resistors alone on layout-less targets), and of a query
@@ -496,7 +496,7 @@ impl Checker<'_> {
         for (vector, place) in read_vectors {
             let written = vector.written();
             let Some((element, _)) = vector.name.split_once(INSIDE) else {
-                // A net or a source of the fixture's: a pin of an element's
+                // A net or a source of the fixture's: a connection of an element's
                 // is on a net of it, which its nets' names read.
                 if vector.kind.is_connection() {
                     self.error(
@@ -569,7 +569,7 @@ impl Checker<'_> {
                         "names a node of the wiring, which some cases of wiring_ablation(...) don't have: read a net of the schematic, as v(net(\"DUT/tail\")), or a terminal, as v(term(\"DUT/M1.d\"))",
                     )
                 }
-                // The voltage at a pin, which the capture of a test's bias
+                // The voltage at a connection, which the capture of a test's bias
                 // point or the look's own doesn't hold; an activity's capture
                 // holds the net that it is on, as its stored entry publishes
                 // it (proposals/done/names_and_terminals.md, "In a look").
@@ -585,7 +585,7 @@ impl Checker<'_> {
                 ),
                 // A pool of the look's own meters it in its analyses; a query
                 // of the bias point plans no meter, as one can carry an
-                // internal node of the block, the one that its pin was on, up
+                // internal node of the block, the one that its connection was on, up
                 // to the testbench, out of the block's nets by which the
                 // capture's terms are bound (proposals/done/looks.md, step 15).
                 (CURRENT, Source::Simulate) if asked.keep_bias_point => Some(

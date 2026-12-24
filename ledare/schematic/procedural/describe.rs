@@ -33,11 +33,12 @@ fn list(names: &[String]) -> String {
 }
 
 /// A part's connections, `d=out g=in`, a connection left open marked so.
-fn pins(pins: &[proto::Pin]) -> String {
-    pins.iter()
-        .map(|pin| {
-            let open = if pin.open { " (open)" } else { "" };
-            format!("{}={}{open}", pin.pin, pin.net)
+fn connections(connections: &[proto::Connection]) -> String {
+    connections
+        .iter()
+        .map(|connection| {
+            let open = if connection.open { " (open)" } else { "" };
+            format!("{}={}{open}", connection.name, connection.net)
         })
         .collect::<Vec<_>>()
         .join(" ")
@@ -145,7 +146,7 @@ pub fn describe(declarations: &proto::Declarations) -> String {
                     out,
                     " {kind} {} {}",
                     device.device_class,
-                    pins(&device.pins)
+                    connections(&device.connections)
                 );
                 if let Some(width) = device.width_nm {
                     let _ = write!(out, " width_nm={width}");
@@ -159,7 +160,12 @@ pub fn describe(declarations: &proto::Declarations) -> String {
                 }
             }
             Some(part::Part::Instance(instance)) => {
-                let _ = write!(out, " instance {} {}", instance.child, pins(&instance.pins));
+                let _ = write!(
+                    out,
+                    " instance {} {}",
+                    instance.child,
+                    connections(&instance.connections)
+                );
             }
             None => out.push_str(" nothing"),
         }

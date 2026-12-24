@@ -175,8 +175,8 @@ class IdealPart(DevicePart):
         kind = result.WhichOneof("kind")
         assert kind is not None
         message = getattr(result, kind)
-        for pin in self.terminals:
-            setattr(message, pin, nets[pin])
+        for terminal in self.terminals:
+            setattr(message, terminal, nets[terminal])
         return result
 
 

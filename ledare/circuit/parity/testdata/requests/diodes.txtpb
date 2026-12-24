@@ -15,8 +15,8 @@ parts {
   device {
     kind: DIODE
     device_class: "ndiode"
-    pins { pin: "a" net: "vss" }
-    pins { pin: "c" net: "a" }
+    connections { name: "a" net: "vss" }
+    connections { name: "c" net: "a" }
     width_nm: 1000
     length_nm: 1000
     multiplier: 3
@@ -27,8 +27,8 @@ parts {
   device {
     kind: DIODE
     device_class: "pdiode"
-    pins { pin: "a" net: "a" }
-    pins { pin: "c" net: "vdd" }
+    connections { name: "a" net: "a" }
+    connections { name: "c" net: "vdd" }
     width_nm: 450
     length_nm: 2000
   }
@@ -39,8 +39,8 @@ parts {
   device {
     kind: DIODE
     device_class: "ndiode"
-    pins { pin: "a" net: "vss" }
-    pins { pin: "c" net: "a" }
+    connections { name: "a" net: "vss" }
+    connections { name: "c" net: "a" }
     width_nm: 451
     length_nm: 443
   }
@@ -51,8 +51,8 @@ parts {
   device {
     kind: DIODE
     device_class: "ndiode"
-    pins { pin: "a" net: "vss" }
-    pins { pin: "c" net: "a" }
+    connections { name: "a" net: "vss" }
+    connections { name: "c" net: "a" }
     width_nm: 451
     length_nm: 453
   }
@@ -63,8 +63,8 @@ parts {
   device {
     kind: DIODE
     device_class: "pdiode"
-    pins { pin: "a" net: "a" }
-    pins { pin: "c" net: "vdd" }
+    connections { name: "a" net: "a" }
+    connections { name: "c" net: "vdd" }
     width_nm: 450
     length_nm: 453
   }
@@ -75,8 +75,8 @@ parts {
   device {
     kind: DIODE
     device_class: "pdiode"
-    pins { pin: "a" net: "a" }
-    pins { pin: "c" net: "vdd" }
+    connections { name: "a" net: "a" }
+    connections { name: "c" net: "vdd" }
     length_nm: 1000
   }
 }
@@ -86,8 +86,8 @@ parts {
   device {
     kind: DIODE
     device_class: "nwell"
-    pins { pin: "a" net: "vss" }
-    pins { pin: "c" net: "a" }
+    connections { name: "a" net: "vss" }
+    connections { name: "c" net: "a" }
     width_nm: 1000
     length_nm: 1000
   }

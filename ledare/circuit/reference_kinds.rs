@@ -230,10 +230,10 @@ impl Kind {
             // A net's name may be a connection's, `M1.d`, and which one's may
             // name it is the circuit's to say.
             Kind::Net => match Leaf::parse(leaf) {
-                Ok(Leaf::Identifier(_) | Leaf::Pin(_)) => Ok(()),
+                Ok(Leaf::Identifier(_) | Leaf::Connection(_)) => Ok(()),
                 Ok(Leaf::Group(_)) => Err("`+` joins a matched group's members".to_string()),
                 Err(Refusal { why, .. }) => Err(match why {
-                    Why::Part(_) | Why::PinName(_) => {
+                    Why::Part(_) | Why::ConnectionName(_) => {
                         "it has a dot only where a terminal or a port names it, `M1.d`".to_string()
                     }
                     Why::Identifier => {
@@ -244,7 +244,7 @@ impl Kind {
                 }),
             },
             Kind::Terminal | Kind::PartPort => match Leaf::parse(leaf) {
-                Ok(Leaf::Pin(_)) => Ok(()),
+                Ok(Leaf::Connection(_)) => Ok(()),
                 Ok(_) => Err(if self == Kind::Terminal {
                     "a terminal is its device, a dot and its name, `M1.d`".to_string()
                 } else {
@@ -342,7 +342,7 @@ pub enum Given<'a> {
 }
 
 impl Wanted<'_> {
-    /// The kinds with their articles: "a net", "a net or a pin".
+    /// The kinds with their articles: "a net", "a net or a terminal".
     fn described(&self) -> String {
         alternatives(self.kinds.iter().map(|kind| kind.described().to_string()))
     }

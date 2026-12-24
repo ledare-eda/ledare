@@ -15,7 +15,7 @@ parts {
   name: "X_none"
   device {
     device_class: "thick"
-    pins { pin: "a" net: "a" }
+    connections { name: "a" net: "a" }
     width_nm: 1000
     length_nm: 1000
   }
@@ -28,6 +28,6 @@ parts {
   name: "X_child"
   instance {
     child: "dac"
-    pins { pin: "a" net: "a" }
+    connections { name: "a" net: "a" }
   }
 }

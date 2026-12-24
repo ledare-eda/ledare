@@ -39,7 +39,7 @@ HALF = Fraction(1, 2)
 
 def _ports(clk: str = "clkb", clkb: str = "clk") -> list[PortSpec]:
     """The switch's ports: clk states `clk` as its complement, and clkb
-    `clkb`, by default each the other. No pin is on g."""
+    `clkb`, by default each the other. No terminal is on g."""
     return [
         inout("a"),
         inout("y"),
@@ -172,7 +172,7 @@ class DummySwitchTest(unittest.TestCase):
     def test_a_refused_circuit_fails_to_build(self) -> None:
         """A schematic whose circuit validation refuses fails to build, with
         validation's message: of a dummy switch, and of a complement."""
-        # The dummy's gate on clk leaves no pin on clkb.
+        # The dummy's gate on clk leaves no terminal on clkb.
         clkb_open = [
             dataclasses.replace(p, no_connect=True) if p.name == "clkb" else p
             for p in _ports()

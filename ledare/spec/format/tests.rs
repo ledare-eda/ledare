@@ -1348,7 +1348,7 @@ fn every_name_exists_and_reads_a_figure() {
 }
 
 #[test]
-fn a_fixture_resolves_its_elements_pins_and_ground() {
+fn a_fixture_resolves_its_elements_connections_and_ground() {
     assert_eq!(
         bench_with(
             "wire(net(\"out\"), [port(\"DUT.out\"), term(\"CL.a\")]),",
@@ -3239,7 +3239,7 @@ bench(
 
 #[test]
 fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
-    // Its pins a, y, vdd and vss, each copy's: of a block whose ports are
+    // Its connections a, y, vdd and vss, each copy's: of a block whose ports are
     // a logic gate's, and printed as it reads.
     // Its interface, each port's direction and role, where the schema
     // carries them as the runner's does: its input a, its output y, its
@@ -3417,7 +3417,7 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
 
 #[test]
 fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
-    // A NAND's copies chained through a, the driver's pins the gate's
+    // A NAND's copies chained through a, the driver's ports the gate's
     // ports, so that the fixture holds the copies' b as it holds the
     // block's, on one net.
     let nand = |b: &str| {
@@ -3463,7 +3463,7 @@ fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
         driver.input.as_option().map(|input| input.name.as_str()),
         Some("a")
     );
-    // The copies' b left open is a pin on no net, as the block's would be.
+    // The copies' b left open is a port on no net, as the block's would be.
     let open = held(
         "driver(dut(), input = \"a\", at = (16, 10))",
         "        label(net(\"vdd\"), at = port(\"DUT.b\")),",
@@ -3513,7 +3513,7 @@ fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
     }
     // A child of several inputs, chained through b, its copies' a held:
     // the checker reads the child's ports from the schema, and the hooks'
-    // stripping of the fixture's geometry keeps the held pin's net.
+    // stripping of the fixture's geometry keeps the held port's net.
     let child_ports = [
         ("a", "INPUT", "SIGNAL"),
         ("b", "INPUT", "SIGNAL"),
@@ -3551,8 +3551,8 @@ fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
         .labels
         .iter()
         .filter_map(|label| match &label.at {
-            Some(crate::model::label::At::Pin(pin)) if pin.part == "XDRIVER" => {
-                Some((pin.pin.as_str(), label.net.as_str()))
+            Some(crate::model::label::At::Connection(held)) if held.part == "XDRIVER" => {
+                Some((held.name.as_str(), label.net.as_str()))
             }
             _ => None,
         })
@@ -5886,7 +5886,7 @@ fn a_model_edited_as_a_proto_is_held_to_the_readers_rules() {
     bench.measurements[3].name = "biased".to_string();
     // Each fault where the reader would refuse it, and what it leaves
     // unresolved besides: the element renamed leaves CL referenced by wire/label
-    // and Cl's pins unconnected, and the renamed measure leaves its statistic's
+    // and Cl's terminals unconnected, and the renamed measure leaves its statistic's
     // name unbound.
     let blank = "a blank doc: a doc describes its entry, which a reader of the file, or a GUI that edits it, shows beside it: write it, or leave doc out";
     assert_eq!(
@@ -7371,7 +7371,7 @@ fn a_test_that_reads_the_drawn_cells_size_measures_nothing() {
 
 /// The buffer's CL, then a switch from its output to a held net, which its
 /// supply's half controls, a vcvs that buffers the held net and a vccs that
-/// the buffer drives: on lines 8, 9 and 10 of the bench, each pin on a net.
+/// the buffer drives: on lines 8, 9 and 10 of the bench, each connection on a net.
 const SWITCH: &str = r#"switch(on = q("1 kohm"), off = q("1e12 ohm"), threshold = condition().vdd / 2, width = q("0.1 V"), at = (40, 14))"#;
 
 fn switched_with(old: &str, new: &str) -> String {
@@ -7640,7 +7640,7 @@ fn a_switchs_values_read_what_an_elements_values_read() {
 }
 
 #[test]
-fn a_switch_and_the_controlled_sources_pins_are_named() {
+fn a_switch_and_the_controlled_sources_terminals_are_named() {
     assert_eq!(
         diagnostics(
             &replaced(
@@ -7655,9 +7655,18 @@ fn a_switch_and_the_controlled_sources_pins_are_named() {
             "bench:25:9: label for net `vdd` names `SW.g`, but `SW` has no connection `g` (its connections are `a`, `b`, `cp`, `cn`)"
         ]
     );
-    assert_eq!(crate::ElementKind::Switch.pins(), ["a", "b", "cp", "cn"]);
-    assert_eq!(crate::ElementKind::Vcvs.pins(), ["p", "n", "cp", "cn"]);
-    assert_eq!(crate::ElementKind::Vccs.pins(), ["p", "n", "cp", "cn"]);
+    assert_eq!(
+        crate::ElementKind::Switch.connections(),
+        ["a", "b", "cp", "cn"]
+    );
+    assert_eq!(
+        crate::ElementKind::Vcvs.connections(),
+        ["p", "n", "cp", "cn"]
+    );
+    assert_eq!(
+        crate::ElementKind::Vccs.connections(),
+        ["p", "n", "cp", "cn"]
+    );
 }
 
 #[test]
@@ -9091,7 +9100,7 @@ bench(
         "{wrong_terminal_side:?}"
     );
 
-    // 3. Renamed fixture nets still match by DUT pin connectivity.
+    // 3. Renamed fixture nets still match by the DUT's connections.
     let renamed_wires = r#"        wire(net("drv_0"), [term("VB0.p"), port("DUT.b0")]),
         wire(net("drv_1"), [term("VB1.p"), port("DUT.b1")]),
         wire(net("drv_d"), [term("VBD.p"), port("DUT.bd")]),"#;
@@ -9150,7 +9159,7 @@ bench(
         "{omitted:?}"
     );
 
-    // 6. Tied DUT pins are refused (shared excitation must use explicit list).
+    // 6. Tied DUT ports are refused (shared excitation must use explicit list).
     let tied_wires = r#"        wire(net("shared"), [term("VB0.p"), port("DUT.b0")]),
         wire(net("shared"), [term("VB1.p"), port("DUT.b1")]),
         wire(net("bd"), [term("VBD.p"), port("DUT.bd")]),"#;

@@ -92,8 +92,8 @@ impl<'a> ResistanceTerminal<'a> {
             ResistanceTerminal::Devices(pins) => pins
                 .iter()
                 .filter_map(|one| match Reference::parse(one) {
-                    Ok((path, Leaf::Pin(pin))) => Some(circuit_references::join(
-                        path.iter().copied().chain([pin.part]),
+                    Ok((path, Leaf::Connection(terminal))) => Some(circuit_references::join(
+                        path.iter().copied().chain([terminal.part]),
                     )),
                     _ => None,
                 })
@@ -129,7 +129,7 @@ pub enum ParasiticError {
 }
 
 fn is_net_leaf(leaf: &Leaf<'_>) -> bool {
-    matches!(leaf, Leaf::Identifier(_) | Leaf::Pin(_))
+    matches!(leaf, Leaf::Identifier(_) | Leaf::Connection(_))
 }
 
 fn validate_parasitic_node(text: &str) -> Result<(), ParasiticError> {
@@ -152,7 +152,7 @@ pub fn parse_resistance_terminal(text: &str) -> Result<ResistanceTerminal<'_>, P
     let mut pins = Vec::new();
     for one in text.split(" or ") {
         match Reference::parse(one) {
-            Ok((_, Leaf::Pin(_))) => pins.push(one),
+            Ok((_, Leaf::Connection(_))) => pins.push(one),
             Ok(_) => return Err(ParasiticError::NotPin(one.to_string())),
             Err(refusal) => return Err(ParasiticError::InvalidReference(refusal.to_string())),
         }

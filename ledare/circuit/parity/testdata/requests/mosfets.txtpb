@@ -18,10 +18,10 @@ parts {
   device {
     kind: NMOS
     device_class: "core"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vss" }
-    pins { pin: "b" net: "vss" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vss" }
+    connections { name: "b" net: "vss" }
     width_nm: 10000
     length_nm: 1000
     fingers: 2
@@ -35,10 +35,10 @@ parts {
   device {
     kind: NMOS
     device_class: "thick_oxide"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vss" }
-    pins { pin: "b" net: "vss" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vss" }
+    connections { name: "b" net: "vss" }
     width_nm: 1000
     length_nm: 600
   }
@@ -48,10 +48,10 @@ parts {
   device {
     kind: PMOS
     device_class: "thick_oxide"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vdd" }
-    pins { pin: "b" net: "vdd" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vdd" }
+    connections { name: "b" net: "vdd" }
     width_nm: 3000
     length_nm: 1000
     fingers: 3
@@ -63,10 +63,10 @@ parts {
   device {
     kind: PMOS
     device_class: "it's"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vdd" }
-    pins { pin: "b" net: "vdd" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vdd" }
+    connections { name: "b" net: "vdd" }
     width_nm: 1000
     length_nm: 1000
   }
@@ -78,10 +78,10 @@ parts {
   device {
     kind: NMOS
     device_class: "core"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vss" }
-    pins { pin: "b" net: "vss" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vss" }
+    connections { name: "b" net: "vss" }
     width_nm: 1001
     length_nm: 7
     fingers: 0
@@ -92,10 +92,10 @@ parts {
   device {
     kind: NMOS
     device_class: "core"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vss" }
-    pins { pin: "b" net: "vss" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vss" }
+    connections { name: "b" net: "vss" }
     width_nm: 1000
     length_nm: 1000
     multiplier: -1
@@ -108,10 +108,10 @@ parts {
   device {
     kind: NMOS
     device_class: "core"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vss" }
-    pins { pin: "b" net: "vss" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vss" }
+    connections { name: "b" net: "vss" }
     width_nm: 1001
     length_nm: 7
     fingers: 2
@@ -123,10 +123,10 @@ parts {
   device {
     kind: PMOS
     device_class: "core"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vdd" }
-    pins { pin: "b" net: "vdd" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vdd" }
+    connections { name: "b" net: "vdd" }
     width_nm: -1001
     length_nm: 1000
     fingers: 2
@@ -139,10 +139,10 @@ parts {
   device {
     kind: NMOS
     device_class: "core"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vss" }
-    pins { pin: "b" net: "vss" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vss" }
+    connections { name: "b" net: "vss" }
     width_nm: 1002
     length_nm: 7
     fingers: 2
@@ -155,10 +155,10 @@ parts {
   device {
     kind: NMOS
     device_class: "core"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vss" }
-    pins { pin: "b" net: "vss" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vss" }
+    connections { name: "b" net: "vss" }
     width_nm: 200
     length_nm: 7
   }
@@ -169,10 +169,10 @@ parts {
   device {
     kind: PMOS
     device_class: "core"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vdd" }
-    pins { pin: "b" net: "vdd" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vdd" }
+    connections { name: "b" net: "vdd" }
     width_nm: 200
     length_nm: 145
   }
@@ -183,10 +183,10 @@ parts {
   device {
     kind: NMOS
     device_class: "thick_oxide"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vss" }
-    pins { pin: "b" net: "vss" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vss" }
+    connections { name: "b" net: "vss" }
     width_nm: 400
     length_nm: 1000
     fingers: 2
@@ -198,10 +198,10 @@ parts {
   device {
     kind: NMOS
     device_class: "core"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vss" }
-    pins { pin: "b" net: "vss" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vss" }
+    connections { name: "b" net: "vss" }
     width_nm: -1000
     length_nm: 1000
     fingers: 2
@@ -213,10 +213,10 @@ parts {
   device {
     kind: PMOS
     device_class: "core"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vdd" }
-    pins { pin: "b" net: "vdd" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vdd" }
+    connections { name: "b" net: "vdd" }
     length_nm: 1000
   }
 }
@@ -227,10 +227,10 @@ parts {
   device {
     kind: NMOS
     device_class: "core"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vss" }
-    pins { pin: "b" net: "vss" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vss" }
+    connections { name: "b" net: "vss" }
     width_nm: 2010
     length_nm: 1000
     fingers: 2
@@ -241,39 +241,39 @@ parts {
   device {
     kind: PMOS
     device_class: "core"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vdd" }
-    pins { pin: "b" net: "vdd" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vdd" }
+    connections { name: "b" net: "vdd" }
     width_nm: 2010
     length_nm: 1000
   }
 }
-# Made, but a pin that it lacks, its bulk: missing where it is placed.
+# Made, but a connection that it lacks, its bulk: missing where it is placed.
 parts {
   name: "M_pin"
   device {
     kind: NMOS
     device_class: "core"
-    pins { pin: "d" net: "y" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vss" }
+    connections { name: "d" net: "y" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vss" }
     width_nm: 1000
     length_nm: 1000
   }
 }
-# A pin given twice, whose last net stands, and a pin of no terminal.
+# A connection given twice, whose last net stands, and one of no terminal.
 parts {
   name: "M_pins"
   device {
     kind: NMOS
     device_class: "core"
-    pins { pin: "d" net: "first" }
-    pins { pin: "g" net: "a" }
-    pins { pin: "s" net: "vss" }
-    pins { pin: "b" net: "vss" }
-    pins { pin: "d" net: "y" }
-    pins { pin: "x" net: "z" }
+    connections { name: "d" net: "first" }
+    connections { name: "g" net: "a" }
+    connections { name: "s" net: "vss" }
+    connections { name: "b" net: "vss" }
+    connections { name: "d" net: "y" }
+    connections { name: "x" net: "z" }
     width_nm: 1000
     length_nm: 1000
   }

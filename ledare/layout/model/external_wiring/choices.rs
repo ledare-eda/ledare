@@ -85,7 +85,7 @@ impl InternalChoices {
         for pin in context.child_pins_on(net) {
             if context
                 .input
-                .open_pins
+                .open_ports
                 .contains(&(pin.instance.to_string(), pin.port.name.clone()))
             {
                 // Skip feed requirements ONLY for explicitly `no_connect()` pins.

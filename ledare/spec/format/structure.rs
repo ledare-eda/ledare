@@ -761,16 +761,22 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
             structure.doc(&wire.place, &wire.doc);
             for step in &wire.steps {
                 match &step.kind {
-                    Some(wire_step::Kind::Pin(pin)) => {
-                        if crate::references::connection_of(pin).is_none() {
-                            structure.error(&pin.place, "a connection of an element is of no kind");
-                        }
-                        if pin.part.is_empty() || pin.part.contains('.') || pin.pin.is_empty() {
+                    Some(wire_step::Kind::Connection(connection)) => {
+                        if crate::references::connection_of(connection).is_none() {
                             structure.error(
-                                &pin.place,
+                                &connection.place,
+                                "a connection of an element is of no kind",
+                            );
+                        }
+                        if connection.part.is_empty()
+                            || connection.part.contains('.')
+                            || connection.name.is_empty()
+                        {
+                            structure.error(
+                                &connection.place,
                                 format!(
                                     "wire step reference \"{}.{}\" needs non-empty element (without `.`) and connection names",
-                                    pin.part, pin.pin
+                                    connection.part, connection.name
                                 ),
                             );
                         }
@@ -810,16 +816,22 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
         for label in &fixture.labels {
             structure.doc(&label.place, &label.doc);
             match &label.at {
-                Some(label::At::Pin(pin)) => {
-                    if crate::references::connection_of(pin).is_none() {
-                        structure.error(&pin.place, "a connection of an element is of no kind");
-                    }
-                    if pin.part.is_empty() || pin.part.contains('.') || pin.pin.is_empty() {
+                Some(label::At::Connection(connection)) => {
+                    if crate::references::connection_of(connection).is_none() {
                         structure.error(
-                            &pin.place,
+                            &connection.place,
+                            "a connection of an element is of no kind",
+                        );
+                    }
+                    if connection.part.is_empty()
+                        || connection.part.contains('.')
+                        || connection.name.is_empty()
+                    {
+                        structure.error(
+                            &connection.place,
                             format!(
                                 "label reference \"{}.{}\" needs non-empty element (without `.`) and connection names",
-                                pin.part, pin.pin
+                                connection.part, connection.name
                             ),
                         );
                     }

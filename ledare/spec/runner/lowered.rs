@@ -69,7 +69,7 @@
 //! look's check refuses it of a query of the bias point, whose capture the
 //! meters don't reach.
 //!
-//! A query's column that reads the voltage at a pin inside the block, a
+//! A query's column that reads the voltage at a connection inside the block, a
 //! device's terminal, `v(term("DUT/M1.g"))`, or an instance's port,
 //! `v(port("DUT/X1.out"))`, reads it (`Lowered::readings`;
 //! proposals/done/names_and_terminals.md, "In a look"): each of its calls'
@@ -116,8 +116,8 @@ pub struct Lowered {
     /// each of its calls' simulations meters. Sorted, so that the order of
     /// the columns changes no simulation.
     pub meters: BTreeMap<String, Vec<String>>,
-    /// Of each test whose query's columns read the voltage at a pin inside
-    /// the block under test of its analyses' plots, by its name, those pins'
+    /// Of each test whose query's columns read the voltage at a connection inside
+    /// the block under test of its analyses' plots, by its name, those connections'
     /// paths, each once, sorted, `DUT/M1.g`, `DUT/X1.out`: what each of its
     /// calls' simulations reads where it is named. Sorted, so that the order
     /// of the columns changes no simulation.
@@ -190,7 +190,7 @@ fn is_net(found: &Vector) -> bool {
     found.word == VOLTAGE && !found.kind.is_connection()
 }
 
-/// The pins inside the block under test whose voltages `asked`, a query of
+/// The connections inside the block under test whose voltages `asked`, a query of
 /// `look`, reads of its analyses' plots, each once, sorted, so that the
 /// columns' order changes no simulation: each voltage at a device's terminal,
 /// `v(term("DUT/M1.g"))`, or an instance's port, `v(port("DUT/X1.out"))`, that a
@@ -233,10 +233,10 @@ fn inside(look: &Look, asked: &Query, read: impl Fn(&Vector) -> bool) -> Vec<Str
 /// The terminals of devices inside the block under test whose currents
 /// `asked`, a query of `look`, reads of its analyses' plots, each once,
 /// sorted, so that the columns' order changes no simulation: each current
-/// of a pin's, `i(term("DUT/M1.d"))`, that a column reads, itself or through the
+/// of a connection's, `i(term("DUT/M1.d"))`, that a column reads, itself or through the
 /// column formulas that it reads, a bare term or within an expression; none
 /// of a query of the bias point, which plans no meter, as one can carry an
-/// internal node of the block, the one that its pin was on, up to the
+/// internal node of the block, the one that its connection was on, up to the
 /// testbench, out of the block's nets by which the capture's terms are bound;
 /// the look's check refuses it.
 pub fn metered(look: &Look, asked: &Query) -> Vec<String> {
@@ -289,7 +289,7 @@ fn measure_name<'m>(planned: &'m spec_format::model::Simulated, instance: &'m st
 /// `look`'s queries that state `simulate`, each a test of the spec that
 /// this returns, in their order, beside the look's formulas of values and
 /// of conditions, the seeds that each keeps, the nets that each saves, the
-/// terminals that each meters, the pins whose voltages each reads,
+/// terminals that each meters, the connections whose voltages each reads,
 /// and the instances held in memory that their measures read, of `bench`, the
 /// block's; or each measure of an instance that the bench lacks, which the
 /// look's check refuses first, and each seed that no population of a
@@ -327,9 +327,9 @@ pub fn lowered(look: &Look, bench: &Bench) -> Result<Lowered, Vec<Refusal>> {
         if !terminals.is_empty() {
             meters.insert(asked.name.clone(), terminals);
         }
-        let pins = read(look, asked);
-        if !pins.is_empty() {
-            readings.insert(asked.name.clone(), pins);
+        let connections = read(look, asked);
+        if !connections.is_empty() {
+            readings.insert(asked.name.clone(), connections);
         }
         let mut measures = Vec::new();
         for found in &planned.measures {

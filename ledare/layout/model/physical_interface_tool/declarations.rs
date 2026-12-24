@@ -45,7 +45,7 @@ fn clear_unknown_fields_bindings(bindings: &mut SchematicBindings) {
     }
     for inst in &mut bindings.instances {
         inst.__buffa_unknown_fields.clear();
-        for open in &mut inst.open_pins {
+        for open in &mut inst.open_ports {
             open.__buffa_unknown_fields.clear();
         }
     }

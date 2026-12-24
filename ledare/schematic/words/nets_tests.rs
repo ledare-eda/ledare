@@ -19,13 +19,13 @@ fn a_net_of_no_dot_is_the_forms_alone() {
 }
 
 #[test]
-fn a_net_named_by_its_first_pin_is_taken() {
+fn a_net_named_by_its_first_connection_is_taken() {
     assert_eq!(dotted_net_problem("M1.d", M1_D), None);
     assert_eq!(dotted_net_problem("XC.outn", [("XC", "outn")]), None);
 }
 
 #[test]
-fn a_net_named_by_another_pin_on_it_is_refused() {
+fn a_net_named_by_another_connection_on_it_is_refused() {
     assert_eq!(
         dotted_net_problem("M3.s", M1_D).as_deref(),
         Some(
@@ -35,7 +35,7 @@ fn a_net_named_by_another_pin_on_it_is_refused() {
 }
 
 #[test]
-fn a_net_named_by_a_pin_that_isnt_on_it_is_refused() {
+fn a_net_named_by_a_connection_that_isnt_on_it_is_refused() {
     assert_eq!(
         dotted_net_problem("a.b", M1_D).as_deref(),
         Some(
@@ -50,7 +50,7 @@ fn a_net_named_by_a_pin_that_isnt_on_it_is_refused() {
 }
 
 #[test]
-fn a_dotted_net_of_no_pins_form_is_refused() {
+fn a_dotted_net_of_no_connections_form_is_refused() {
     for net in ["a.b.c", "bus[0].tap", "a.b[1]", "M1.", "M1..d"] {
         assert_eq!(
             dotted_net_problem(net, M1_D),
@@ -65,17 +65,17 @@ fn a_dotted_net_of_no_pins_form_is_refused() {
 }
 
 #[test]
-fn a_pin_asked_for_as_a_net_is_found_on_its_net() {
-    let pins = [
+fn a_connection_asked_for_as_a_net_is_found_on_its_net() {
+    let connections = [
         ("M1", "d", "M1.d"),
         ("M3", "s", "M1.d"),
         ("M3", "g", "outp"),
         ("X1", "out", "vout"),
     ];
-    assert_eq!(pin_on_net("M3.s", pins), Some("M1.d"));
-    assert_eq!(pin_on_net("X1.out", pins), Some("vout"));
-    assert_eq!(pin_on_net("M3.d", pins), None);
-    assert_eq!(pin_on_net("mid", pins), None);
-    assert_eq!(pin_on_net("a.b.c", pins), None);
+    assert_eq!(connection_on_net("M3.s", connections), Some("M1.d"));
+    assert_eq!(connection_on_net("X1.out", connections), Some("vout"));
+    assert_eq!(connection_on_net("M3.d", connections), None);
+    assert_eq!(connection_on_net("mid", connections), None);
+    assert_eq!(connection_on_net("a.b.c", connections), None);
     assert_eq!(on_the_net("M1.d"), "is on the net `M1.d`; write `M1.d`");
 }

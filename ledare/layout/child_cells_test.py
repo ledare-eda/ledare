@@ -1087,7 +1087,7 @@ class ChildCellsTest(unittest.TestCase):
 
     def test_diagram_variant_files_populates_complete_schematic_bindings(self) -> None:
         """diagram.variant_files writes SchematicBindings with instances,
-        child_fields, open_pins, no_connect ports, and port_group_order."""
+        child_fields, open_ports, no_connect ports, and port_group_order."""
         import tempfile
         from pathlib import Path
 
@@ -1136,9 +1136,9 @@ class ChildCellsTest(unittest.TestCase):
         inst = bindings.instances[0]
         self.assertEqual(inst.name, "U1")
         self.assertEqual(inst.child_field, "primary")
-        self.assertEqual(len(inst.open_pins), 1)
-        self.assertEqual(inst.open_pins[0].pin, "aux")
-        self.assertEqual(inst.open_pins[0].net, "U1.aux")
+        self.assertEqual(len(inst.open_ports), 1)
+        self.assertEqual(inst.open_ports[0].port, "aux")
+        self.assertEqual(inst.open_ports[0].net, "U1.aux")
 
     def test_interface_without_expected_identity_is_rejected_on_all_lookups(
         self,

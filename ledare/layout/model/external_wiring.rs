@@ -109,9 +109,9 @@ pub struct ExternalWiringInput<'a> {
     pub pdk: &'a Pdk,
     pub drawing_bindings: &'a DrawingBindings,
     pub top_module: &'a Module,
-    /// Explicitly left-open child pins `(instance, child_port)` declared via
+    /// Explicitly left-open child ports `(instance, child_port)` declared via
     /// schematic `no_connect()`.
-    pub open_pins: &'a BTreeSet<(String, String)>,
+    pub open_ports: &'a BTreeSet<(String, String)>,
     /// Placed direct checked child instances with their cell-0 transforms and
     /// validated `PhysicalInterface` contracts.
     pub placed_children: &'a [PlacedChildInput<'a>],
@@ -140,9 +140,9 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
         entries: Vec::new(),
     };
 
-    // 1. Check `no_connect()` enforcement on every explicitly left-open pin of
+    // 1. Check `no_connect()` enforcement on every explicitly left-open port of
     //    every placed checked child.
-    check_open_pins(&context, &mut result);
+    check_open_ports(&context, &mut result);
 
     // 2. Build the external wiring graph ONCE per net and evaluate attachments,
     //    public exports/unions, policy coverage, and derived `can_leave_open`.
@@ -212,13 +212,13 @@ fn resolved_whole_forwards(
     resolved
 }
 
-/// Records each explicitly left-open pin of a placed checked child, a violation
+/// Records each explicitly left-open port of a placed checked child, a violation
 /// where the child needs it connected.
-fn check_open_pins(context: &WiringContext<'_>, result: &mut ExternalWiringResult) {
+fn check_open_ports(context: &WiringContext<'_>, result: &mut ExternalWiringResult) {
     for (&inst_name, child) in &context.children_by_inst {
         for cport in &child.interface.ports {
-            let pin_key = (inst_name.to_string(), cport.name.clone());
-            if !context.input.open_pins.contains(&pin_key) {
+            let port_key = (inst_name.to_string(), cport.name.clone());
+            if !context.input.open_ports.contains(&port_key) {
                 continue;
             }
             if !cport.can_leave_open {
@@ -226,12 +226,12 @@ fn check_open_pins(context: &WiringContext<'_>, result: &mut ExternalWiringResul
             }
             result
                 .entries
-                .push(open_pin_entry(context, inst_name, cport));
+                .push(open_port_entry(context, inst_name, cport));
         }
     }
 }
 
-fn open_pin_entry(
+fn open_port_entry(
     context: &WiringContext<'_>,
     inst_name: &str,
     cport: &InterfacePort,
@@ -240,7 +240,7 @@ fn open_pin_entry(
         occurrence_path: inst_name.to_string(),
         port: cport.name.clone(),
         ..entry(
-            format!("external_wiring:open_pin:{inst_name}:{}", cport.name),
+            format!("external_wiring:open_port:{inst_name}:{}", cport.name),
             InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
             status,
         )

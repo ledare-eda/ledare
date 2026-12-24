@@ -88,24 +88,25 @@ def schematic_bindings_of(schematic: Block) -> declarations_pb2.SchematicBinding
         )
     instance_bindings: list[declarations_pb2.InstanceBinding] = []
     for inst in sorted(module.netlist.instances, key=lambda item: item.name):
-        declared_open = schematic.open_pins.get(inst.name)
+        declared_open = schematic.open_ports.get(inst.name)
         if declared_open is not None:
-            open_pins = [
-                declarations_pb2.OpenPin(pin=pin, net=net) for pin, net in declared_open
+            open_ports = [
+                declarations_pb2.OpenPort(port=port, net=net)
+                for port, net in declared_open
             ]
-        elif is_manufacturable and not schematic.open_pins:
-            open_pins = [
-                declarations_pb2.OpenPin(pin=conn.port, net=conn.net)
+        elif is_manufacturable and not schematic.open_ports:
+            open_ports = [
+                declarations_pb2.OpenPort(port=conn.port, net=conn.net)
                 for conn in sorted(inst.connections, key=lambda item: item.port)
                 if conn.net not in port_names and net_pin_counts.get(conn.net, 0) == 1
             ]
         else:
-            open_pins = []
+            open_ports = []
         instance_bindings.append(
             declarations_pb2.InstanceBinding(
                 name=inst.name,
                 child_field=schematic.child_fields.get(inst.name, ""),
-                open_pins=open_pins,
+                open_ports=open_ports,
             )
         )
     return declarations_pb2.SchematicBindings(

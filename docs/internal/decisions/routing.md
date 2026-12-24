@@ -9456,8 +9456,8 @@ downgrading the pins where two cuts fit. `contacts(of, only = [...])` and
 `without = [...]` (and the same keywords on `contact_set`, so `centred_on`,
 `left_to_right`, `about`, `meet` and `line_up` share the mechanism) take a
 non-empty list of distinct `"<device>.<pin>"` strings
-(`circuit_references::Leaf::Pin`), canonically sorted lexicographically by the
-formatter, validated against the schematic and row/half in `resolve`, and
+(`circuit_references::Leaf::Connection`), canonically sorted lexicographically
+by the formatter, validated against the schematic and row/half in `resolve`, and
 filtered via structured `Contact.device`/`Contact.terminal` in expansion without
 parsing contact names. A wire or strap may take a subset of a net's pins in a
 row (connectivity is left to `finish` and LVS, while pins joined on one wire or

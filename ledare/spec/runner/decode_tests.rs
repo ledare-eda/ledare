@@ -426,10 +426,10 @@ fn fixture_view_exposes_nets_ground_voltage_sources_and_sorted_probes() {
 /// where it is named: the view marks it a reading, its instances and its
 /// leaf whole, and refuses what the reading's walk refuses, before any type
 /// runs (proposals/done/names_and_terminals.md, "Only what an author writes is
-/// read so"). The net `R1.b`, which R1's pin `b` names, is read so by its
+/// read so"). The net `R1.b`, which R1's terminal `b` names, is read so by its
 /// terminal, of the same net before layout.
 #[test]
-fn fixture_view_marks_a_probe_of_a_pins_form_a_reading() {
+fn fixture_view_marks_a_probe_of_a_connections_form_a_reading() {
     let fixture = fixture_of(bench_with_dut("gnd", "halves", vec![schematic_halves()]));
     let view = fixture_view(&fixture, &["DUT/R1.b".to_string(), "DUT/R1.b".to_string()])
         .expect("fixture view");

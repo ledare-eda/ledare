@@ -284,7 +284,7 @@ fn validates_symbol_eagerly_during_read() {
 }
 
 #[test]
-fn declare_and_scene_preserve_canonical_pmos_pin_order() {
+fn declare_and_scene_preserve_canonical_pmos_terminal_order() {
     let children = BTreeMap::new();
     let geom_inputs = Inputs::new(
         "blocks/inv/inv.schi",
@@ -299,16 +299,16 @@ fn declare_and_scene_preserve_canonical_pmos_pin_order() {
     assert_eq!(geom_decl.parts.len(), 2);
     assert_eq!(geom_decl.parts[0].name, "MN");
     assert_eq!(geom_decl.parts[1].name, "MP");
-    let mp_pins: Vec<(&str, &str)> = match geom_decl.parts[1].part.as_ref().unwrap() {
+    let mp_connections: Vec<(&str, &str)> = match geom_decl.parts[1].part.as_ref().unwrap() {
         declarations_rust_proto::ledare::procedural::part::Part::Device(dev) => dev
-            .pins
+            .connections
             .iter()
-            .map(|p| (p.pin.as_str(), p.net.as_str()))
+            .map(|c| (c.name.as_str(), c.net.as_str()))
             .collect(),
         _ => panic!("expected device"),
     };
     assert_eq!(
-        mp_pins,
+        mp_connections,
         vec![("d", "y"), ("g", "a"), ("s", "vdd"), ("b", "vdd")]
     );
 

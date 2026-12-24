@@ -177,11 +177,11 @@ export function fillSlots(container) {
 
 // A fixture's element's values as its tag shows them at `point`: its
 // values, of a voltage source's DC that varies with the condition the
-// voltage between its pins there; its value's expression on hover.
+// voltage between its terminals there; its value's expression on hover.
 function elementShown(element, point) {
-  const [, kind, shown, , varies, pins] = element;
+  const [, kind, shown, , varies, terminals] = element;
   if (!varies || kind !== "vsource" || !solved(point)) return shown;
-  const net = (pin) => (pins.find((p) => p[0] === pin) || [])[1];
+  const net = (terminal) => (terminals.find((t) => t[0] === terminal) || [])[1];
   const f = (data.fixtures[point.fixture] || {}).g;
   const at = (n) =>
     n === undefined ? null : n === f ? 0 : voltsAt(point, n.toLowerCase());
