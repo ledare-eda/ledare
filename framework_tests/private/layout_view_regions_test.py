@@ -324,6 +324,31 @@ class LayoutViewRegionsTest(unittest.TestCase):
         self.assertGreater(pairs, 1500)
         self.assertGreater(gates, 1000)
 
+    def test_a_transistor_rows_shapes_stand_in_it(self) -> None:
+        # Its diffusion and its gates, as placed, stand within the row's own box
+        # and not another frame's row at the same height.
+        shapes = 0
+        for view in self.views:
+            data = _scene(view)
+            layers, entities, morph = data["layers"], data["entities"], data["morph"]
+            assert isinstance(layers, list)
+            assert isinstance(entities, list)
+            assert isinstance(morph, list)
+            for m in morph:
+                if m[11] is None or not layers[m[0]][2].startswith(("diff", "poly")):
+                    continue
+                row = entities[m[11]]
+                if row["kind"] != "transistor row":
+                    continue
+                shapes += 1
+                box = row["pBox"]
+                with self.subTest(view=Path(view).name, row=row["name"], at=m[5:9]):
+                    self.assertGreaterEqual(m[5], box[0] - _SLACK_NM)
+                    self.assertGreaterEqual(m[6], box[1] - _SLACK_NM)
+                    self.assertLessEqual(m[7], box[2] + _SLACK_NM)
+                    self.assertLessEqual(m[8], box[3] + _SLACK_NM)
+        self.assertGreater(shapes, 3000)
+
     def test_every_free_item_stands_within_its_region_as_placed(self) -> None:
         self.assertGreater(len(self.views), 50)
         self.assertGreater(self._within("pBox", "p"), 1000)

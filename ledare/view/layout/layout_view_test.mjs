@@ -89,7 +89,6 @@ function sampleSceneData() {
     ],
     rowGroups: [
       {
-        label: "pair + own tracks",
         l: [-90, 5, 90, 95],
         p: [-2800, 200, 2800, 2900],
       },
@@ -116,7 +115,6 @@ function sampleSceneData() {
         entity: 1,
         name: "t_x",
         pin: false,
-        margin: true,
         lx: -60,
         ly: 90,
         px: -1500,
@@ -882,7 +880,6 @@ test("column headers hide consistently when below or above viewport; docked icon
       entity: 1,
       name: "t_mid",
       pin: false,
-      margin: true,
       lx: 20,
       ly: 50,
       px: 600,
@@ -895,7 +892,6 @@ test("column headers hide consistently when below or above viewport; docked icon
       entity: 2,
       name: "t_nbr",
       pin: false,
-      margin: true,
       lx: 20,
       ly: 62,
       px: 600,
@@ -1714,18 +1710,177 @@ test("in Mask a limit that a list's line stands for lights, and a pinned point i
   assert.equal(limit.lit, true);
 });
 
-test("the items of the focus's list are drawn over the names of tracks inside the diagram", async () => {
+// Two frames side by side, `core` and `comp`, the first the sample's left half.
+function twoFrames() {
   const scene = sampleSceneData();
-  // The scene's via, an entity of its own on a track whose name stands on it.
+  const frame = (name, x0, x1) => ({
+    name,
+    l: [x0, 0, x1, 100],
+    p: [x0 * 30, 0, x1 * 30, 3000],
+    lAxis: 0,
+    pAxis: 0,
+  });
+  scene.frames = [frame("core", -100, 0), frame("comp", 0, 100)];
+  // A track of `comp`, whose wire starts right of its frame's edge.
+  const inner = scene.entities.length;
+  scene.entities.push({ ...scene.entities[1], name: "t_in", mates: [] });
+  scene.trackHeaders.push({
+    ...scene.trackHeaders[0],
+    entity: inner,
+    name: "t_in",
+    lx: 20,
+    ly: 40,
+    px: 600,
+    py: 1200,
+    frameLx: 0,
+    framePx: 0,
+  });
+  return { scene, inner };
+}
+
+test("every frame's tracks are named in the left margin, and no name stands in the drawing", async () => {
+  const { scene } = twoFrames();
+  for (const mode of ["logical", "prop"]) {
+    const { root } = await mountFixture(1000, 600, scene);
+    const api = root._layoutView;
+    api.setMode(mode, true);
+    const v = api.view;
+    const r = v.ratio;
+    const u = mode === "logical" ? 1 : 30;
+    const at = (x, y) => [x * u * v.scale + v.x, v.y - y * u * v.scale];
+    const ctx = v.canvas.getContext("2d");
+    const texts = [];
+    const fillText = ctx.fillText.bind(ctx);
+    ctx.fillText = (text, x, y) => {
+      texts.push({ text, x, y, align: ctx.textAlign });
+      return fillText(text, x, y);
+    };
+    const rec = recordCanvas(root);
+    api.pin(null);
+    const [left, top] = at(-100, 100);
+    const [right, bottom] = at(100, 0);
+    const names = texts.filter((t) => ["t_x", "t_in"].includes(t.text));
+    assert.equal(names.length, 2, mode);
+    for (const { x, align } of names) {
+      assert.equal(align, "right");
+      assert.ok(x < left, `${mode}: ${x} ${left}`);
+    }
+    const inside = texts.filter(
+      (t) => t.x > left && t.x < right && t.y > top && t.y < bottom,
+    );
+    assert.deepEqual(inside, [], mode);
+    // The other frame's track is led to from its frame's edge, at its height.
+    const [edge, y] = at(0, 40);
+    assert.ok(
+      rec.moves.some(
+        (p) =>
+          Math.abs(p[0] - (edge - 2 * r)) < 0.5 && Math.abs(p[1] - y) < 0.5,
+      ),
+      mode,
+    );
+  }
+});
+
+test("a track is led to from its frame's edge, and lit from its wire, dotted", async () => {
+  // `t_in`'s wire starts at 20, right of its frame's edge at 0, and in the second
+  // case at -30, left of it.
+  for (const start of [20, -30]) {
+    const { scene, inner } = twoFrames();
+    Object.assign(scene.trackHeaders[1], { lx: start, px: start * 30 });
+    const { root } = await mountFixture(1000, 600, scene);
+    const api = root._layoutView;
+    const v = api.view;
+    const ctx = v.canvas.getContext("2d");
+    let strokes = [];
+    let from = null;
+    let dash = [];
+    const wrap = (name, note) => {
+      const own = ctx[name].bind(ctx);
+      ctx[name] = (...args) => {
+        note(...args);
+        return own(...args);
+      };
+    };
+    wrap("beginPath", () => {
+      from = null;
+    });
+    wrap("moveTo", (...at) => {
+      from ??= at;
+    });
+    wrap("setLineDash", (d) => {
+      dash = d;
+    });
+    wrap("stroke", () => {
+      const color = String(ctx.strokeStyle).toLowerCase();
+      if (from) strokes.push({ from, color, dotted: dash.length > 0 });
+    });
+    const r = v.ratio;
+    // At the fitted zoom, and docked, zoomed in about the frames' boundary.
+    for (const zoom of [1, 6]) {
+      api.zoom(zoom, -5 * v.scale + v.x, v.y - 40 * v.scale);
+      assert.equal(-100 * v.scale + v.x < 0, zoom === 6);
+      const y = v.y - 40 * v.scale;
+      const x = (at) => at * v.scale + v.x;
+      const leaders = (focus) => {
+        strokes = [];
+        api.pin(focus);
+        return strokes.filter((s) => Math.abs(s.from[1] - y) < 0.5);
+      };
+      const near = (s, at) => Math.abs(s.from[0] - at) < 0.5;
+      const idle = leaders(null);
+      // One faint dotted line and no halo.
+      assert.equal(idle.length, 1, `${start} ${zoom}`);
+      assert.ok(idle[0].dotted);
+      assert.ok(near(idle[0], x(Math.min(0, start)) - 2 * r));
+      for (const [focus, color] of [
+        [{ kind: "entity", index: inner }, "#ffffff"],
+        [{ kind: "net", index: 0 }, GOLD],
+      ]) {
+        const lit = leaders(focus).filter((s) => near(s, x(start) - 3 * r));
+        assert.equal(lit.length, 2, `${start} ${zoom} ${color}`);
+        assert.equal(lit[0].dotted, false);
+        assert.deepEqual([lit[1].color, lit[1].dotted], [color, true]);
+      }
+      // Dimmed where something else is in focus.
+      const [dim] = leaders({ kind: "entity", index: 0 });
+      assert.notEqual(dim.color, idle[0].color);
+    }
+
+    // The same of a lit track of the leftmost frame, and with the frame's edge
+    // off the screen.
+    const lit = (index, start, ly) => {
+      const [x, y] = [start * v.scale + v.x - 3 * r, v.y - ly * v.scale];
+      strokes = [];
+      api.pin({ kind: "entity", index });
+      return strokes
+        .filter(
+          (s) => Math.abs(s.from[0] - x) < 0.5 && Math.abs(s.from[1] - y) < 0.5,
+        )
+        .map((s) => s.dotted);
+    };
+    if (start > 0) {
+      root.querySelector(".fit").click();
+      api.zoom(4, 20 * v.scale + v.x, v.y - 40 * v.scale);
+      api.translate(-(v.x + 5 * r), 0);
+      const wire = 20 * v.scale + v.x;
+      assert.ok(v.x < 0 && wire > 30 * r && wire < v.canvas.width);
+      assert.deepEqual(lit(inner, 20, 40), [false, true]);
+    }
+    root.querySelector(".fit").click();
+    assert.deepEqual(lit(1, -60, 90), [false, true]);
+  }
+});
+
+test("the items of the focus's list are drawn over the leaders that cross them", async () => {
+  const { scene } = twoFrames();
+  // The scene's via, an entity of its own at the height of the other frame's
+  // track, whose leader crosses it.
   const via = scene.entities.length;
   scene.entities.push({ ...scene.entities[1], name: "v", kind: "via" });
   scene.vias = [{ ...scene.vias[0], entity: via, kind: "via" }];
-  const { lx, ly, px, py } = scene.vias[0];
-  scene.trackHeaders = [
-    { ...scene.trackHeaders[0], name: "inner", margin: false, lx, ly, px, py },
-  ];
-  // What a draw does last of the via's glyph and of the track's name, and how
-  // often the via can be hit.
+  scene.trackHeaders[1].ly = scene.vias[0].ly;
+  // What a draw does last of the via's glyph and of the track's name, which
+  // follows its leader, and how often the via can be hit.
   const drawn = async (listed) => {
     scene.entities[2].listed = listed;
     const { root } = await mountFixture(728, 600, scene);
@@ -1734,7 +1889,7 @@ test("the items of the focus's list are drawn over the names of tracks inside th
     const calls = [];
     const fillText = ctx.fillText.bind(ctx);
     ctx.fillText = (text, ...at) => {
-      if (text === "inner") calls.push("name");
+      if (text === "t_in") calls.push("name");
       return fillText(text, ...at);
     };
     const strokeRect = ctx.strokeRect.bind(ctx);
@@ -1767,19 +1922,23 @@ test("the inspector picks the hovered item out in its list's text", async () => 
   assert.equal(code.querySelector("strong").textContent, "b");
 });
 
-test("frames' names stand together under the lowest frame in Logical, and under their own in Proportional", async () => {
+test("frames' names stand together under the drawing, clear of each other", async () => {
   const scene = sampleSceneData();
   // Three side by side, the middle one beside the middle of the first, its name
-  // too long to stand between its neighbours'.
+  // too long to stand between its neighbours', and the outer ones narrower than
+  // their names, at the drawing's edges.
   scene.frames = [
-    { name: "first", l: [-80, 0, -40, 100], p: [-2500, 0, -900, 3000] },
+    { name: "first", l: [-98, 0, -90, 100], p: [-2940, 0, -2700, 3000] },
     {
       name: "a_middle_one",
-      l: [-38, 40, -10, 60],
-      p: [-800, 1200, 0, 1800],
+      l: [-88, 40, -10, 60],
+      p: [-2640, 1200, -300, 1800],
     },
-    { name: "last", l: [-8, 20, 80, 90], p: [100, 600, 2500, 2700] },
+    { name: "last", l: [90, 20, 98, 90], p: [2700, 600, 2940, 2700] },
   ];
+  // Wires run under all of them.
+  scene.cellL = [-100, -10, 100, 110];
+  scene.cellP = [-3000, -300, 3000, 3300];
   const { root } = await mountFixture(728, 600, scene);
   const api = root._layoutView;
   const v = api.view;
@@ -1793,34 +1952,27 @@ test("frames' names stand together under the lowest frame in Logical, and under 
     }
     return fillText(text, x, y);
   };
-  for (const [mode, box] of [
-    ["logical", "l"],
-    ["prop", "p"],
-  ]) {
+  for (const mode of ["logical", "prop"]) {
     api.setMode(mode, true);
     api.pin({ kind: "entity", index: 0 });
     names = [];
     api.pin(null);
     names = names.slice(-3);
     assert.equal(names.length, 3);
-    const bottoms = scene.frames.map((f) => v.y - f[box][1] * v.scale);
-    const lowest = Math.max(...bottoms);
-    names.forEach(({ y }, i) => {
-      if (mode === "logical") {
-        assert.ok(y > lowest && y < lowest + 30 * v.ratio, `${i}: ${y}`);
-      } else {
-        assert.ok(Math.abs(y - bottoms[i] - 6 * v.ratio) < 0.5, `${i}: ${y}`);
-      }
+    const u = mode === "logical" ? 1 : 30;
+    const lowest = v.y + 10 * u * v.scale;
+    const [left, right] = [-100, 100].map((x) => x * u * v.scale + v.x);
+    names.forEach(({ x0, x1, y }, i) => {
+      assert.ok(y > lowest && y < lowest + 30 * v.ratio, `${mode} ${i}: ${y}`);
+      assert.ok(x0 >= left - 0.5 && x1 <= right + 0.5, `${mode} ${i}: ${x0}`);
     });
-    if (mode === "logical") {
-      for (const [a, b] of [
-        [names[0], names[1]],
-        [names[1], names[2]],
-      ]) {
-        assert.ok(a.x1 < b.x0 || Math.abs(a.y - b.y) >= 9 * v.ratio);
-      }
-      assert.notEqual(names[0].y, names[1].y);
+    for (const [a, b] of [
+      [names[0], names[1]],
+      [names[1], names[2]],
+    ]) {
+      assert.ok(a.x1 < b.x0 || Math.abs(a.y - b.y) >= 9 * v.ratio);
     }
+    assert.notEqual(names[0].y, names[1].y);
   }
 });
 
@@ -2762,7 +2914,6 @@ test("dense rail labels stay below column headers, right-rail row badges spread 
       entity: entIdx,
       name: `tr_${i}`,
       pin: false,
-      margin: true,
       lx: -80,
       ly: 3 + i * 2,
       px: -2000,
@@ -2904,7 +3055,6 @@ test("dense rail labels stay below column headers, right-rail row badges spread 
     py: 2850,
   });
   gapScene.gapLabels.push({
-    vert: true,
     exact: false,
     lx: 100,
     ly: 96,

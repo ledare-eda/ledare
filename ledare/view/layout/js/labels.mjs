@@ -660,7 +660,7 @@ export function strokeRailLeader(
 }
 
 // Draw top column header rail, left track margin, right row margin with
-// polarity badges + gap annotations, and inter-frame gap badges.
+// polarity badges + gap annotations.
 // Headers track the cell's world extent (never clamping off-screen entries
 // into view); when zoomed so the text margin scrolls past a canvas edge,
 // only compact icons stay docked along that edge (with name pills and focus

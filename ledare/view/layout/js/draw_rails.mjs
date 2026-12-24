@@ -24,23 +24,37 @@ import {
 } from "./labels.mjs";
 import { drawOverlayTag } from "./draw_overlays.mjs";
 
-// The leader from an inner frame's row to its label in the right margin,
-// which crosses the frames to its right: over a dark halo, so that it reads
-// over their layers, and the idle line lighter than a plain leader's.
-function strokeFrameLeader(ctx, rel, hasFocus, r, hiCol, points) {
+// The leader from an inner frame's row or track to its label in the margin,
+// which crosses the frames between: a row's over a dark halo, so that it reads
+// over their layers, and the idle line lighter than a plain leader's. There can
+// be dozens of tracks, whose halos would hide the frames, so that theirs has one
+// only where it is lit. It is dotted there too, as it lies along the track's
+// wire and would read as more of it.
+function strokeFrameLeader(
+  ctx,
+  rel,
+  hasFocus,
+  r,
+  hiCol,
+  points,
+  { track = false } = {},
+) {
   const trace = () => {
     ctx.beginPath();
     ctx.moveTo(points[0][0], points[0][1]);
     for (const [x, y] of points.slice(1)) ctx.lineTo(x, y);
   };
   ctx.save();
-  ctx.strokeStyle = "rgba(6, 7, 9, 0.8)";
-  ctx.lineWidth = 3 * r;
-  ctx.setLineDash([]);
-  trace();
-  ctx.stroke();
+  if (!track || rel) {
+    ctx.strokeStyle = "rgba(6, 7, 9, 0.8)";
+    ctx.lineWidth = 3 * r;
+    ctx.setLineDash([]);
+    trace();
+    ctx.stroke();
+  }
   strokeRailLeader(ctx, rel, hasFocus, r, 0.9, hiCol);
-  if (!rel) ctx.strokeStyle = "rgba(148, 163, 184, 0.9)";
+  if (!rel) ctx.strokeStyle = `rgba(148, 163, 184, ${hasFocus ? 0.4 : 0.9})`;
+  if (track) ctx.setLineDash([1.5 * r, 2.5 * r]);
   trace();
   ctx.stroke();
   ctx.restore();
@@ -317,26 +331,32 @@ export function drawRails(view, focus) {
     }
   }
 
-  // 2. Left Track Margin (outer left for frame 0; halo-stroked inline for inner frames).
+  // 2. Left margin: every frame's tracks.
   const visT = visualFromModeT(view, t);
-  const outerTracks = d.trackHeaders.filter((tr) => tr.margin);
-  const innerTracks = d.trackHeaders.filter((tr) => !tr.margin);
-  if (outerTracks.length > 0) {
-    const trueYs = outerTracks.map(
+  const tracks = d.trackHeaders;
+  if (tracks.length > 0) {
+    // A track that starts at the leftmost frame is led to from its wire, where
+    // its label isn't beside it; any other from its own frame's edge, or from its
+    // wire where that starts left of it or the track is lit.
+    const frameLeft = (tr) =>
+      worldToDevice(view, lerp(tr.frameLx, tr.framePx, t), 0)[0];
+    const firstFrameLeftPx = Math.min(...tracks.map(frameLeft));
+    const wireLeft = (tr) => worldToDevice(view, lerp(tr.lx, tr.px, t), 0)[0];
+    const trueYs = tracks.map(
       (tr) =>
         worldToDevice(view, lerp(tr.lx, tr.px, t), lerp(tr.ly, tr.py, t))[1],
     );
     // Never push dense track labels upward into the top column-header strip;
     // let overflow extend below the bottom edge (revealed when zooming in).
     const tLo = d.colHeaders.length > 0 ? cellTopPx : cellTopPx - 8 * r;
-    const tNeed = (outerTracks.length - 1) * 10.5 * r;
+    const tNeed = (tracks.length - 1) * 10.5 * r;
     const tHi = Math.max(cellBotPx + 8 * r, tLo + tNeed);
     const spreadYs = spreadPositions(trueYs, 10.5 * r, tLo, tHi);
     const naturalTrackX = cellLeftPx - 9 * r;
     const trackDocked = naturalTrackX < 16 * r;
 
-    for (let i = 0; i < outerTracks.length; i++) {
-      const tr = outerTracks[i];
+    for (let i = 0; i < tracks.length; i++) {
+      const tr = tracks[i];
       const tyTrue = trueYs[i];
       const tyDraw = spreadYs[i];
       const link = hasFocus ? entityRelation(tr.entity, focus, d) : null;
@@ -344,24 +364,23 @@ export function drawRails(view, focus) {
       const keepOffscreen = link === "hi" || link === "mate" || link === "nbr";
       const active = rel !== null || (hasFocus && netInFocus(tr.net, focus, d));
       const txt = tr.pin ? `${tr.name} · pin` : tr.name;
-      const wireLeftPx = worldToDevice(
-        view,
-        lerp(tr.lx, tr.px, t),
-        lerp(tr.ly, tr.py, t),
-      )[0];
+      const wireLeftPx = wireLeft(tr);
+      const leadX = Math.min(frameLeft(tr), wireLeftPx) - 2 * r;
+      const inner = leadX > firstFrameLeftPx + 12 * r;
+      const leadTo = rel ? wireLeftPx - 3 * r : leadX;
 
       if (trackDocked) {
         if (tyDraw < topSafeY || tyDraw > ch - 8 * r) continue;
-        // Draw white/yellow/blue leader line from docked tick to wire start
-        // when focused/mate/order-only limit (matching unzoomed tracklead!).
-        if (keepOffscreen && wireLeftPx > 17 * r) {
-          ctx.save();
-          strokeRailLeader(ctx, rel, hasFocus, r, 0.52, hiCol);
-          ctx.beginPath();
-          ctx.moveTo(15 * r, tyDraw);
-          ctx.lineTo(Math.min(cw, wireLeftPx - 3 * r), tyTrue);
-          ctx.stroke();
-          ctx.restore();
+        if ((inner || keepOffscreen) && leadTo > 17 * r) {
+          const to = Math.min(cw, leadTo);
+          const points = [
+            [to, tyTrue],
+            [Math.min(to, 26 * r), tyTrue],
+            [17 * r, tyDraw],
+          ];
+          strokeFrameLeader(ctx, rel, hasFocus, r, hiCol, points, {
+            track: true,
+          });
         }
 
         ctx.fillStyle = "rgba(6, 7, 9, 0.9)";
@@ -407,9 +426,19 @@ export function drawRails(view, focus) {
         continue;
       }
 
-      // Dotted `tracklead` whenever spread shifts a label, in Proportional, or on focus.
+      // A dotted leader for a track of an inner frame and a lit one, and else
+      // whenever spread shifts a label or in Proportional.
       const shifted = Math.abs(tyDraw - tyTrue) > 1.5 * r;
-      if (shifted || visT > 0.02 || active) {
+      if (inner || rel) {
+        const points = [
+          [leadTo, tyTrue],
+          [Math.min(leadTo, cellLeftPx), tyTrue],
+          [naturalTrackX + 3 * r, tyDraw],
+        ];
+        strokeFrameLeader(ctx, rel, hasFocus, r, hiCol, points, {
+          track: true,
+        });
+      } else if (shifted || visT > 0.02 || active) {
         ctx.save();
         strokeRailLeader(
           ctx,
@@ -447,37 +476,6 @@ export function drawRails(view, focus) {
         priority: 8,
       });
     }
-  }
-  for (const tr of innerTracks) {
-    const [fx, fy] = worldToDevice(
-      view,
-      lerp(tr.frameLx, tr.framePx, t),
-      lerp(tr.ly, tr.py, t),
-    );
-    if (fx < 0 || fy < 4 * r || fx > cw || fy > ch) {
-      continue;
-    }
-    const link = hasFocus ? entityRelation(tr.entity, focus, d) : null;
-    const rel = litAs(link);
-    const txt = tr.pin ? `${tr.name} · pin` : tr.name;
-    ctx.font = `${rel === "hi" ? "700" : "500"} ${8 * r}px ${MONO}`;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "bottom";
-    ctx.lineWidth = 3 * r;
-    ctx.strokeStyle = "#060709";
-    ctx.strokeText(txt, fx + 3 * r, fy - 2 * r);
-    ctx.fillStyle = labelColorForRel(rel, hasFocus, "#94a3b8", hiCol);
-    ctx.fillText(txt, fx + 3 * r, fy - 2 * r);
-    const tw = ctx.measureText(txt).width;
-    view.hitTargets.push({
-      kind: "entity",
-      index: tr.entity,
-      x0: fx,
-      y0: fy - 12 * r,
-      x1: fx + tw + 6 * r,
-      y1: fy + 2 * r,
-      priority: 8,
-    });
   }
 
   // 3. Right Row Margin (`[P]`/`[N]`/`[T]`/`[C]`/`[R]`/`[D]`/`[X]`/`[·]` badges +
@@ -687,48 +685,31 @@ export function drawRails(view, focus) {
     }
   }
 
-  // 4. Row gap annotations (in right margin, scrolling off with row names) &
-  //    inter-frame gap badges.
+  // 4. Row gap annotations (in right margin, scrolling off with row names).
   for (const g of d.gapLabels) {
     const txt = visT < 0.5 ? g.lText : g.pText;
     if (!txt) continue;
-    if (g.vert) {
-      if (rowDocked || naturalRowX + 2 * r > cw - 4 * r) continue;
-      const [, gy] = worldToDevice(
-        view,
-        lerp(g.lx, g.px, t),
-        lerp(g.ly, g.py, t),
-      );
-      const gapTopClip = colDocked ? topSafeY : 8 * r;
-      if (
-        gy < gapTopClip ||
-        gy > rowBotClip ||
-        gy <= topHiddenRowMaxY ||
-        gy >= botHiddenRowMinY
-      ) {
-        continue;
-      }
-      if (rowLabelYs.some((ry) => Math.abs(ry - gy) < 10.5 * r)) continue;
-      ctx.font = `${g.exact ? "600 " : ""}${8 * r}px ${MONO}`;
-      ctx.fillStyle = g.exact ? "#fbbf24" : "#6b7485";
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillText(txt, naturalRowX + 2 * r, gy);
-    } else {
-      const [gx, gy] = worldToDevice(
-        view,
-        lerp(g.lx, g.px, t),
-        lerp(g.ly, g.py, t),
-      );
-      ctx.font = `600 ${8.5 * r}px ${MONO}`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.lineWidth = 3 * r;
-      ctx.strokeStyle = "#060709";
-      ctx.strokeText(txt, gx, gy);
-      ctx.fillStyle = "#fbbf24";
-      ctx.fillText(txt, gx, gy);
+    if (rowDocked || naturalRowX + 2 * r > cw - 4 * r) continue;
+    const [, gy] = worldToDevice(
+      view,
+      lerp(g.lx, g.px, t),
+      lerp(g.ly, g.py, t),
+    );
+    const gapTopClip = colDocked ? topSafeY : 8 * r;
+    if (
+      gy < gapTopClip ||
+      gy > rowBotClip ||
+      gy <= topHiddenRowMaxY ||
+      gy >= botHiddenRowMinY
+    ) {
+      continue;
     }
+    if (rowLabelYs.some((ry) => Math.abs(ry - gy) < 10.5 * r)) continue;
+    ctx.font = `${g.exact ? "600 " : ""}${8 * r}px ${MONO}`;
+    ctx.fillStyle = g.exact ? "#fbbf24" : "#6b7485";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(txt, naturalRowX + 2 * r, gy);
   }
 
   for (const tag of deferredTags) {

@@ -225,7 +225,7 @@ fn full_ir_coverage_summary_svg_and_mask_mode() {
             .expect("deterministic logical svg")
     );
 
-    // Frames' names stand together under the lowest frame in Logical, apart.
+    // Frames' names stand together under the drawing, apart, and end within it.
     let mut scene = rendered.scene;
     let frame = |name: &str, l: [f64; 4], p: [f64; 4]| layout_view::scene::FrameBox {
         name: name.to_owned(),
@@ -240,16 +240,30 @@ fn full_ir_coverage_summary_svg_and_mask_mode() {
             [0.0, 0.0, 10.0, 90.0],
             [0.0, 0.0, 300.0, 2000.0],
         ),
-        frame("b", [12.0, 40.0, 30.0, 60.0], [400.0, 900.0, 900.0, 1500.0]),
+        frame(
+            "one_at_the_edge",
+            [12.0, 40.0, 30.0, 60.0],
+            [400.0, 900.0, 900.0, 1500.0],
+        ),
     ];
-    let heights = |prop: bool| -> Vec<f64> {
+    scene.cell_l = [0.0, 0.0, 30.0, 90.0];
+    scene.cell_p = [0.0, 0.0, 900.0, 2000.0];
+    for prop in [false, true] {
         let svg = layout_view::svg::render(&scene, prop, 640, 480).expect("svg");
+        let number = |line: &str, key: &str| -> f64 {
+            let at = line.split(key).nth(1).and_then(|s| s.split('"').next());
+            at.expect(key).parse().expect("a number")
+        };
         let names = svg.lines().filter(|line| line.contains(">frame: "));
-        let y = |line: &str| line.split(" y=\"").nth(1)?.split('"').next()?.parse().ok();
-        names.map(|line| y(line).expect("a height")).collect()
-    };
-    assert_eq!(heights(false)[1] - heights(false)[0], 11.0);
-    assert!(heights(true)[1] < heights(true)[0]);
+        let names: Vec<&str> = names.collect();
+        let heights = [names[0], names[1]].map(|line| number(line, " y=\""));
+        assert_eq!(heights[1] - heights[0], 11.0);
+        let cell = svg.lines().find(|l| l.contains("stroke-dasharray=\"4 4\""));
+        let cell = cell.expect("the cell's outline");
+        let right = number(cell, " x=\"") + number(cell, " width=\"");
+        let wide = 5.4 * "frame: one_at_the_edge".len() as f64;
+        assert!((number(names[1], " x=\"") + wide - right).abs() < 0.2);
+    }
 }
 
 #[test]

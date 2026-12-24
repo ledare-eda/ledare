@@ -298,10 +298,9 @@ pub struct FrameBox {
     pub p_axis_x: f64,
 }
 
-/// Row-owned track territory box (`{row} + own tracks`).
+/// The box around a row and its own tracks.
 #[derive(Debug, Clone)]
 pub struct RowGroupItem {
-    pub label: String,
     pub l: [f64; 4],
     pub p: [f64; 4],
 }
@@ -330,14 +329,12 @@ pub struct ColHeaderItem {
     pub layer: Option<usize>,
 }
 
-/// Track margin label (outer left margin for frame 0; halo-stroked inline for
-/// interior frames).
+/// Track label in the left margin.
 #[derive(Debug, Clone)]
 pub struct TrackHeaderItem {
     pub entity: usize,
     pub name: String,
     pub pin: bool,
-    pub margin: bool,
     pub lx: f64,
     pub ly: f64,
     pub px: f64,
@@ -372,13 +369,12 @@ pub struct RowHeaderItem {
     pub py: f64,
 }
 
-/// Row gap annotation (`↕ auto` / `gap=0.50 µm`) or inter-frame gap badge.
+/// Row gap annotation (`↕ auto` / `gap=0.50 µm`).
 #[derive(Debug, Clone)]
 pub struct GapLabelItem {
     pub l_text: String,
     pub p_text: String,
     pub exact: bool,
-    pub vertical: bool,
     pub lx: f64,
     pub ly: f64,
     pub px: f64,

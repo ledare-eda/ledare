@@ -57,7 +57,7 @@ pub fn render(
     } else {
         76.0
     };
-    let pad_left = if scene.track_headers.iter().any(|t| t.margin) {
+    let pad_left = if !scene.track_headers.is_empty() {
         92.0
     } else {
         24.0
@@ -151,7 +151,7 @@ pub fn render(
                 (y1 - y0).max(0.0)
             );
         }
-        frame_names(scene, use_prop, to_svg, &mut out);
+        frame_names(scene, use_prop, [cx1, cy1], to_svg, &mut out);
     }
     for ax in &scene.axes {
         let a = if use_prop { ax.p } else { ax.l };
@@ -227,7 +227,7 @@ pub fn render(
     }
 
     // Margin row & track headers: every frame's rows at the rightmost
-    // frame's edge.
+    // frame's edge, and its tracks at the leftmost's.
     let row_margin_x = scene
         .row_headers
         .iter()
@@ -243,14 +243,13 @@ pub fn render(
             escape_xml(&rh.name)
         );
     }
+    let track_margin_x = scene
+        .track_headers
+        .iter()
+        .map(|th| if use_prop { th.frame_px } else { th.frame_lx })
+        .fold(f64::INFINITY, f64::min);
     for th in &scene.track_headers {
-        if !th.margin {
-            continue;
-        }
-        let (tx, ty) = to_svg(
-            if use_prop { th.frame_px } else { th.frame_lx },
-            if use_prop { th.py } else { th.ly },
-        );
+        let (tx, ty) = to_svg(track_margin_x, if use_prop { th.py } else { th.ly });
         let _ = writeln!(
             out,
             "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"end\" fill=\"#94a3b8\" font-family=\"monospace\" font-size=\"8.5\">{}</text>",
@@ -326,11 +325,12 @@ fn escape_xml(s: &str) -> String {
     out
 }
 /// The names of frames that stand side by side, as js/draw_scene.mjs draws them:
-/// in Logical together under the lowest frame, on as many lines as they need, and
-/// else each under its own.
+/// together under the cell's `bottom`, on as many lines as they need, and left of
+/// its `right`.
 fn frame_names(
     scene: &Scene,
     use_prop: bool,
+    [right, bottom]: [f64; 2],
     to_svg: impl Fn(f64, f64) -> (f64, f64),
     out: &mut String,
 ) {
@@ -341,23 +341,22 @@ fn frame_names(
             (x + 4.0, y, f.name.as_str())
         })
         .collect();
-    let lowest = named.iter().map(|n| n.1).fold(f64::NEG_INFINITY, f64::max);
+    let lowest = named.iter().map(|n| n.1).fold(bottom, f64::max);
     named.retain(|n| !n.2.is_empty());
     named.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut ends: Vec<f64> = Vec::new();
-    for (x, own, name) in named {
-        let mut y = own;
-        if !use_prop {
-            // A character of a 9 px monospaced font is about 5.4 px wide.
-            let end = x + 5.4 * format!("frame: {name}").chars().count() as f64 + 6.0;
-            let line = ends.iter().position(|&end| end <= x);
-            let line = line.unwrap_or_else(|| {
-                ends.push(0.0);
-                ends.len() - 1
-            });
-            ends[line] = end;
-            y = lowest + 11.0 * line as f64;
-        }
+    for (x, _, name) in named {
+        // A character of a 9 px monospaced font is about 5.4 px wide.
+        let wide = 5.4 * format!("frame: {name}").chars().count() as f64;
+        let x = x.min(right - wide);
+        let end = x + wide + 6.0;
+        let line = ends.iter().position(|&end| end <= x);
+        let line = line.unwrap_or_else(|| {
+            ends.push(0.0);
+            ends.len() - 1
+        });
+        ends[line] = end;
+        let y = lowest + 11.0 * line as f64;
         let _ = writeln!(
             out,
             "<text x=\"{x:.1}\" y=\"{:.1}\" fill=\"#94a3b8\" font-family=\"monospace\" font-size=\"9\">frame: {}</text>",
