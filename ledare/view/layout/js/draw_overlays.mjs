@@ -7,6 +7,7 @@
 import { MONO, SVG_NS, lerp } from "./constants.mjs";
 import { showsMaskScene, worldToDevice } from "./camera.mjs";
 import { maskBoxForDevice } from "./decode.mjs";
+import { drawLists } from "./draw_lists.mjs";
 import { FOCUS_GOLD, FOCUS_WHITE, focusColor, focusTone } from "./labels.mjs";
 
 export function overlayTagColors(tone) {
@@ -495,6 +496,9 @@ export function drawOverlays(view, focus) {
   const cw = view.canvas.width;
   const ch = view.canvas.height;
   const isEntityFocus = focus.kind === "entity";
+  // An item's ordered lists, which Mask, where no single via shows, leaves out,
+  // so that the limits that they stand for keep their arrows there.
+  const showsLists = isEntityFocus && !showsMaskScene(view);
   const isEssentialFocus = focus.kind === "entity" || focus.kind === "device";
 
   // Compute visible device span of the focused entity's range box so zoomed-in
@@ -763,6 +767,7 @@ export function drawOverlays(view, focus) {
         }
       }
     } else if (ov.k === "arrow") {
+      if (ov.listed && showsLists) continue;
       let [x0, y0] = worldToDevice(
         view,
         lerp(ov.l[0], ov.p[0], t),
@@ -997,14 +1002,11 @@ export function drawOverlays(view, focus) {
     });
   }
 
-  const placed = placeOverlayTags(
-    ctx,
-    tagCandidates,
-    cw,
-    ch,
-    r,
-    view.railTagBoxes || [],
-  );
+  const listBoxes = showsLists ? drawLists(view, focus, overlays) : [];
+  const placed = placeOverlayTags(ctx, tagCandidates, cw, ch, r, [
+    ...(view.railTagBoxes || []),
+    ...listBoxes,
+  ]);
   for (const p of placed) {
     const bx = p.cx - p.w * 0.5;
     const by = p.cy - p.h * 0.5;

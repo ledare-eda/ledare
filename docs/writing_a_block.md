@@ -1445,6 +1445,14 @@ bazel build --output_groups=fragment //blocks/ota:ota_sky130A_view
 # writes bazel-bin/blocks/ota/ota_sky130A_view_fragment.html
 ```
 
+In Logical and Proportional, hover a via, or the header of a column, a track or
+a row, to see what limits it, and click to keep it. An item of a
+[`left_to_right` or `top_to_bottom`](stick_format.md#stating-a-choice) also
+shows its whole list: one line along the list with a tick at each item, a white
+one at the item that you are on. The panel below says which item it is, as "2 of
+5 in" and the list. A list of a column and contacts shows when you hover the
+column.
+
 The standalone block layout and Mask-only GDS pages fill the browser viewport
 and scroll in short windows. Inline T3 Code views and full layout fragments
 default to 640 pixels high. The `layout_view` command's `--height=<px>` option

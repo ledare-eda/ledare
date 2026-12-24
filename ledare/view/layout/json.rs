@@ -592,6 +592,10 @@ struct EntityOut<'a> {
     mates: &'a [usize],
     nbrs: &'a [usize],
     unord: &'a [usize],
+    #[serde(skip_serializing_if = "<[usize]>::is_empty")]
+    listed: &'a [usize],
+    #[serde(skip_serializing_if = "<[usize]>::is_empty")]
+    mask_nbrs: &'a [usize],
     statements: &'a [usize],
     overlays: Vec<OverlayOut<'a>>,
 }
@@ -617,10 +621,19 @@ impl<'a> From<&'a EntityItem> for EntityOut<'a> {
             mates: &e.mates,
             nbrs: &e.nbrs,
             unord: &e.unord,
+            listed: &e.listed,
+            mask_nbrs: &e.mask_nbrs,
             statements: &e.statements,
             overlays: e.overlays.iter().map(OverlayOut::from).collect(),
         }
     }
+}
+
+#[derive(Serialize)]
+struct ListedOut {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    contacts: bool,
+    places: Vec<[[f64; 4]; 2]>,
 }
 
 #[derive(Serialize)]
@@ -662,6 +675,17 @@ enum OverlayOut<'a> {
         l: [f64; 4],
         p: [f64; 4],
         label: &'a str,
+        /// Whether an ordered list's line stands for it.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        listed: bool,
+    },
+    /// An ordered list: of each item, where it stands in Logical and in
+    /// Proportional, and `at` the ones that are hovered.
+    #[serde(rename = "list")]
+    List {
+        things: Vec<ListedOut>,
+        at: &'a [usize],
+        across: bool,
     },
     #[serde(rename = "band")]
     Band {
@@ -728,10 +752,29 @@ impl<'a> From<&'a OverlayKind> for OverlayOut<'a> {
                 horiz: *horizontal,
                 side: *side,
             },
-            OverlayKind::OrderArrow { l, p, label } => Self::Arrow {
+            OverlayKind::OrderArrow {
+                l,
+                p,
+                label,
+                listed,
+                ..
+            } => Self::Arrow {
+                listed: *listed,
                 l: finite_rect(*l),
                 p: finite_rect(*p),
                 label,
+            },
+            OverlayKind::List { things, at, across } => Self::List {
+                things: (things.iter())
+                    .map(|thing| ListedOut {
+                        contacts: thing.contacts,
+                        places: (thing.places.iter())
+                            .map(|&(l, p)| [finite_rect(l), finite_rect(p)])
+                            .collect(),
+                    })
+                    .collect(),
+                at,
+                across: *across,
             },
             OverlayKind::Band { l, p, label, tone } => Self::Band {
                 l: finite_rect(*l),

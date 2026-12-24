@@ -46,6 +46,13 @@ function strokeFrameLeader(ctx, rel, hasFocus, r, hiCol, points) {
   ctx.restore();
 }
 
+// How a header of relation `link` lights: another item of the focus's ordered
+// lists as an order-only limit does. But no label of it is kept for that, which
+// the list's line does without.
+function litAs(link) {
+  return link === "listed" ? "nbr" : link;
+}
+
 export function drawRails(view, focus) {
   const ctx = view.context;
   const d = view.data;
@@ -78,8 +85,9 @@ export function drawRails(view, focus) {
       const yB = worldToDevice(view, wx, lerp(c.ly0, c.py0, t))[1];
       const colTopPx = Math.min(yA, yB);
       const colBotPx = Math.max(yA, yB);
-      const rel = hasFocus ? entityRelation(c.entity, focus, d) : null;
-      const keepOffscreen = rel === "hi" || rel === "mate" || rel === "nbr";
+      const link = hasFocus ? entityRelation(c.entity, focus, d) : null;
+      const rel = litAs(link);
+      const keepOffscreen = link === "hi" || link === "mate" || link === "nbr";
       const visibleY = colBotPx >= 0 && colTopPx <= ch;
       return {
         i,
@@ -331,8 +339,9 @@ export function drawRails(view, focus) {
       const tr = outerTracks[i];
       const tyTrue = trueYs[i];
       const tyDraw = spreadYs[i];
-      const rel = hasFocus ? entityRelation(tr.entity, focus, d) : null;
-      const keepOffscreen = rel === "hi" || rel === "mate" || rel === "nbr";
+      const link = hasFocus ? entityRelation(tr.entity, focus, d) : null;
+      const rel = litAs(link);
+      const keepOffscreen = link === "hi" || link === "mate" || link === "nbr";
       const active = rel !== null || (hasFocus && netInFocus(tr.net, focus, d));
       const txt = tr.pin ? `${tr.name} · pin` : tr.name;
       const wireLeftPx = worldToDevice(
@@ -448,7 +457,8 @@ export function drawRails(view, focus) {
     if (fx < 0 || fy < 4 * r || fx > cw || fy > ch) {
       continue;
     }
-    const rel = hasFocus ? entityRelation(tr.entity, focus, d) : null;
+    const link = hasFocus ? entityRelation(tr.entity, focus, d) : null;
+    const rel = litAs(link);
     const txt = tr.pin ? `${tr.name} · pin` : tr.name;
     ctx.font = `${rel === "hi" ? "700" : "500"} ${8 * r}px ${MONO}`;
     ctx.textAlign = "left";
@@ -486,8 +496,9 @@ export function drawRails(view, focus) {
   const rowDocked = naturalRowX > rowDockX;
   const rowMeta = [];
   for (const rh of d.rowHeaders) {
-    const rel = hasFocus ? entityRelation(rh.entity, focus, d) : null;
-    const keepOffscreen = rel === "hi" || rel === "mate" || rel === "nbr";
+    const link = hasFocus ? entityRelation(rh.entity, focus, d) : null;
+    const rel = litAs(link);
+    const keepOffscreen = link === "hi" || link === "mate" || link === "nbr";
     const [frameRightPx, ryTrue] = worldToDevice(
       view,
       lerp(rh.lx, rh.px, t),

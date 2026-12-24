@@ -187,6 +187,18 @@ pub enum OverlayKind {
         l: [f64; 4],
         p: [f64; 4],
         label: String,
+        /// The entity of the nearest limit that it points at.
+        peer: Option<usize>,
+        /// Whether an ordered list's line stands for it where that is drawn.
+        listed: bool,
+    },
+    /// An ordered list of the diagram's, whole, around its items `at`, which the
+    /// entity is: one line with a tick at each thing.
+    List {
+        things: Vec<ListedThing>,
+        at: Vec<usize>,
+        /// Whether it orders left to right.
+        across: bool,
     },
     /// Highlighted bounding box (cleared band, fill exclusion, meet seam,
     /// guard ring, frame boundary, row envelope).
@@ -203,6 +215,14 @@ pub enum OverlayKind {
         label: String,
         tone: String,
     },
+}
+
+/// An item of an [`OverlayKind::List`]: where it stands, in Logical and in
+/// Proportional, and of contacts, each of them, which have no entity that lights.
+#[derive(Debug, Clone)]
+pub struct ListedThing {
+    pub contacts: bool,
+    pub places: Vec<([f64; 4], [f64; 4])>,
 }
 
 /// Statement / constraint / solver choice entry for the **Statements** tab.
@@ -243,6 +263,11 @@ pub struct EntityItem {
     pub mates: Vec<usize>,
     pub nbrs: Vec<usize>,
     pub unord: Vec<usize>,
+    /// The other items of the ordered lists that it is in.
+    pub listed: Vec<usize>,
+    /// Its nearest limits that a list's line stands for, so that only Mask, which
+    /// draws no line, lights them as `nbrs`.
+    pub mask_nbrs: Vec<usize>,
     pub statements: Vec<usize>,
     pub overlays: Vec<OverlayKind>,
 }

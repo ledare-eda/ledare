@@ -967,6 +967,8 @@ pub(super) fn build(
                                 (b2p[1] + b2p[3]) * 0.5,
                             ],
                             label: rel.to_owned(),
+                            peer: None,
+                            listed: false,
                         });
                     }
                 }
@@ -1466,6 +1468,8 @@ fn statement_from_proto(
                         (b2p[1] + b2p[3]) * 0.5,
                     ],
                     label: rel.to_owned(),
+                    peer: None,
+                    listed: false,
                 });
             }
             Some(StatementItem {

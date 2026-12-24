@@ -430,6 +430,7 @@ fn expand_pass(
     let top_to_bottom_axes = expander.top_to_bottom_axes();
     let frames = expander.index();
     let objects = expander.row_objects(rows);
+    let ordered_lists = expander.written_lists();
     let provenance = [
         expander.nodes,
         expander.segments,
@@ -461,6 +462,7 @@ fn expand_pass(
             .authored_interface
             .map_or_else(MessageField::none, MessageField::some),
         bound_lines: expander.bound_lines,
+        ordered_lists,
         freed: match free {
             Free::Nothing => MessageField::none(),
             Free::Tracks(labels) => MessageField::some(Freed {

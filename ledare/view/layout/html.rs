@@ -264,6 +264,7 @@ pub fn fragment(
         "<span data-legend=\"free-via\"><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><rect x=\"2.2\" y=\"2.2\" width=\"7.6\" height=\"7.6\" rx=\"1\" fill=\"rgba(128,128,128,.12)\" stroke=\"currentColor\" stroke-width=\"1.2\" stroke-dasharray=\"2 1.2\"/><circle cx=\"6\" cy=\"6\" r=\"1.2\" fill=\"currentColor\"/></svg>free via</span>",
         "<span data-legend=\"hard\"><i class=\"sw sw-hard\"></i>hard limit</span>",
         "<span data-legend=\"nbr\"><i class=\"sw sw-nbr\"></i>order only</span>",
+        "<span data-legend=\"list\"><i class=\"sw sw-list\"></i>list</span>",
         "<span data-legend=\"unord\"><i class=\"sw sw-unord\"></i>unordered</span>",
         "<span data-legend=\"sym\"><i class=\"sw sw-sym\"></i>symmetry</span>",
         "<span data-legend=\"cuts\">· 1-cut / ·· 2×X / : 2×Y</span>",

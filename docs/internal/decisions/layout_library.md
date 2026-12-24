@@ -5160,6 +5160,45 @@ with its item outside it (an outer bound can't exclude where the item stands); a
 row's limit at its envelope (it reaches past what the lowering orders against,
 and stood items outside their own regions).
 
+**Hovering or pinning an item of a diagram's `left_to_right` or `top_to_bottom`
+draws the whole list as one thin line along its direction with a tick at each
+item, in the amber of "order only" over a dark edge: no name, no number and no
+arrow, so that a hover never shows more labels than without the list.** The
+user's decision of 2026-12-23, from mocks beside a prototype that put a numbered
+name at each item and an arrow between each two: its labels were overwhelming,
+and an arrow's head on one side of a list read as if it meant more than the
+order. The line stands beside the items and its ticks reach to them, longer
+where an item stands in another column; the hovered item's tick is white,
+thicker, and passes the line. The list's other items light as an order-only
+limit does (`EntityItem.listed`), but for a mirror mate, which stays blue, and
+no header of theirs is kept on the screen for it. They are drawn over the names
+of tracks that stand inside the diagram. Where the nearest limit is the item's
+neighbour in the list, or the track or column that holds the neighbour, the line
+stands for it and its arrow and label go; Mask, which shows no single via, draws
+no line, keeps the arrow and lights what it points at. The inspector says it in
+words, "2 of 5 in `top_to_bottom(...)`", with the item picked out. The line
+takes the side and the distance where it hides the least, vias most, then
+columns or tracks that it would run along or its ticks cross, a lit one above
+all (js/draw_lists.mjs, `hides`), and off the names that stand docked at the
+canvas's edge, and the labels that stay are placed clear of it, of its ticks and
+of the list's items. An item in several lists draws a line for each, side by
+side. The expansion records the lists beside the graph
+(`Expanded.ordered_lists`), as the graph's orders are of two items each and
+leave out what others give. An item is where the graph or the rows hold it: a
+via; the pin where it lands on a cell's pin, or the junction where a column
+joins a track on one metal, which have a small diamond of their own for it and
+are hovered nowhere else; a column, a wire or a track around its nodes, hovered
+by its column's or its track's header, with its tick at its middle or, where the
+line passes it, across it; and contacts, each with a tick and an outline, whose
+list is hovered by its column. The legend has an entry, "list", for which its
+entries' gap went from 9 to 8 px, so that it stays one row at 728 px. A list
+that nobody wrote, what `rows` and `columns` imply and what the solver chose,
+stays a nearest limit, as it is a partial order; and so do a script's orders,
+which its expansion doesn't record as lists. *Rejected:* numbers without names
+at the ticks (each has to be looked up); a band behind the items (it covers the
+wiring that they join); the items lit alone (it reads as any other highlight);
+the line on the items themselves (it covers their column).
+
 **The Logical placement across is solved exactly within its model: every order
 of the view's inputs, every mirror relation, every fixed place's side and the
 fixed places' order hold in it, or the view's summary names inputs that can't

@@ -284,6 +284,8 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
             mates: Vec::new(),
             nbrs: Vec::new(),
             unord: Vec::new(),
+            listed: Vec::new(),
+            mask_nbrs: Vec::new(),
             statements: Vec::new(),
             overlays: Vec::new(),
         });

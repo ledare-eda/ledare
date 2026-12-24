@@ -249,7 +249,10 @@ export function drawBackdrop(view) {
 }
 
 // Calm informative via, free-end, and edge-triangle glyphs matching mock.
-export function drawVias(view, focus) {
+//
+// With `lit` alone those that the focus lights, which stand in the scene already:
+// again over what was drawn since.
+export function drawVias(view, focus, { lit = false } = {}) {
   const vias = view.data.vias;
   if (!vias || vias.length === 0) return;
   const ctx = view.context;
@@ -277,6 +280,7 @@ export function drawVias(view, focus) {
     let rel = hasFocus ? entityRelation(v.entity, focus, view.data) : null;
     const netMatch = hasFocus && netInFocus(v.net, focus, view.data);
     const active = rel !== null || netMatch;
+    if (lit && !active) continue;
     if (rel === null && netMatch) rel = "hi";
     ctx.globalAlpha = hasFocus && !active ? 0.42 : 1;
 
@@ -304,7 +308,7 @@ export function drawVias(view, focus) {
         ctx.strokeStyle = "#93c5fd";
         ctx.lineWidth = 1.7 * r;
         ctx.setLineDash([]);
-      } else if (rel === "nbr") {
+      } else if (rel === "nbr" || rel === "listed") {
         ctx.strokeStyle = "#fde68a";
         ctx.lineWidth = 1.5 * r;
         ctx.setLineDash([]);
@@ -352,6 +356,27 @@ export function drawVias(view, focus) {
         rel === "mate" ? "#93c5fd" : rel === "hi" ? hiCol : "#ffffff";
       ctx.lineWidth = (rel === "hi" ? 2.2 : 1.4) * r;
       ctx.stroke();
+    } else if (v.kind === "point") {
+      // A cell's pin or a junction that an ordered list names.
+      const hs = 4 * r;
+      ctx.beginPath();
+      ctx.moveTo(vx, vy - hs);
+      ctx.lineTo(vx + hs, vy);
+      ctx.lineTo(vx, vy + hs);
+      ctx.lineTo(vx - hs, vy);
+      ctx.closePath();
+      ctx.fillStyle = rel === "hi" ? "#1e293b" : "#0b0d11";
+      ctx.fill();
+      ctx.strokeStyle =
+        rel === "hi"
+          ? hiCol
+          : rel === "nbr" || rel === "listed"
+            ? "#fde68a"
+            : rel === "mate"
+              ? "#93c5fd"
+              : "#cbd5e1";
+      ctx.lineWidth = (rel === "hi" ? 1.9 : 1.2) * r;
+      ctx.stroke();
     } else if (v.kind === "top" || v.kind === "bot") {
       const dir = v.kind === "top" ? -1 : 1;
       ctx.beginPath();
@@ -363,6 +388,7 @@ export function drawVias(view, focus) {
       ctx.fill();
     }
 
+    if (lit) continue;
     view.hitTargets.push({
       kind: "entity",
       index: v.entity,
@@ -665,7 +691,9 @@ function drawRoutingScene(view) {
       i,
       (item) => {
         const rel = shapeRelation(item, focus, data);
-        return rel === "hi" || rel === "mate" || rel === "nbr";
+        return (
+          rel === "hi" || rel === "mate" || rel === "nbr" || rel === "listed"
+        );
       },
       useMerged,
     );
@@ -678,7 +706,10 @@ function drawRoutingScene(view) {
   if (focus.kind !== "layer") {
     drawShapeEmphasis(
       view,
-      (item) => shapeRelation(item, focus, data) === "nbr",
+      (item) => {
+        const rel = shapeRelation(item, focus, data);
+        return rel === "nbr" || rel === "listed";
+      },
       "#fde68a",
       1.4,
       null,
@@ -707,6 +738,11 @@ function drawRoutingScene(view) {
   drawChildBoundariesForeground(view, focus);
   drawVias(view, focus);
   drawRails(view, focus);
+  // An ordered list's items over the tracks' names, some of which stand inside
+  // the diagram.
+  if (focus.kind === "entity" && data.entities[focus.index]?.listed.length) {
+    drawVias(view, focus, { lit: true });
+  }
   drawOverlays(view, focus);
   if (focus.kind === "selection") {
     drawSelectionSceneOverlays(view, focus);

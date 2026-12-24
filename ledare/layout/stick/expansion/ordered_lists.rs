@@ -31,6 +31,7 @@
 
 use std::collections::BTreeSet;
 
+use expansion_rust_proto::ledare::stick::{OrderedItem, OrderedList};
 use graph_rust_proto::ledare::routing::{node, spatial_order::Direction};
 use stick_frontend::Span;
 use stick_frontend::empty_step;
@@ -72,6 +73,17 @@ impl List<'_> {
     fn lower_vias(&self) -> bool {
         self.across || self.layers.is_some()
     }
+}
+
+/// The argument at place `k` of the call `text`, as it writes it.
+fn argument(text: &str, k: usize) -> String {
+    let inside = text.split_once('(').map_or("", |(_, rest)| rest);
+    let mut depth = 0;
+    let ends = |c: char| {
+        depth += i32::from(c == '(' || c == '[') - i32::from(c == ')' || c == ']');
+        depth < 0 || depth == 0 && c == ','
+    };
+    inside.split(ends).nth(k).unwrap_or("").trim().to_owned()
 }
 
 /// Two items of the graph that a list orders on a layer, the first's first.
@@ -119,6 +131,61 @@ impl Expander<'_> {
             self.ordered_list(&list, &mut left_to_right);
         }
         left_to_right
+    }
+
+    /// The diagram's lists as written, each item with what the graph or the
+    /// placed rows hold of it.
+    pub(in crate::expand) fn written_lists(&self) -> Vec<OrderedList> {
+        (self.variant.statements.iter())
+            .filter_map(|statement| {
+                let (direction, items, layers) = match &statement.kind {
+                    StatementKind::LeftToRight { items, layers } => {
+                        (Direction::LEFT_TO_RIGHT, self.listed(items), layers)
+                    }
+                    StatementKind::TopToBottom { items, layers } => {
+                        (Direction::TOP_TO_BOTTOM, self.listed(items), layers)
+                    }
+                    StatementKind::LeftToRightOfContacts {
+                        column,
+                        contacts,
+                        column_first,
+                    } => {
+                        let set = self.resolve_contact_set_readonly(contacts);
+                        let set = OrderedItem {
+                            label: argument(&statement.text, usize::from(*column_first)),
+                            contacts: set.iter().map(|c| c.name.clone()).collect(),
+                            ..Default::default()
+                        };
+                        let mut items = self.listed(&[*column]);
+                        items.insert(usize::from(*column_first), set);
+                        (Direction::LEFT_TO_RIGHT, items, &None)
+                    }
+                    _ => return None,
+                };
+                Some(OrderedList {
+                    direction: direction.into(),
+                    text: statement.text.clone(),
+                    start: statement.range.start,
+                    end: statement.range.end,
+                    layers: layers.clone().unwrap_or_default(),
+                    items,
+                    ..Default::default()
+                })
+            })
+            .collect()
+    }
+
+    fn listed(&self, items: &[Id]) -> Vec<OrderedItem> {
+        let item = |&id: &Id| {
+            let (nodes, segments) = self.parts(id);
+            OrderedItem {
+                label: self.label(id),
+                nodes,
+                segments,
+                ..Default::default()
+            }
+        };
+        items.iter().map(item).collect()
     }
 
     /// The orders of `list`: its steps', each refused where it orders

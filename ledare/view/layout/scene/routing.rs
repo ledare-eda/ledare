@@ -223,6 +223,8 @@ pub(super) fn build(
             mates: Vec::new(),
             nbrs: Vec::new(),
             unord: Vec::new(),
+            listed: Vec::new(),
+            mask_nbrs: Vec::new(),
             statements: Vec::new(),
             overlays: Vec::new(),
         });
@@ -344,6 +346,8 @@ pub(super) fn build(
             mates: Vec::new(),
             nbrs: Vec::new(),
             unord: Vec::new(),
+            listed: Vec::new(),
+            mask_nbrs: Vec::new(),
             statements: Vec::new(),
             overlays: Vec::new(),
         });
@@ -611,6 +615,8 @@ pub(super) fn build(
                     mates: Vec::new(),
                     nbrs: Vec::new(),
                     unord: Vec::new(),
+                    listed: Vec::new(),
+                    mask_nbrs: Vec::new(),
                     statements: Vec::new(),
                     overlays: Vec::new(),
                 });
@@ -736,6 +742,8 @@ pub(super) fn build(
                     mates: Vec::new(),
                     nbrs: Vec::new(),
                     unord: Vec::new(),
+                    listed: Vec::new(),
+                    mask_nbrs: Vec::new(),
                     statements: Vec::new(),
                     overlays: Vec::new(),
                 });
@@ -810,6 +818,8 @@ pub(super) fn build(
                     mates: Vec::new(),
                     nbrs: Vec::new(),
                     unord: Vec::new(),
+                    listed: Vec::new(),
+                    mask_nbrs: Vec::new(),
                     statements: Vec::new(),
                     overlays: Vec::new(),
                 });

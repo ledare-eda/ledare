@@ -11,6 +11,7 @@ pub mod child_boundary;
 pub mod interface;
 mod mask;
 mod netlist;
+mod ordered_lists;
 mod overlays;
 mod routing;
 mod rows;
@@ -34,9 +35,9 @@ pub use interface::{
 pub use mask::{MaskInputs, build_mask_scene};
 pub use types::{
     AxisItem, ColHeaderItem, DeviceItem, EntityItem, FrameBox, GapLabelItem, Inputs, InstanceItem,
-    InterfaceOnlyInputs, LabelItem, MorphRect, NetItem, OverlayKind, PortGroupItem, PortItem,
-    PortPinRect, RangeAxes, RowGroupItem, RowHeaderItem, Scene, StatementItem, SummaryStats,
-    TrackHeaderItem, UnionPoly, ViaGlyphItem,
+    InterfaceOnlyInputs, LabelItem, ListedThing, MorphRect, NetItem, OverlayKind, PortGroupItem,
+    PortItem, PortPinRect, RangeAxes, RowGroupItem, RowHeaderItem, Scene, StatementItem,
+    SummaryStats, TrackHeaderItem, UnionPoly, ViaGlyphItem,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -392,6 +393,8 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
         &geom.entity_by_name,
         &mut geom.entities,
     );
+    ordered_lists::add_points(&ctx, &netlist, &routing_out, &mut geom);
+    ordered_lists::attach(&ctx, &mut geom);
     let (statements, stats) = statements::build(&ctx, &mut netlist, &mut geom, &routing_out);
 
     let interface = if inputs.physical_interface.is_some() || inputs.interface_report.is_some() {

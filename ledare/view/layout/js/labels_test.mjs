@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { drawLists } from "./draw_lists.mjs";
 import {
   activeFocus,
   entityRelation,
@@ -134,7 +135,8 @@ test("activeFocus prefers hover over focusedLayer over pinned and entityRelation
   );
   const data = {
     entities: [
-      { mates: [1], nbrs: [2], unord: [3] },
+      { mates: [1], nbrs: [2], unord: [3], listed: [1, 4] },
+      { mates: [], nbrs: [], unord: [] },
       { mates: [], nbrs: [], unord: [] },
       { mates: [], nbrs: [], unord: [] },
       { mates: [], nbrs: [], unord: [] },
@@ -146,6 +148,8 @@ test("activeFocus prefers hover over focusedLayer over pinned and entityRelation
   assert.equal(entityRelation(1, focus, data), "mate");
   assert.equal(entityRelation(2, focus, data), "nbr");
   assert.equal(entityRelation(3, focus, data), "unord");
+  // An item of its ordered lists, but a mirror mate, which stays one.
+  assert.equal(entityRelation(4, focus, data), "listed");
 });
 
 test("a statement relates the entities on its nets and devices, as it marks their shapes", () => {
@@ -449,4 +453,76 @@ test("placeLineLabels sets apart the labels of lines that end at one place, acro
     dense.map((p) => p.y),
     [300, 336],
   );
+});
+
+test("a list's line stands on the side where it hides least", () => {
+  // Two items one above the other in the middle of the canvas, and what else
+  // stands there, in CSS pixels.
+  const lineAt = ({ x = 200, vias = [], columns = [], docked = [] } = {}) => {
+    const strokes = [];
+    let from = null;
+    const context = {
+      save() {},
+      restore() {},
+      setLineDash() {},
+      strokeRect() {},
+      beginPath() {},
+      moveTo(...at) {
+        from = at;
+      },
+      lineTo(...to) {
+        strokes.push([from, to]);
+      },
+      stroke() {},
+    };
+    const boxes = columns.map(([at, y0, y1]) => [at - 1, -y1, at + 1, -y0]);
+    const view = {
+      canvas: { width: 400, height: 300 },
+      context,
+      modeT: 0,
+      ratio: 1,
+      scale: 1,
+      x: 0,
+      y: 0,
+      railTagBoxes: docked,
+      data: {
+        vias: vias.map(([vx, vy]) => ({ lx: vx, ly: -vy, px: vx, py: -vy })),
+        colHeaders: boxes.map((_, entity) => ({ entity: entity + 1 })),
+        trackHeaders: [],
+        entities: [
+          { mates: [], nbrs: [1], unord: [] },
+          ...boxes.map((b) => ({ lBox: b, pBox: b })),
+        ],
+      },
+    };
+    const place = (y) => [
+      [x, -y, x, -y],
+      [x, -y, x, -y],
+    ];
+    const list = {
+      k: "list",
+      things: [{ places: [place(100)] }, { places: [place(200)] }],
+      at: [0],
+      across: false,
+    };
+    drawLists(view, { kind: "entity", index: 0 }, [list]);
+    const line = strokes.find(([a, b]) => a[0] === b[0]);
+    return line[0][0];
+  };
+  // Nothing in the way: on the right, at the first distance.
+  assert.equal(lineAt(), 219);
+  // Past a via there, past one that its ticks would cross, past a column that it
+  // would run along, and more so past one that is lit, which it stands off
+  // further.
+  assert.equal(lineAt({ vias: [[219, 150]] }), 181);
+  assert.equal(lineAt({ vias: [[211, 100]] }), 181);
+  const dim = [320, 0, 300];
+  assert.equal(lineAt({ columns: [dim, [219, 50, 250]] }), 181);
+  assert.equal(lineAt({ columns: [[229, 50, 250]] }), 181);
+  assert.equal(lineAt({ columns: [dim, [229, 50, 250]] }), 219);
+  // Off a name that stands docked at the edge, and off the edge itself.
+  const name = { x: 222, y: 200, w: 30, h: 14 };
+  assert.equal(lineAt({ docked: [name] }), 181);
+  assert.equal(lineAt({ docked: [{ ...name, y: 20 }] }), 219);
+  assert.equal(lineAt({ x: 384 }), 365);
 });

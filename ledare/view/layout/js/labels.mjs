@@ -358,9 +358,10 @@ export function activeFocus(view) {
 }
 
 // Classify how an entity relates to the active focus:
-// "hi" | "mate" | "nbr" | "unord" | null, where "nbr" is a nearest limit of the
-// focused item that is order only: a column, a track or a row that the
-// lowering places too.
+// "hi" | "mate" | "nbr" | "listed" | "unord" | null, where "nbr" is a nearest
+// limit of the focused item that is order only: a column, a track or a row that
+// the lowering places too; and "listed" is another item of an ordered list that
+// it is in, which lights as those do, and has no label for it.
 export function entityRelation(entityIdx, focus, data) {
   if (!focus || entityIdx === null || entityIdx === undefined) return null;
   if (focus.kind === "entity") {
@@ -369,6 +370,7 @@ export function entityRelation(entityIdx, focus, data) {
     if (!ent) return null;
     if (ent.mates.includes(entityIdx)) return "mate";
     if (ent.nbrs.includes(entityIdx)) return "nbr";
+    if ((ent.listed || []).includes(entityIdx)) return "listed";
     if (ent.unord.includes(entityIdx)) return "unord";
     return null;
   }

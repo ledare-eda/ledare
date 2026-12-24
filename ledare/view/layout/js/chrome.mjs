@@ -86,7 +86,15 @@ export function appendFormatted(doc, parent, text) {
     if (!parts[i]) continue;
     if (i % 2 === 1) {
       const code = doc.createElement("code");
-      code.textContent = parts[i];
+      // `a(**b**)`: `b` picked out in it.
+      const picks = parts[i].split("**");
+      if (picks.length === 3) {
+        const picked = doc.createElement("strong");
+        picked.textContent = picks[1];
+        code.append(picks[0], picked, picks[2]);
+      } else {
+        code.textContent = parts[i];
+      }
       parent.append(code);
     } else {
       parent.append(doc.createTextNode(parts[i]));
